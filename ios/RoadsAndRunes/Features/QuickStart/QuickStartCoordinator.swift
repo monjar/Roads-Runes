@@ -40,6 +40,8 @@ final class QuickStartCoordinator {
         var title: String?
         var destination: Place?
         var quarryId: UUID?
+        /// The plan behind the route, for a rider who wants to change it; a quest's own has none.
+        var ride: RidePlan?
     }
 
     private(set) var phase: Phase = .idle
@@ -215,21 +217,21 @@ final class QuickStartCoordinator {
         switch start {
         case .loop(let minutes, let asked):
             let activity = asked == .unknown ? usual : asked
-            let response = try await container.api.generateRoutes(RouteGenerateRequest(
-                origin: origin, bikeId: activity == .ride ? bikeId : nil,
-                distanceTargetKm: QuickStart.loopDistanceKm(minutes: minutes, activity: activity), loop: true,
-                activity: activity
-            ))
-            guard let best = Self.pick(response.alternatives) else { throw QuickStartError.noRoute }
-            return Plan(route: best, activity: activity, title: "\(minutes)-minute loop")
+            let ride = try await container.api.createPlan(PlanCreateRequest(state: PlanState(
+                here: origin, activity: activity, bikeId: activity == .ride ? bikeId : nil,
+                distanceKm: QuickStart.loopDistanceKm(minutes: minutes, activity: activity), loop: true
+            )))
+            guard let best = ride.selected else { throw QuickStartError.noRoute }
+            return Plan(route: best.route, activity: activity, title: "\(minutes)-minute loop", ride: ride)
         case .bounty:
             guard let bounty = try await container.api.bounty() else { throw QuickStartError.noBounty }
-            let response = try await container.api.generateRoutes(RouteGenerateRequest(
-                origin: origin, destination: bounty.coordinate, bikeId: usual == .ride ? bikeId : nil, loop: false, activity: usual
-            ))
-            guard let best = Self.pick(response.alternatives) else { throw QuickStartError.noRoute }
-            return Plan(route: best, activity: usual, title: "\(usual.verb) to \(bounty.name)",
-                        destination: WorldViewModel.place(for: bounty), quarryId: bounty.kind == .monster ? bounty.id : nil)
+            let ride = try await container.api.createPlan(PlanCreateRequest(state: PlanState(
+                here: origin, activity: usual, bikeId: usual == .ride ? bikeId : nil,
+                destination: PlanPin(coordinate: bounty.coordinate, name: bounty.name)
+            )))
+            guard let best = ride.selected else { throw QuickStartError.noRoute }
+            return Plan(route: best.route, activity: usual, title: "\(usual.verb) to \(bounty.name)",
+                        destination: WorldViewModel.place(for: bounty), quarryId: bounty.kind == .monster ? bounty.id : nil, ride: ride)
         case .sealed(let minutes):
             let sealed = try await container.api.sealedQuest(SealedQuestRequest(minutes: minutes, at: origin, activity: usual))
             let route = try await container.api.questRoute(id: sealed.id, from: origin)
@@ -243,13 +245,6 @@ final class QuickStartCoordinator {
             // Never planned: `run` starts it before any route is asked for.
             throw QuickStartError.noRoute
         }
-    }
-
-    /// The way that does what was asked, else the best-scoring one.
-    static func pick(_ alternatives: [RouteOption]) -> RouteOption? {
-        alternatives.first { $0.label == "As asked" }
-            ?? alternatives.first { $0.label == "Adventure" }
-            ?? alternatives.max { $0.score < $1.score }
     }
 
     private static func activity(of quest: Quest, or usual: Activity) -> Activity {

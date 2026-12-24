@@ -423,3 +423,34 @@ def test_avoided_ground_reaches_the_router(settings):
     state = BLANK.model_copy(update={"avoid": [Avoided(name="Peckham", around=Pin(**at(180, 3000)), radiusMeters=900)]})
     rider = Rider("RIDE", "HYBRID", True, True, RoutePreferences(), 4.0, 20.0)
     assert Roads(SyntheticRouter(), rider, state).around[0][2] == 900
+
+
+async def test_a_quest_opens_on_the_route_its_card_shows(explorer_client):
+    c = explorer_client
+    board = (await c.post("/quests/generate", json={**HERE, "count": 6})).json()["items"]
+    quest = next(q for q in board if q["objectives"][0]["latitude"])
+    own = (await c.get(f"/quests/{quest['id']}/route", params=HERE)).json()
+    made = (await c.post("/plans", json={"state": {"here": HERE}, "questId": quest["id"]})).json()
+    assert made["selectedRouteId"] == own["id"] == made["options"][0]["route"]["id"]
+    assert "your quest's route" in made["messages"][0]["text"] and len(made["options"]) <= 4
+    assert any(p["quest"] for p in made["state"]["checkpoints"])
+    # Asking for something else is not asking for that route.
+    longer = await c.post("/plans", json={"state": {"here": HERE, "distanceKm": 40}, "questId": quest["id"]})
+    assert own["id"] not in [o["route"]["id"] for o in longer.json()["options"]]
+
+
+async def test_a_sealed_quest_is_not_laid_out_on_the_map(explorer_client):
+    sealed = (await explorer_client.post("/quests/sealed", json={"minutes": 40, **HERE})).json()
+    r = await explorer_client.post("/plans", json={"state": {"here": HERE}, "questId": sealed["id"]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "ROUTE_SEALED"
+
+
+async def test_a_rider_who_counts_in_miles_is_told_in_miles(explorer_client, heard):
+    client = explorer_client
+    me = (await client.get("/users/me")).json()
+    r = await client.patch("/users/me", json={"settings": {**me["settings"], "units": "IMPERIAL"}})
+    assert r.status_code == 200, r.text
+    made = (await client.post("/plans", json={"state": {"here": HERE, "distanceKm": 20}})).json()
+    heard([says("scale_distance", number=0.6)])
+    told = (await client.post(f"/plans/{made['id']}/messages", json={"text": "shorter"})).json()["messages"][-1]["text"]
+    assert " mi" in told and " km" not in told

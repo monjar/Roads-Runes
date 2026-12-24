@@ -21,7 +21,8 @@ from app.characters.models import Bike
 from app.characters.service import default_bike, get_rider_profile
 from app.core.activity import ASSUMED_SPEED_KMH, comfortable_distance_km, is_foot, normalise
 from app.core.config import Settings
-from app.core.errors import AppError, NotFound
+from app.core.errors import AppError, Conflict, NotFound
+from app.core.geo import haversine_m
 from app.core.llm import LLMClient
 from app.core.logging import get_logger
 from app.core.schemas import Coordinate
@@ -40,20 +41,25 @@ from app.pathfinder.schemas import (
     PlanOption,
     PlanOut,
 )
-from app.pathfinder.search import Base, Found, Rider, new_ground, on_road, roads_on, search
+from app.pathfinder.search import SAME_RIDE, Base, Found, Rider, new_ground, on_road, roads_on, search
 from app.pathfinder.shape import SHAPE, STOP
 from app.pathfinder.state import Pin, PlanState, Question
 from app.quests.models import QuestInstance
+from app.quests.service import quest_extra
 from app.routing.engine import RoutingEngine
 from app.routing.models import Route
+from app.routing.overlap import similarity
 from app.routing.pois import attach_pois
 from app.routing.preferences import RoutePreferences
 from app.routing.scoring import scoring_config
+from app.routing.service import OPEN_QUEST_STATES
 from app.users.models import User
 
 log = get_logger(__name__)
 
 UNDO_DEPTH = 12
+# A quest's route is still its route this near to where it starts.
+OWN_ROUTE_M = 300.0
 MESSAGES_KEPT = 40
 
 
@@ -80,7 +86,11 @@ async def create(d: Deps, payload: PlanCreate) -> RidePlan:
     d.db.add(plan)
     said = (payload.text or "").strip()
     if not said:
+        own = await _own_route(d, quest, payload.state)
         await _turn(d, plan, None, edits.Outcome(state=state), None)
+        if own is not None:
+            _lead_with(plan, own, await _routes(d, plan))
+            await d.db.flush()
         return plan
     _say(plan, "rider", said)
     reading = await talk.read(d.llm, said, state, [], [])
@@ -513,7 +523,34 @@ async def _quest(d: Deps, quest_id: uuid.UUID | None) -> QuestInstance | None:
     quest = await d.db.get(QuestInstance, quest_id)
     if quest is None or quest.user_id != d.user.id:
         raise NotFound("We couldn't find that quest. It may have ended, so check the quest board.")
+    if quest_extra(quest).get("sealed") and quest.status in OPEN_QUEST_STATES:
+        # Its places would be pins on the map, and the goal is not to be known yet.
+        raise Conflict("A sealed quest keeps its way secret until you ride it.", code="ROUTE_SEALED")
     return quest
+
+
+async def _own_route(d: Deps, quest: QuestInstance | None, asked: PlanState) -> Route | None:
+    """The quest's route as its card shows it, when it still starts here and nothing else is asked."""
+    if quest is None or quest.suggested_route_id is None or not asked.empty:
+        return None
+    route = await d.db.get(Route, quest.suggested_route_id)
+    if route is None or len(route.coordinates) < 2:
+        return None
+    lon, lat = route.coordinates[0][:2]
+    return route if haversine_m(lat, lon, *asked.begins.point) <= OWN_ROUTE_M else None
+
+
+def _lead_with(plan: RidePlan, own: Route, found: list[Route]) -> None:
+    """The ride the quest's card promised comes first, and the others are the others."""
+    others = [r for r in found if r.id != own.id and similarity(own.coordinates, r.coordinates) < SAME_RIDE][:3]
+    kept = dict((own.request or {}).get("pathfinder", {}))
+    kept.setdefault("checks", [{"kind": "quest", "met": True, "text": "The way on the quest's card"}])
+    kept.setdefault("stops", [p["discoveryId"] for p in own.pois if p.get("requested")])
+    own.request = {**(own.request or {}), "pathfinder": kept}
+    plan.route_ids = [str(r.id) for r in [own, *others]]
+    plan.selected_route_id = own.id
+    more = {0: "", 1: " There is one other way."}.get(len(others), f" There are {len(others)} other ways.")
+    plan.messages = [{"role": "pathfinder", "text": f"This is your quest's route.{more}"}]
 
 
 def _for_quest(state: PlanState, quest: QuestInstance) -> PlanState:

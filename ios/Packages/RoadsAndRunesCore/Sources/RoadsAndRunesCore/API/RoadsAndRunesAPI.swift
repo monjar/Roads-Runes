@@ -144,6 +144,18 @@ public protocol RoadsAndRunesAPI: Sendable {
     /// sealed quest's route. Discard it with `ExportFile.discard` once shared.
     func downloadRouteExport(id: UUID, format: RouteExportFormat) async throws -> URL
 
+    // MARK: Plans (0.10.0)
+    /// A new plan with the Pathfinder, from any of what a rider might want, or nothing at all.
+    func createPlan(_ request: PlanCreateRequest) async throws -> RidePlan
+    func plan(id: UUID) async throws -> RidePlan
+    /// What the rider set by hand (`PlanState.changes(from:)`); the rides are found again.
+    func changePlan(id: UUID, _ request: PlanChangeRequest) async throws -> RidePlan
+    /// Something said to the Pathfinder about the ride on screen.
+    func tellPlan(id: UUID, _ request: PlanMessageRequest) async throws -> RidePlan
+    func answerPlan(id: UUID, _ request: PlanAnswerRequest) async throws -> RidePlan
+    func undoPlan(id: UUID) async throws -> RidePlan
+    func selectPlanRoute(id: UUID, routeId: UUID) async throws -> RidePlan
+
     // MARK: Rides
     func createRide(_ request: RideCreate) async throws -> Ride
     func rides(limit: Int?, cursor: String?) async throws -> Page<Ride>

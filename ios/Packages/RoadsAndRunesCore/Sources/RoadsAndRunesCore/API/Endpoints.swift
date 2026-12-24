@@ -208,6 +208,16 @@ public enum Endpoints {
     public static func chooseQuestWay(id: UUID, routeId: UUID) throws -> Endpoint {
         try .json(.post, "/quests/\(id.uuidString)/way", body: QuestWayChoice(routeId: routeId))
     }
+    // Plans (0.10.0). A plan is a search over many rides, and a cold router wakes first.
+    private static func planPath(_ id: UUID, _ rest: String = "") -> String { "/plans/\(id.uuidString)\(rest)" }
+    public static func createPlan(_ body: PlanCreateRequest) throws -> Endpoint { try .json(.post, "/plans", body: body, timeout: 90) }
+    public static func plan(id: UUID) -> Endpoint { Endpoint(method: .get, path: planPath(id)) }
+    public static func changePlan(id: UUID, _ body: PlanChangeRequest) throws -> Endpoint { try .json(.patch, planPath(id), body: body, timeout: 90) }
+    public static func tellPlan(id: UUID, _ body: PlanMessageRequest) throws -> Endpoint { try .json(.post, planPath(id, "/messages"), body: body, timeout: 90) }
+    public static func answerPlan(id: UUID, _ body: PlanAnswerRequest) throws -> Endpoint { try .json(.post, planPath(id, "/answers"), body: body, timeout: 90) }
+    public static func undoPlan(id: UUID) -> Endpoint { Endpoint(method: .post, path: planPath(id, "/undo")) }
+    public static func selectPlanRoute(id: UUID, _ body: PlanSelectRequest) throws -> Endpoint { try .json(.post, planPath(id, "/select"), body: body) }
+
     /// The route as a file to hand on: a FIT course for a Garmin, or GPX. 409 `ROUTE_SEALED` for an open sealed quest's route.
     public static func routeExport(id: UUID, format: RouteExportFormat) -> Endpoint {
         Endpoint(method: .get, path: "/routes/\(id.uuidString)/export", query: [QueryItem("format", format.rawValue)])

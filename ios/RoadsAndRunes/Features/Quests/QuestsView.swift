@@ -117,9 +117,9 @@ struct QuestsView: View {
                 await model?.load()
                 await container.legends.refreshClues()
             }
-            .sheet(item: $plannerQuest) { quest in RoutePlannerView(quest: quest) }
-            .sheet(isPresented: $planningCustom) { RoutePlannerView(quest: nil) }
-            .sheet(item: $bountyDestination) { place in RoutePlannerView(quest: nil, destination: place) }
+            .fullScreenCover(item: $plannerQuest) { quest in PathfinderView(.quest(quest)) }
+            .fullScreenCover(isPresented: $planningCustom) { PathfinderView() }
+            .fullScreenCover(item: $bountyDestination) { place in PathfinderView(.place(place)) }
             // Back from a quest (accepted, abandoned) or from a ride, the list and the current quest have changed.
             .onChange(of: selectedQuest) { _, quest in
                 if quest == nil { Task { await model?.load() } }
@@ -224,8 +224,8 @@ struct QuestDetailView: View {
             // The other ways come after the quest's own route, which is enough to go on.
             await model?.loadWays()
         }
-        .sheet(isPresented: $showPlanner) {
-            if let model { RoutePlannerView(quest: model.quest) }
+        .fullScreenCover(isPresented: $showPlanner) {
+            if let model { PathfinderView(.quest(model.quest)) }
         }
     }
 

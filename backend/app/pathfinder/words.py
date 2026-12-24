@@ -6,6 +6,7 @@ a place on the route it speaks of, so it cannot promise a cafe the ride does not
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from typing import Any
 
 from app.core.geo import bearing_deg, haversine_m
@@ -31,6 +32,8 @@ SUPERLATIVES = {
     "gravel": "Most gravel",
     "offroad": "Most off-road",
 }
+# How the rider being answered counts distance; set once per request.
+miles: ContextVar[bool] = ContextVar("pathfinder_miles", default=False)
 COMPASS = ("North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west")
 
 
@@ -44,8 +47,8 @@ def listed(names: list[str]) -> str:
 
 
 def km(metres: float) -> str:
-    value = metres / 1000
-    return f"{value:.1f}".rstrip("0").rstrip(".") + " km"
+    value, unit = (metres / 1609.344, "mi") if miles.get() else (metres / 1000, "km")
+    return f"{value:.1f}".rstrip("0").rstrip(".") + f" {unit}"
 
 
 def percent(share: float) -> str:

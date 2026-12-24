@@ -374,6 +374,16 @@ public actor APIClient: RoadsAndRunesAPI {
         try await download(Endpoints.routeExport(id: id, format: format), fallbackName: "route.\(format.rawValue)")
     }
 
+    // MARK: Plans
+
+    public func createPlan(_ request: PlanCreateRequest) async throws -> RidePlan { try await self.request(try Endpoints.createPlan(request)) }
+    public func plan(id: UUID) async throws -> RidePlan { try await request(Endpoints.plan(id: id)) }
+    public func changePlan(id: UUID, _ request: PlanChangeRequest) async throws -> RidePlan { try await self.request(try Endpoints.changePlan(id: id, request)) }
+    public func tellPlan(id: UUID, _ request: PlanMessageRequest) async throws -> RidePlan { try await self.request(try Endpoints.tellPlan(id: id, request)) }
+    public func answerPlan(id: UUID, _ request: PlanAnswerRequest) async throws -> RidePlan { try await self.request(try Endpoints.answerPlan(id: id, request)) }
+    public func undoPlan(id: UUID) async throws -> RidePlan { try await request(Endpoints.undoPlan(id: id)) }
+    public func selectPlanRoute(id: UUID, routeId: UUID) async throws -> RidePlan { try await request(try Endpoints.selectPlanRoute(id: id, PlanSelectRequest(routeId: routeId))) }
+
     // MARK: Rides
 
     public func createRide(_ request: RideCreate) async throws -> Ride { try await self.request(try Endpoints.createRide(request)) }

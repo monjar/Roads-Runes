@@ -199,7 +199,7 @@ struct DistrictPage: View {
         }
         .background(Theme.Colors.cream)
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $planning) { RoutePlannerView(quest: nil, destination: Self.place(for: shown)) }
+        .fullScreenCover(isPresented: $planning) { PathfinderView(.place(Self.place(for: shown))) }
         .task {
             do {
                 page = try await container.districts.page(id: district.id)

@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, status
 from app.core.deps import CurrentUser, DBDep, SettingsDep, get_pathfinder_llm, get_router_client
 from app.core.errors import NotFound
 from app.core.feature_flags import is_enabled
-from app.pathfinder import service
+from app.pathfinder import service, words
 from app.pathfinder.schemas import PlanAnswer, PlanChange, PlanCreate, PlanMessage, PlanOut, PlanSelect
 
 router = APIRouter(prefix="/plans", tags=["plans"])
 
 
-def deps(
+async def deps(
     user: CurrentUser,
     db: DBDep,
     settings: SettingsDep,
@@ -22,7 +22,8 @@ def deps(
     llm: Annotated[object, Depends(get_pathfinder_llm)],
 ) -> service.Deps:
     if not is_enabled(settings, "pathfinder"):
-        raise NotFound("The Pathfinder is resting. Plan a ride the old way for now.")
+        raise NotFound("The Pathfinder is resting. Try again later, or ride a quest's own route.")
+    words.miles.set((user.settings or {}).get("units") == "IMPERIAL")
     return service.Deps(db=db, settings=settings, engine=engine, llm=llm, user=user)  # type: ignore[arg-type]
 
 
