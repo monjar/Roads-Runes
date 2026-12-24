@@ -318,8 +318,10 @@ struct MapLibreView: UIViewRepresentable {
             userMovedMap = true  // the command owns the camera now; don't snap back to `center`
             if camera.fit.count >= 2 {
                 var coords = camera.fit.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                let shape = MLNPolyline(coordinates: &coords, count: UInt(coords.count))
-                mapView.setCamera(mapView.cameraThatFitsShape(shape, direction: 0, edgePadding: camera.padding), animated: true)
+                // Not `cameraThatFitsShape`: it zooms out for the padding but still centres
+                // on the whole map, which puts half a wide ride under a panel.
+                mapView.setVisibleCoordinates(&coords, count: UInt(coords.count), edgePadding: camera.padding, direction: 0, duration: 0.4,
+                                              animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut), completionHandler: nil)
             } else if let center = camera.center {
                 let target = CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude)
                 mapView.setCenter(target, zoomLevel: camera.zoom ?? max(mapView.zoomLevel, 15), animated: true)

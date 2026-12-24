@@ -230,7 +230,7 @@ private struct PathfinderScreen: View {
     private func measured(_ height: CGFloat) {
         guard !writing else { return }
         panelHeight = height
-        model.insets.bottom = height + 40
+        model.panelMeasured(height)
     }
 
     @ViewBuilder

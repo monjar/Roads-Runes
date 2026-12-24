@@ -113,6 +113,8 @@ def checks(found: Found, state: PlanState, names: dict[str, str]) -> list[dict[s
             found.climb_per_km <= 9 if state.hills < 0.5 else found.climb_per_km >= 9,
             climbing(up),
         )
+    if state.is_loop and found.twice >= 0.5:
+        say("back", False, "Comes back the same way")
     for avoided in state.avoid:
         still = on_road(found, avoided.name) or _inside(found, avoided)
         say("avoid", not still, f"Still uses {avoided.name}" if still else f"Keeps off {avoided.name}")
@@ -224,9 +226,10 @@ def _moved(before: PlanState | None, after: PlanState, changed: set[str]) -> lis
         named = after.start.name if after.start else "where you are"
         said.append(f"Starts from {named or 'the new place'}.")
     if "destination" in changed and after.destination is not None:
-        said.append(f"Goes to {after.destination.name or 'the new place'}.")
-    if before.is_loop != after.is_loop:
-        said.append("Comes back to the start." if after.is_loop else "One way now.")
+        way = ", one way" if before.is_loop and not after.is_loop else ""
+        said.append(f"Goes to {after.destination.name or 'the new place'}{way}.")
+    elif before.is_loop != after.is_loop:
+        said.append("Comes back to the start." if after.is_loop else "Goes one way.")
     return said
 
 

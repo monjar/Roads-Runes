@@ -58,7 +58,7 @@ from app.routing.engine import (
     RoutingUnavailable,
     downgraded,
 )
-from app.routing.overlap import covered, ridden_twice, similarity
+from app.routing.overlap import covered, exclusion_samples, ridden_twice, similarity
 from app.routing.preferences import RoutePreferences
 
 log = get_logger(__name__)
@@ -204,7 +204,8 @@ class Roads:
     def left(self) -> int:
         return max(0, self.cap - self.asked)
 
-    async def ride(self, nodes: list[Node], prefs: RoutePreferences) -> Found | None:
+    async def ride(self, nodes: list[Node], prefs: RoutePreferences, off: Sequence[Point] = ()) -> Found | None:
+        """`off`: points of a line this ride should not go back along."""
         rider = self.rider
         model = build_custom_model(prefs, rider.bike_type, self.gravel, self.trails, rider.activity)
         foot = is_foot(rider.activity)
@@ -220,7 +221,7 @@ class Roads:
                 "break" if i in (0, last) else "through" if n.role == SHAPE else "break_through"
                 for i, n in enumerate(nodes)
             ],
-            exclude_points=self.avoid,
+            exclude_points=[*self.avoid, *off],
             exclude_areas=self.around,
             guess=any(n.role == SHAPE for n in nodes),
         )
@@ -502,7 +503,9 @@ def _busy(coords: list[list[float]], roads: Any, lanes: Any) -> float:
     return on / (along[-1] or 1.0)
 
 
-def cost(found: Found, state: PlanState, target_m: float | None, base: Base | None, new_ground: float) -> float:
+def cost(
+    found: Found, state: PlanState, target_m: float | None, base: Base | None, new_ground: float, floor: float = 0.0
+) -> float:
     """How far a ride is from what was asked. What was asked for weighs most; what the
     rider's profile would like decides between rides that do it equally well."""
     total = 0.0
@@ -510,6 +513,9 @@ def cost(found: Found, state: PlanState, target_m: float | None, base: Base | No
         off = abs(found.metres - target_m) / target_m
         weight = 1.0 if state.distanceKm else 0.3
         total += weight * (5.0 * max(0.0, off - 0.03) + (1.5 if off > DISTANCE_OK else 0.0))
+    elif floor:
+        # Nobody asked for longer: another way there has to be worth its length.
+        total += 1.5 * max(0.0, found.metres / floor - 1.0)
     shares = found.shares
     for kind, wanted in state.surface.asked().items():
         got = shares[kind]
@@ -627,9 +633,13 @@ async def search(
         if first:
             first = await settle(roads, first, aim, floor, rounds=3 if roads.ours and not beyond else 1)
         found += first
+        if somewhere and state.is_loop and roads.ours and not beyond and not (base and base.turned):
+            other = await _home_another_way(roads, fixed, prefs)
+            if other is not None:
+                found += await settle(roads, [other], aim, floor, rounds=2)
         for ride in found:
             measure(ride)
-            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known))
+            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known), floor)
 
         kinds = {k for k, name in (("gravel", state.surface.gravel), ("trail", state.surface.offroad)) if name}
         if kinds and roads.ours and found and not beyond:
@@ -640,9 +650,29 @@ async def search(
             found, short = await _add_stops(roads, state, rider, found, target, floor, base, find_places)
 
         options = choose(found, MAX_OPTIONS)
+        if somewhere and target is None and len(options) < MAX_OPTIONS:
+            # The best ride may be a long way round. Whoever just wants to get there may.
+            plain = min(found, key=lambda f: f.metres)
+            if plain.metres < 0.8 * min(o.metres for o in options):
+                options.append(plain)
         if not roads.ours:
             options = await _with_details(roads, options)
     return Result(options, target, roads.asked, short, floor)
+
+
+async def _home_another_way(roads: Roads, fixed: list[Node], prefs: RoutePreferences) -> Found | None:
+    """There, and home off the roads that were ridden out. A guess at a point to one side
+    cannot find the next bridge along; the router can, once the first one is closed to it."""
+    out = await roads.ride(fixed[:-1], prefs)
+    if out is None:
+        return None
+    off = exclusion_samples(out.coords, avoid=[n.point for n in fixed], every_m=200, start=0.05, end=0.95, cap=40)
+    back = await roads.ride(fixed[-2:], prefs, off)
+    if back is None:
+        return None
+    # Held by points on it, so that it can be measured, stretched and changed like any other.
+    held = along_line(back.coords, max(700.0, back.metres / 6), [n.point for n in fixed])
+    return await roads.ride([*fixed[:-1], *held, fixed[-1]], prefs)
 
 
 async def _by_loose_ground(
@@ -669,7 +699,7 @@ async def _by_loose_ground(
             rides = await settle(roads, rides, target, floor, rounds=2)
         for ride in rides:
             measure(ride)
-            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known))
+            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known), floor)
         out += rides
     return out
 
@@ -774,7 +804,7 @@ async def _add_stops(
         out = await settle(roads, out, target, floor, rounds=2)
     for ride in out:
         measure(ride)
-        ride.cost = cost(ride, state, target, base, new_ground(ride.coords, rider.known))
+        ride.cost = cost(ride, state, target, base, new_ground(ride.coords, rider.known), floor)
         ride.cost -= 0.0002 * sum(appeal(s) for s in ride.stops) / max(1, len(ride.stops))
     best = max((len(r.stops) for r in out), default=0)
     counts = {

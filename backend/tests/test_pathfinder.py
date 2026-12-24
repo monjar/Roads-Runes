@@ -516,3 +516,35 @@ async def test_a_loop_can_be_ridden_the_other_way_round(explorer_client, heard):
     one_way = await plan(explorer_client, destination=a, loop=False)
     refused = await say(explorer_client, one_way, "the other way round")
     assert "Swap its start and end" in refused["messages"][-1]["text"]
+
+
+async def test_the_way_home_is_not_the_way_out(explorer_client, app):
+    """Across a river a guess to one side finds no other bridge; closing the first one does."""
+    from app.pathfinder import search as finder
+    from app.routing.engine import SyntheticRouter
+
+    class OneBridge(SyntheticRouter):
+        """Every way over goes by one bridge until it is closed, and then by another."""
+
+        name = "graphhopper"
+        near, far = (at(90, 1000), at(18.4, 3160))
+
+        async def route(self, request):
+            points = [request.points[0]]
+            for a, b in itertools.pairwise(request.points):
+                if (a[1] - over) * (b[1] - over) < 0:
+                    bridge = self.far if request.exclude_points or a[0] > high or b[0] > high else self.near
+                    points.append((bridge["latitude"], bridge["longitude"]))
+                points.append(b)
+            types = ["break", *["through"] * (len(points) - 2), "break"]
+            return await super().route(finder.replace(request, points=points, location_types=types))
+
+    over, high = at(90, 1000)["longitude"], at(0, 1500)["latitude"]
+    app.state.router = OneBridge()
+    made = await plan(explorer_client, checkpoints=[{"id": "a", **at(90, 2000), "name": "The mill"}], loop=True)
+    first = made["options"][0]
+    assert first["route"]["selfOverlap"] is None or first["route"]["selfOverlap"] < 0.5
+    assert not any(c["kind"] == "back" for c in first["checks"])
+    shortest = made["options"][-1]
+    assert shortest["route"]["distanceMeters"] < 0.8 * first["route"]["distanceMeters"]
+    assert "Comes back the same way" in [c["text"] for c in shortest["checks"]]

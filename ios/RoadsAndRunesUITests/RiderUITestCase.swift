@@ -98,6 +98,27 @@ class RiderUITestCase: XCTestCase {
         return element
     }
 
+    // MARK: - The planner
+
+    /// Tells the Pathfinder something and sends it.
+    func say(_ words: String, withReturn: Bool = false) {
+        let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
+        waitFor(box, 30).tap()
+        box.typeText(withReturn ? words + "\n" : words)
+        if !withReturn { tapOffCentre(app.buttons["planner.send"], dx: 0.5) }
+    }
+
+    /// Waits until the Pathfinder has finished and there is a ride to start. `find`: the
+    /// planner was opened with nothing in it, so it may be waiting to be asked.
+    func ridesCome(find: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        let ask = app.buttons["planner.find"]
+        if find, ask.waitForExistence(timeout: 2), ask.isEnabled { ask.tap() }
+        _ = app.descendants(matching: .any).matching(identifier: "planner.step").firstMatch.waitForExistence(timeout: 2)
+        let start = app.buttons["planner.start"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == true"), object: start)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 90), .completed, "No ride came back", file: file, line: line)
+    }
+
     /// Location prompts are SpringBoard alerts, outside the app's hierarchy.
     func allowSystemAlertIfShown() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

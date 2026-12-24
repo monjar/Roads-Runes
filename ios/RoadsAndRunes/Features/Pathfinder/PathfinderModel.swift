@@ -86,7 +86,8 @@ final class PathfinderModel {
     @ObservationIgnored private let container: AppContainer
     @ObservationIgnored private var sending: Task<Void, Never>?
     /// The map's free part, so that rides are shown between the bars and not under them.
-    @ObservationIgnored var insets = UIEdgeInsets(top: 150, left: 36, bottom: 330, right: 36)
+    @ObservationIgnored private var fittedAt: ContinuousClock.Instant?
+    @ObservationIgnored private(set) var insets = UIEdgeInsets(top: 150, left: 36, bottom: 330, right: 36)
     /// Where the rider is; a test stands in for the GPS here.
     @ObservationIgnored var locate: () -> Coordinate?
     @ObservationIgnored var pause: Duration = .milliseconds(600)
@@ -357,6 +358,19 @@ final class PathfinderModel {
     }
 
     func showAll() {
+        fittedAt = .now
+        fitRides()
+    }
+
+    /// The panel grows as the answer settles into it, just after the rides were fitted
+    /// above it. Later than that the map is the rider's to move.
+    func panelMeasured(_ height: CGFloat) {
+        guard abs(insets.bottom - height - 40) > 4 else { return }
+        insets.bottom = height + 40
+        if let fittedAt, fittedAt.duration(to: .now) < .seconds(1.5) { fitRides() }
+    }
+
+    private func fitRides() {
         let all = options.flatMap(\.route.path)
         if all.count >= 2 { camera = MapCamera(fit: all, padding: insets) }
     }

@@ -120,7 +120,7 @@ final class ScreenWalkUITests: RiderUITestCase {
     func testDOffRouteAndClosed() throws {
         enter(keeping: true)
         tapTab("Quests")
-        guard tap("customAdventure", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
+        guard tap("customAdventure", 30), tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
         pause(2)
         tap("planner.start")
         allowSystemAlertIfShown()
@@ -247,9 +247,10 @@ final class ScreenWalkUITests: RiderUITestCase {
     private func planner(_ name: String) {
         pause(1)
         snap("planner \(name), planning")
+        if app.buttons["planner.find"].exists { tap("planner.find") }
         _ = app.buttons["planner.start"].waitForExistence(timeout: 60)
         pause(2)
-        pages("planner \(name)", 4)
+        snap("planner \(name)")
         tap("planner.close")
     }
 

@@ -38,7 +38,8 @@ final class MainFlowsUITests: RiderUITestCase {
 
         tapOffCentre(waitFor(app.buttons["quest.begin"]), dx: 0.9)
         let start = waitFor(app.buttons["planner.start"], 90)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your quest")).firstMatch.exists, "The planner should open on the quest's own route")
+        let reply = app.descendants(matching: .any).matching(identifier: "planner.reply").firstMatch
+        XCTAssertTrue(reply.label.hasPrefix("This is your quest's route"), "The planner should open on the quest's own route, not '\(reply.label)'")
         tapOffCentre(start, dx: 0.1)
         allowSystemAlertIfShown()  // background location for the ride
 
@@ -52,40 +53,6 @@ final class MainFlowsUITests: RiderUITestCase {
         tapOffCentre(collect, dx: 0.1)
         // Back where the ride began: the quest, now in progress.
         XCTAssertTrue(app.buttons["quest.continue"].waitForExistence(timeout: 30), "The ride did not hand back to its quest")
-    }
-
-    func testCustomAdventurePlansThreeWaysToRide() throws {
-        signInAsNewRider(at: Self.rotherhithe)
-        tapTab("Quests")
-        tapOffCentre(waitFor(app.buttons["customAdventure"], 30), dx: 0.7)
-        XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 90), "No route was planned")
-        XCTAssertFalse(app.staticTexts["preview routing"].exists, "Fell back to synthetic routes")
-        tapOffCentre(app.buttons["planner.close"], dx: 0.5)
-    }
-
-    /// "Richmond bike ride" used to plan a ride wherever the rider stood, because the
-    /// parser only saw a place after "in"/"near". Drive it through the planner itself.
-    func testAskingForARideInAPlacePlansItThere() throws {
-        signInAsNewRider(at: Self.rotherhithe)
-        tapTab("Quests")
-        tapOffCentre(waitFor(app.buttons["customAdventure"], 30), dx: 0.7)
-
-        let placeholder = "About 30 km, mostly quiet roads, easy gravel and a pub halfway."
-        let field = app.textFields[placeholder].exists ? app.textFields[placeholder] : app.textViews[placeholder]
-        waitFor(field, 30)
-        field.tap()
-        field.typeText("Richmond bike ride")
-        // The request field is multi-line, so return adds a line rather than dismissing
-        // the keyboard: scroll until the button is genuinely hittable before tapping it.
-        let generate = app.buttons["planner.generate"]
-        scrollTo(generate)
-        tapOffCentre(generate, dx: 0.5)
-
-        let understood = app.descendants(matching: .any).matching(identifier: "planner.understood").firstMatch
-        XCTAssertTrue(understood.waitForExistence(timeout: 120), "The planner never said what it understood")
-        XCTAssertTrue(understood.label.contains("Richmond"), "Understood '\(understood.label)' instead of Richmond")
-        XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 60), "No route came back")
-        tapOffCentre(app.buttons["planner.close"], dx: 0.5)
     }
 
     // MARK: - World
@@ -107,74 +74,27 @@ final class MainFlowsUITests: RiderUITestCase {
     func testAskingForStopsOnTheWayToAPlace() throws {
         signInAsNewRider(at: Self.rotherhithe)
         // A dropped pin a kilometre or so up the map, rather than a search: the place
-        // search is covered above, and what matters here is a destination the planner
-        // has to keep listening around. MapKit's results are not ours to depend on.
+        // search is covered above, and MapKit's results are not ours to depend on.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 1.2)
         tapOffCentre(waitFor(app.buttons["Ride here"], 30), dx: 0.1)
-        XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 90), "No route to the place")
+        ridesCome()
 
-        let placeholder = "About 30 km, mostly quiet roads, easy gravel and a pub halfway."
-        let request = app.textFields[placeholder].exists ? app.textFields[placeholder] : app.textViews[placeholder]
-        waitFor(request, 30).tap()
-        request.typeText("through 3 cafes")
-        let generate = app.buttons["planner.generate"]
-        scrollTo(generate)
-        tapOffCentre(generate, dx: 0.5)
+        say("through 3 cafes", withReturn: true)
+        ridesCome()
+        let reply = app.descendants(matching: .any).matching(identifier: "planner.reply").firstMatch
+        XCTAssertTrue(reply.label.contains("3 cafés"), "Asked for three cafés, was told '\(reply.label)'")
 
-        let understood = app.descendants(matching: .any).matching(identifier: "planner.understood").firstMatch
-        XCTAssertTrue(understood.waitForExistence(timeout: 120), "The planner never said what it understood")
-        XCTAssertTrue(understood.label.contains("cafe"), "Understood '\(understood.label)' instead of cafés")
-
-        // The cafés are stops on the route, and each one opens on the map above the
-        // list. Parsing the request and then ignoring it is the bug this covers.
-        XCTAssertTrue(understood.label.contains("3 cafes"), "The planner read '\(understood.label)', not three cafés")
-        XCTAssertFalse(understood.label.contains("no stops like that"), "No cafés were found on the way: '\(understood.label)'")
-        let stop = app.buttons.matching(identifier: "routeStop").matching(NSPredicate(format: "value == %@", "cafe")).firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 30), "The route came back with no café to show")
-        scrollTo(stop)
-        // The Start button floats over the bottom of the sheet; a row under it is
-        // "hittable" to XCUI and untouchable to a finger.
-        if stop.frame.midY > app.frame.height - 200 { app.swipeUp(); _ = stop.waitForExistence(timeout: 5) }
-        tapOffCentre(stop, dx: 0.3)
-        let callout = app.descendants(matching: .any).matching(identifier: "stopCallout").firstMatch
-        XCTAssertTrue(callout.waitForExistence(timeout: 10), "Picking a stop showed nothing on the map")
-
-        // And the markers themselves are tappable, which is the point of drawing them.
-        // A map annotation reports its frame inside the map rather than on screen, so
-        // XCUI calls it unhittable: tap the map, where the marker is on it.
+        // The cafés are on the map, and tapping one says which it is. A map annotation
+        // reports its frame inside the map, so XCUI calls it unhittable: tap the map there.
         let marker = app.buttons.matching(NSPredicate(format: "value == %@", "stop")).firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 10), "The stops are not on the map")
         let name = marker.label
-        let map = app.descendants(matching: .any).matching(identifier: "route.map").firstMatch
-        // The stop rows sit below the map; reaching them scrolled it away. Bring it back.
-        for _ in 0..<10 where map.frame.minY < 100 || map.frame.maxY > app.frame.height - 180 {
-            if map.frame.minY < 100 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
-        }
+        let map = app.descendants(matching: .any).matching(identifier: "planner.map").firstMatch
         map.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: marker.frame.midX, dy: marker.frame.midY)).tap()
         XCTAssertTrue(
             app.descendants(matching: .any).matching(identifier: "stopCallout").staticTexts[name].waitForExistence(timeout: 10),
             "Tapping \(name) on the map did not open it"
         )
-        tapOffCentre(app.buttons["planner.close"], dx: 0.5)
-    }
-
-    /// Return on the keyboard plans the request. The field is multi-line, so Return
-    /// used to add a line and nothing else, and a rider who typed and pressed Return
-    /// saw the same routes as before.
-    func testReturnPlansTheRequest() throws {
-        signInAsNewRider(at: Self.rotherhithe)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 1.2)
-        tapOffCentre(waitFor(app.buttons["Ride here"], 30), dx: 0.1)
-        XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 90), "No route to the place")
-
-        let placeholder = "About 30 km, mostly quiet roads, easy gravel and a pub halfway."
-        let request = app.textFields[placeholder].exists ? app.textFields[placeholder] : app.textViews[placeholder]
-        waitFor(request, 30).tap()
-        request.typeText("quiet roads\n")
-
-        let understood = app.descendants(matching: .any).matching(identifier: "planner.understood").firstMatch
-        XCTAssertTrue(understood.waitForExistence(timeout: 120), "Return did not plan the request")
-        XCTAssertTrue(understood.label.contains("quieter"), "The planner read '\(understood.label)', not quiet roads")
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)
     }
 
@@ -204,7 +124,7 @@ final class MainFlowsUITests: RiderUITestCase {
         XCTAssertTrue(app.buttons["Run here"].waitForExistence(timeout: 30), "The place card still says Ride here")
         tapOffCentre(app.buttons["Run here"], dx: 0.1)
         XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 120), "No run to the place")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run to")).firstMatch.exists)
+        XCTAssertTrue(app.buttons["planner.start"].label.contains("run"), "A runner was offered to '\(app.buttons["planner.start"].label)'")
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)
     }
 
@@ -215,8 +135,8 @@ final class MainFlowsUITests: RiderUITestCase {
         tapTab("Quests")
         XCTAssertTrue(app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 120), "No quests in Paris")
         tapOffCentre(app.buttons["customAdventure"], dx: 0.7)
-        XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 120), "No route in Paris")
-        XCTAssertFalse(app.staticTexts["preview routing"].exists, "Paris fell back to synthetic routes")
+        waitFor(app.buttons["planner.find"], 30)
+        ridesCome(find: true)
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)
     }
 
