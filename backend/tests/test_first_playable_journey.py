@@ -152,7 +152,7 @@ async def test_first_playable_journey(explorer_client: AsyncClient):
     r = await c.post(f"/quests/{quest['id']}/accept")
     assert r.status_code == 200 and r.json()["status"] == "ACCEPTED"
 
-    # 10-11. Three routes; pick "As asked" (or the best available), as the phone does.
+    # 10-11. Up to three routes, for one too like another is left out; pick "As asked" (or the best available), as the phone does.
     r = await c.post(
         "/routes/generate",
         json={
@@ -163,9 +163,9 @@ async def test_first_playable_journey(explorer_client: AsyncClient):
     )
     assert r.status_code == 200, r.text
     alts = r.json()["alternatives"]
-    assert len(alts) == 3
+    assert len(alts) in (2, 3)
     labels = {a["label"] for a in alts}
-    assert "Route 1" not in labels and len(labels) == 3
+    assert "Route 1" not in labels and len(labels) == len(alts)
     assert r.json()["parsedRequest"]["poi"]["category"] == "PUB"
     for a in alts:
         assert a["distanceMeters"] > 0 and a["instructions"] and a["elevationSamples"] and "paved" in a["surface"]
