@@ -7,7 +7,6 @@ import SwiftUI
 final class CharacterViewModel {
     private(set) var bikes: [Bike] = []
     private(set) var riderProfile: RiderProfile?
-    private(set) var stats: ExplorationStats?
     var error: String?
     private let container: AppContainer
 
@@ -20,7 +19,6 @@ final class CharacterViewModel {
         await container.session.refreshInventory()
         bikes = (try? await container.api.bikes()) ?? []
         riderProfile = try? await container.api.riderProfile()
-        stats = try? await container.api.explorationStats()
     }
 
     func unlock(_ ability: AbilityState) async {
@@ -52,13 +50,11 @@ final class CharacterViewModel {
     }
 }
 
-/// Character sheet (design 11b): heraldic mark, level and class XP, abilities,
-/// and beneath it a clearly separate Cycling Profile that keeps rides suitable.
+/// Character sheet (0.11.0): who you are and your level, then one row for each thing
+/// behind it. The rider's own things, their profile, bikes and friends, come last.
 struct CharacterView: View {
     @Environment(AppContainer.self) private var container
     @State private var model: CharacterViewModel?
-    @State private var editingBike: Bike?
-    @State private var addingBike = false
 
     var body: some View {
         NavigationStack {
@@ -96,8 +92,6 @@ struct CharacterView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await model?.load() }
-            .sheet(item: $editingBike) { bike in BikeEditorView(bike: bike) { input in Task { await model?.save(bike: input, id: bike.id) } } onDelete: { Task { await model?.delete(bike: bike) } } }
-            .sheet(isPresented: $addingBike) { BikeEditorView(bike: nil) { input in Task { await model?.save(bike: input, id: nil) } } onDelete: {} }
         }
         .task {
             if model == nil { model = CharacterViewModel(container: container) }
@@ -108,82 +102,32 @@ struct CharacterView: View {
     @ViewBuilder
     private func sheet(_ model: CharacterViewModel) -> some View {
         let character = model.character
-        let classColor = ClassStyle.color(character?.characterClass ?? .explorer)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                FactTile(value: exploredArea(model.stats), label: "Explored")
-                FactTile(value: "\(model.stats?.discoveriesFound ?? 0)", label: "Places found")
-                FactTile(value: "\(model.stats?.questsCompleted ?? 0)", label: "Quests")
-            }
+        let inventory = container.session.inventory
+        VStack(alignment: .leading, spacing: 10) {
             if let error = model.error { ErrorLine(text: error) }
-
-            let abilities = character?.abilities ?? []
-            SectionHeader(title: "Skills", subtitle: "\(abilities.filter(\.unlocked).count) of \(abilities.count) learned")
-            if let points = character?.unspentAbilityPoints, points > 0 {
-                Text(LoreCopy.skillPointsToSpend(points))
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.terracottaDeep)
+            row("Skills", icon: .spellBook, detail: skillsLine(character), calls: (character?.unspentAbilityPoints ?? 0) > 0, id: "character.skills") {
+                SkillsScreen(model: model)
             }
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(abilities) { state in
-                    SkillRow(state: state, color: classColor, className: ClassStyle.name(character?.characterClass ?? .explorer)) {
-                        Task { await model.unlock(state) }
-                    }
-                }
-            }
-            .card()
-
             // Each only on a server that has it: a 0.7.0 server's sheet carries `inscribed`,
             // a 0.6.2 server's character carries `titlePinned`. An older one has neither.
-            if character?.sheet?.inscribed != nil {
-                NavigationLink { RunesScreen() } label: { moreRow("Runes", icon: .runeStone) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("character.runes")
+            if let inscribed = character?.sheet?.inscribed {
+                row("Runes", icon: .runeStone, detail: inscribed.isEmpty ? nil : "\(inscribed.count) inscribed", id: "character.runes") { RunesScreen() }
             }
             // A 0.7.2 server has a bag: the inventory answered, or the sheet names the gear worn.
-            if container.session.inventory != nil || character?.sheet?.gear != nil {
-                NavigationLink { GearScreen() } label: { moreRow("Gear", icon: .tinBell) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("character.gear")
-                NavigationLink { StallScreen() } label: { moreRow("The stall", icon: .shop) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("character.stall")
-            }
-            // Your route ink, marker frame and crest frame (0.9.0), on a server that has them.
-            if container.session.inventory?.look != nil || container.session.inventory?.cosmetics != nil {
-                NavigationLink { LookScreen() } label: { moreRow("Look", icon: .inkSwirl) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("character.look")
+            if inventory != nil || character?.sheet?.gear != nil {
+                row("Gear", icon: .tinBell, detail: inventory.map(gearLine), calls: inventory?.bagIsFull == true, id: "character.gear") { GearScreen() }
+                row("The stall", icon: .shop, id: "character.stall") { StallScreen() }
             }
             if character?.titlePinned != nil {
-                NavigationLink { TitlesScreen() } label: { moreRow("Titles", icon: .laurels) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("character.titles")
-            }
-            if character?.sheet?.inscribed != nil {
-                SectionHeader(title: "Deeds", subtitle: "your lifetime records")
-                DeedsCard()
-            }
-            if container.session.isEnabled("codex") {
-                NavigationLink { CodexScreen() } label: { moreRow("Codex", icon: .spellBook) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("character.codex")
+                row("Titles and deeds", icon: .laurels, id: "character.titles") { TitlesScreen() }
             }
 
-            Divider().overlay(Theme.Colors.line).padding(.top, 6)
-            Text("The rider").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted)
-
-            cyclingProfile(model)
-
-            SectionHeader(title: "Bikes")
-            ForEach(model.bikes) { bike in
-                Button { editingBike = bike } label: { bikeRow(bike) }.buttonStyle(.pressable)
+            Text("The rider").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted).padding(.top, 10)
+            row("Riding profile", icon: .cycling, detail: (model.bikes.first { $0.isDefault } ?? model.bikes.first)?.name, id: "character.riding") {
+                RidingProfileScreen(model: model)
             }
-            Button { addingBike = true } label: { Label("Add a bike", systemImage: "plus") }.buttonStyle(.surfacePill)
-
-            SectionHeader(title: "More")
-            NavigationLink { FriendsView() } label: { moreRow("Friends", symbol: "person.2.fill") }.buttonStyle(.pressable)
-            NavigationLink { IntegrationsView() } label: { moreRow("Health & Strava", symbol: "heart.fill") }.buttonStyle(.pressable)
-            NavigationLink { SettingsView() } label: { moreRow("Settings", symbol: "gearshape.fill") }.buttonStyle(.pressable)
+            row("Friends", symbol: "person.2.fill", id: "character.friends") { FriendsView() }
+            row("Health & Strava", symbol: "heart.fill", id: "character.integrations") { IntegrationsView() }
         }
         .padding(.horizontal, 22)
         .padding(.top, 18)
@@ -193,90 +137,49 @@ struct CharacterView: View {
         .offset(y: -26)
     }
 
-    private func exploredArea(_ stats: ExplorationStats?) -> String {
-        let area = Double(stats?.cellsVisited ?? 0) * 0.1053
-        return area >= 10 ? "\(Int(area.rounded())) km²" : String(format: "%.1f km²", area)
+    private func skillsLine(_ character: Character?) -> String? {
+        guard let character else { return nil }
+        if character.unspentAbilityPoints > 0 { return LoreCopy.skillPointsToSpend(character.unspentAbilityPoints) }
+        return "\(character.abilities.filter(\.unlocked).count) of \(character.abilities.count)"
     }
 
-    @ViewBuilder
-    private func cyclingProfile(_ model: CharacterViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Cycling profile").font(Theme.Typography.label).foregroundStyle(Theme.Colors.ink)
-                Spacer()
-                Text("Keeps quests suitable · separate from your level")
-                    .font(Theme.Typography.text(11.5, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted).multilineTextAlignment(.trailing)
-            }
-            if let profile = model.riderProfile {
-                let defaultBike = model.bikes.first { $0.isDefault } ?? model.bikes.first
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 6) {
-                    profileLine("Typical ride", "\(Int(profile.comfortableDistanceKm * 0.7))–\(Int(profile.comfortableDistanceKm * 1.3)) km")
-                    profileLine("Climbing", level(profile.comfortableElevationGain / 1200))
-                    profileLine("Gravel", level(profile.gravelComfort))
-                    profileLine("Traffic", level(profile.trafficTolerance))
-                    profileLine("Bike", defaultBike?.name ?? "—")
-                    NavigationLink {
-                        RiderProfileView(profile: profile) { updated in Task { await model.save(profile: updated) } }
-                    } label: {
-                        Text("Adjust ›").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
-                    }
-                }
-            } else {
-                Text("Learned from your rides.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-        }
-        .card()
-    }
-
-    private func profileLine(_ title: String, _ value: String) -> some View {
-        (Text("\(title) ").foregroundStyle(Theme.Colors.inkSoft) + Text(value).font(Theme.Typography.text(12.5, .bold, relativeTo: .caption)).foregroundStyle(Theme.Colors.ink))
-            .font(Theme.Typography.caption)
-            .lineLimit(1)
-    }
-
-    private func level(_ fraction: Double) -> String {
-        switch fraction {
-        case ..<0.34: return "Low"
-        case ..<0.67: return "Medium"
-        default: return "High"
-        }
-    }
-
-    private func bikeRow(_ bike: Bike) -> some View {
-        HStack(spacing: 12) {
-            MarkView(.token(.cycling)).frame(width: 36, height: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(bike.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                Text("\(bike.bikeType.rawValue.capitalized)\(bike.isDefault ? " · default" : "")\(bike.allowGravel ? " · gravel ok" : "")")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+    private func gearLine(_ inventory: InventoryState) -> String {
+        if inventory.bagIsFull { return "Bag full" }
+        let open = inventory.slots.filter(\.open)
+        return "\(open.filter { $0.item != nil }.count) of \(open.count) worn"
     }
 
     /// A game thing's row: its icon, not a system symbol.
-    private func moreRow(_ title: String, icon: GameIcon) -> some View {
-        moreRow(title) { IconShape(icon).foregroundStyle(Theme.Colors.ink).frame(width: 22, height: 22) }
+    private func row(_ title: String, icon: GameIcon, detail: String? = nil, calls: Bool = false, id: String,
+                     @ViewBuilder to screen: @escaping () -> some View) -> some View {
+        row(title, detail: detail, calls: calls, id: id, to: screen) { IconShape(icon).foregroundStyle(Theme.Colors.ink).frame(width: 22, height: 22) }
     }
 
-    private func moreRow(_ title: String, symbol: String) -> some View {
-        moreRow(title) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.ink) }
+    private func row(_ title: String, symbol: String, id: String, @ViewBuilder to screen: @escaping () -> some View) -> some View {
+        row(title, detail: nil, calls: false, id: id, to: screen) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.ink) }
     }
 
-    private func moreRow(_ title: String, @ViewBuilder leading: () -> some View) -> some View {
-        HStack(spacing: 12) {
-            leading().frame(width: 24)
-            Text(title).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
+    /// One line: what it is, where it stands, and in terracotta when it wants something.
+    private func row(_ title: String, detail: String?, calls: Bool, id: String, @ViewBuilder to screen: @escaping () -> some View,
+                     @ViewBuilder leading: () -> some View) -> some View {
+        NavigationLink(destination: screen) {
+            HStack(spacing: 12) {
+                leading().frame(width: 24)
+                Text(title).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
+                Spacer(minLength: 8)
+                if let detail {
+                    Text(detail).font(calls ? Theme.Typography.captionStrong : Theme.Typography.caption)
+                        .foregroundStyle(calls ? Theme.Colors.terracottaDeep : Theme.Colors.muted)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
+            }
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
         }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        .buttonStyle(.pressable)
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -360,7 +263,7 @@ struct RiderProfileView: View {
             }
         }
         .themedForm()
-        .navigationTitle("Cycling profile")
+        .navigationTitle("Riding profile")
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(profile) } } }
     }
 

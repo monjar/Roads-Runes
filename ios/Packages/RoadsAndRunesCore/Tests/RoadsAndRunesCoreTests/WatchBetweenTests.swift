@@ -111,6 +111,7 @@ final class WatchBetweenTests: XCTestCase {
         var quest = SampleData.sampleQuest
         quest.id = UUID()
         quest.title = title
+        quest.narrative.summary = title
         quest.status = status
         quest.expiresAt = expires
         let at = objectiveMeters.map { GeoMath.destination(from: here, bearingDegrees: 0, distanceMeters: $0) }

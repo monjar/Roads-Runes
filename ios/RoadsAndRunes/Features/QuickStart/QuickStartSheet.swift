@@ -21,7 +21,7 @@ struct QuickStartSheet: View {
             switch coordinator.phase {
             case .failed(let line):
                 // The plain error, then the planner to do it by hand.
-                PathfinderView()
+                PathfinderView(coordinator.quest.map { .quest($0) } ?? .open)
                     .safeAreaInset(edge: .top, spacing: 0) {
                         ErrorLine(text: line)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -118,22 +118,19 @@ struct QuickStartSheet: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                Text(plan.quest?.title ?? plan.title ?? heading)
+                if let quest = plan.quest, !sealed { Eyebrow(text: quest.title, color: ClassStyle.textColor(quest.characterClass)) }
+                // A quest says what it asks; its story is on its own page (0.11.0).
+                Text((sealed ? plan.quest?.title : plan.quest?.sentence) ?? plan.title ?? heading)
                     .font(Theme.Typography.voice(30, relativeTo: .largeTitle))
                     .foregroundStyle(Theme.Colors.ink)
                     .lineLimit(3)
-                if let quest = plan.quest {
-                    Text(quest.narrative.hook ?? quest.description)
-                        .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if sealed {
-                        HStack(spacing: 8) {
-                            MarkView(.icon(.scroll, spot: .terracotta)).frame(width: 18, height: 18)
-                            Text(SealedQuest.shutLine).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("quickStart.sealedGoal")
+                if sealed {
+                    HStack(spacing: 8) {
+                        MarkView(.icon(.scroll, spot: .terracotta)).frame(width: 18, height: 18)
+                        Text(SealedQuest.shutLine).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("quickStart.sealedGoal")
                 }
                 RouteCard(route: shown, selected: true, units: units, badge: badge)
                     .accessibilityIdentifier("quickStart.route")

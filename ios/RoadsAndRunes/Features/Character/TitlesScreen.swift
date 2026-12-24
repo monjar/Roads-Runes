@@ -56,11 +56,15 @@ struct TitlesScreen: View {
                 if loaded, titles.isEmpty, !missing, error == nil {
                     EmptyState(icon: .laurels, title: "No titles yet", message: "Finish your first journey to earn Passer-by.")
                 }
+                if container.session.character?.sheet?.inscribed != nil {
+                    SectionHeader(title: "Deeds", subtitle: "your lifetime records")
+                    DeedsCard()
+                }
             }
             .padding(22)
         }
         .background(Theme.Colors.cream)
-        .navigationTitle("Titles")
+        .navigationTitle("Titles and deeds")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }

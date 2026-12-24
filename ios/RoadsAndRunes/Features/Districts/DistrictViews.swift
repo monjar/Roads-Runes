@@ -14,6 +14,12 @@ struct DistrictsSection: View {
             Text("A district is yours at 50% explored while you keep visiting. It pays coins every week.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            // The one here, when it is close to a milestone: "Rotherhithe is 47% explored. 3% to make it yours."
+            if let line = store.milestoneLine {
+                Text(line).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("districts.milestone")
+            }
             if let error = store.error, store.districts.isEmpty { ErrorLine(text: error) }
             if store.loaded, store.districts.isEmpty {
                 EmptyState(icon: .village, title: "No districts yet",

@@ -131,7 +131,8 @@ def quest_out(q: QuestInstance) -> QuestOut:
         partyId=q.party_id,
         origin=Coordinate(latitude=q.latitude, longitude=q.longitude),
         objectives=[objective_out(o) for o in q.objectives],
-        rewards=q.rewards or {},
+        # Always with its coins: a quest from before it said them pays by difficulty.
+        rewards={**(q.rewards or {}), "ac": coins_for(q)},
         suggestedRouteId=q.suggested_route_id,
         rideId=q.ride_id,
         acceptedAt=q.accepted_at,

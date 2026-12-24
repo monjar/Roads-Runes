@@ -138,8 +138,9 @@ final class WorldViewModel {
     /// The legend awake, from `/legends`.
     var legend: Legend? { container.legends.awake }
 
-    /// The lairs on the map: a kind of their own, never among the things to pass or fight.
+    /// The lairs on the map, with every mark on: a kind of their own, never among the things to pass or fight.
     var lairs: [WorldObject] {
+        guard showsEverything else { return [] }
         let known = Dictionary((placedObjects + (snapshot?.worldObjects ?? [])).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return known.values.filter { $0.isLair && $0.status == .spawned }.sorted { $0.id.uuidString < $1.id.uuidString }
     }
@@ -170,7 +171,8 @@ final class WorldViewModel {
     /// The rune shapes ridden, drawn smaller than a rune stone to pick up so the
     /// two are not mistaken for each other.
     var cutMarkers: [MapMarker] {
-        cuts.map { cut in
+        guard showsEverything else { return [] }
+        return cuts.map { cut in
             MapMarker(id: "cut-\(cut.id)", coordinate: cut.coordinate, kind: .poi,
                       title: cut.placeName.map { "\(cut.name) rune ride, by \($0)" } ?? "\(cut.name) rune ride",
                       mark: .rune(cut.runeId))
@@ -185,7 +187,7 @@ final class WorldViewModel {
 
     /// The bearing from here to the nearest unread ground, in degrees, for the chevron.
     var frontierBearing: Double? {
-        guard let frontier, let position else { return nil }
+        guard showsEverything, let frontier, let position else { return nil }
         return GeoMath.bearing(from: position, to: frontier)
     }
 
@@ -196,10 +198,20 @@ final class WorldViewModel {
 
     // MARK: Markers
 
+    /// Quests, chests and creatures are the map; the rest is asked for (0.11.0).
+    private var showsEverything: Bool { container.mapPreferences.showEverything }
+
+    /// What is drawn of what is out there: a rune stone only once it can be picked up,
+    /// unless every mark is on.
+    private var shownObjects: [WorldObject] {
+        let all = worldObjects
+        return showsEverything ? all : all.filter { $0.kind != .collectable || isWithinReach($0) }
+    }
+
     var markers: [MapMarker] {
         // A chest sits on the place it is anchored to. Two markers on one spot meant the
         // tap went to whichever the map picked, and the "?" often won.
-        let objects = worldObjects
+        let objects = shownObjects
         var out: [MapMarker] = mysteries
             .filter { place in !objects.contains { GeoMath.distance($0.coordinate, place.coordinate) < 5 } }
             .map { MapMarker(id: "discovery-\($0.id.uuidString)", coordinate: $0.coordinate, kind: .discovery, title: $0.name) }
@@ -246,7 +258,7 @@ final class WorldViewModel {
     static let reachRingWithinMeters = 300.0
     var reach: MapReach? {
         guard let here = position else { return nil }
-        let near = worldObjects.filter { $0.reachMeters != nil && GeoMath.distance(here, $0.coordinate) <= Self.reachRingWithinMeters }
+        let near = shownObjects.filter { $0.reachMeters != nil && GeoMath.distance(here, $0.coordinate) <= Self.reachRingWithinMeters }
         guard let meters = near.compactMap(\.reachMeters).max() else { return nil }
         return MapReach(center: here, meters: meters)
     }
@@ -426,11 +438,11 @@ final class WorldViewModel {
         return known.values.filter { $0.status == .spawned && !$0.isLair }.sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
-    /// The "?" rings: off when the rider says so, and never more than the nearest
+    /// The "?" rings: only with every mark on, and never more than the nearest
     /// thirty, because a hundred of them is wallpaper, not mystery.
     static let mysteryLimit = 30
     var mysteries: [DiscoverySummary] {
-        guard container.mapPreferences.showMysteries, let all = snapshot?.discoveries else { return [] }
+        guard showsEverything, let all = snapshot?.discoveries else { return [] }
         guard all.count > Self.mysteryLimit, let here = center ?? position else { return all }
         return Array(all.sorted { GeoMath.distance(here, $0.coordinate) < GeoMath.distance(here, $1.coordinate) }.prefix(Self.mysteryLimit))
     }

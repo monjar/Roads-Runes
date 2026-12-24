@@ -45,12 +45,23 @@ final class ScreenWalkUITests: RiderUITestCase {
         _ = app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 60)
         pages("quests", 7)
         if tap("questRow") {
-            _ = app.buttons["quest.begin"].waitForExistence(timeout: 40)
+            _ = app.buttons["quest.start"].waitForExistence(timeout: 40)
             pause(6)
             pages("quest", 4)
+            if tap("quest.story") { snap("quest story") }
             tap("quest.back")
         }
-        if tap("customAdventure") { planner("custom") }
+        if tap("quests.findMore") { pause(6); pages("quests, more found", 3) }
+        if tap("quests.more") { pause(1); pages("quests more", 6); tap("questsMore.back") }
+        tapTab("World")
+        if tap("world.plan") { planner("custom") }
+        if tap("world.legend") {
+            pages("legend", 3)
+            if app.switches["legend.showEverything"].firstMatch.exists { app.switches["legend.showEverything"].switches.firstMatch.tap() }
+            tap("legend.done")
+            pause(2)
+            snap("world with everything")
+        }
     }
 
     func testBJournalAndCharacter() throws {
@@ -69,7 +80,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         pause(4)
         pages("journey", 4)
         tap("Back")
-        for id in ["character.levels", "character.gear", "character.runes", "character.titles", "character.look", "character.stall", "character.coins", "character.settings"] {
+        for id in ["character.levels", "character.skills", "character.gear", "character.runes", "character.titles", "character.stall", "character.riding", "character.coins", "character.settings"] {
             // From the top each time: a screen left half way hides what comes before it.
             tapTab("World")
             tapTab("Character")
@@ -119,8 +130,7 @@ final class ScreenWalkUITests: RiderUITestCase {
     /// Leaves the route, asks for a new one, and has the app closed under it mid-ride.
     func testDOffRouteAndClosed() throws {
         enter(keeping: true)
-        tapTab("Quests")
-        guard tap("customAdventure", 30), tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
+        guard tap("world.plan", 30), tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
         pause(2)
         tap("planner.start")
         allowSystemAlertIfShown()

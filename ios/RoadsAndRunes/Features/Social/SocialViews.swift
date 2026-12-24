@@ -504,7 +504,7 @@ struct PartyInviteSheet: View {
             SheetHandle().frame(maxWidth: .infinity)
             Text("Invite to a quest").font(Theme.Typography.title).foregroundStyle(Theme.Colors.ink)
             if quests.isEmpty {
-                Text("Accept a quest first, then invite friends to do it together.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                Text("No quests to share yet. Find one on the Quests tab, then invite a friend.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
             }
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 10) {
@@ -512,6 +512,8 @@ struct PartyInviteSheet: View {
                         Button {
                             Task {
                                 do {
+                                    // A new quest is taken up first: a party rides one in hand.
+                                    if quest.status == .available { _ = try await container.api.acceptQuest(id: quest.id) }
                                     _ = try await container.api.createParty(PartyCreate(questId: quest.id, memberIds: [userId]))
                                     dismiss()
                                 } catch { self.error = error.localizedDescription }
@@ -532,7 +534,8 @@ struct PartyInviteSheet: View {
             let origin = container.location.lastFix?.coordinate ?? SampleData.origin
             let accepted = (try? await container.api.quests(near: origin, status: .accepted, limit: 10, cursor: nil))?.items ?? []
             let active = (try? await container.api.quests(near: origin, status: .active, limit: 5, cursor: nil))?.items ?? []
-            quests = accepted + active
+            let new = (try? await container.api.quests(near: origin, status: .available, limit: 10, cursor: nil))?.items ?? []
+            quests = (accepted + active + new).filter { $0.partyId == nil }
         }
     }
 }

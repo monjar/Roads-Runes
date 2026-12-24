@@ -103,8 +103,8 @@ struct WorldView: View {
                 reach: model.reach,
                 lairTiles: model.lairTiles,
                 markers: model.markers + model.cutMarkers,
-                // District names, quiet and only zoomed out; the rider in the frame worn (0.9.0).
-                labels: container.districts.labels,
+                // District names, quiet and only zoomed out, with every mark on (0.11.0).
+                labels: container.mapPreferences.showEverything ? container.districts.labels : [],
                 riderFrame: container.session.inventory?.look?.markerFrame,
                 emphasis: styleKey.emphasis,
                 onRegionChanged: { center, _ in Task { await model.load(around: center) } },
@@ -227,8 +227,7 @@ struct WorldView: View {
             }
             if showsToday {
                 NextUpCard(next: model.nextUp, units: model.units, activity: container.session.defaultActivity,
-                           pledge: container.pledges.isOn ? container.pledges.today : nil,
-                           district: container.districts.milestoneLine) {
+                           pledge: container.pledges.isOn ? container.pledges.today : nil) {
                     act(on: model.nextUp, model)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -414,13 +413,14 @@ struct MapStyleMenu: View {
                     }
                 }
             }
-            Section("Show") {
+            // Off: quests, chests and creatures. On: rune stones, lairs, hidden places and the rest too.
+            Section("Marks") {
                 Button {
-                    container.mapPreferences.showMysteries.toggle()
+                    container.mapPreferences.showEverything.toggle()
                 } label: {
-                    Label("Hidden places", systemImage: container.mapPreferences.showMysteries ? "checkmark" : "questionmark.circle")
+                    Label("Show everything", systemImage: container.mapPreferences.showEverything ? "checkmark" : "eye")
                 }
-                .accessibilityIdentifier("map.showMysteries")
+                .accessibilityIdentifier("map.showEverything")
             }
         } label: {
             Image(systemName: "square.3.layers.3d")

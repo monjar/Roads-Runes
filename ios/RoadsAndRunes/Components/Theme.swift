@@ -479,22 +479,6 @@ struct DiamondMarker: View {
     }
 }
 
-/// "Moderate for you": difficulty judged against the rider's cycling profile.
-struct SuitabilityChip: View {
-    let difficulty: Difficulty
-    var forYou = true
-
-    var body: some View {
-        let raw = difficulty.rawValue
-        Text(forYou ? "\(raw.capitalized) for you" : raw.capitalized)
-            .font(Theme.Typography.captionStrong)
-            .foregroundStyle(Theme.Colors.difficulty(raw))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Theme.Colors.difficultyTint(raw), in: Capsule())
-    }
-}
-
 /// Ink pill with an optional status dot: "Watch · navigating", "12.6 km² revealed".
 struct StatusPill: View {
     let text: String

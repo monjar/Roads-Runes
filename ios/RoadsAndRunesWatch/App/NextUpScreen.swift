@@ -76,7 +76,7 @@ struct NextUpScreen: View {
                             WatchPill(title: "Start quest", identifier: "watch.nextUp.quest", style: .quiet) {
                                 container.requestStart(.quest(id: quest.id))
                             }
-                            .accessibilityLabel("Start \(quest.title)")
+                            .accessibilityLabel("Start quest: \(quest.title)")
                         }
                     }
                 }

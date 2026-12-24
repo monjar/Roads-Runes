@@ -377,7 +377,7 @@ struct AdventureSummaryView: View {
     /// A level gained is the thing people ride for: it gets a card, not a chip.
     @ViewBuilder
     private var levelCards: some View {
-        ForEach(Array(summary.levelUps.enumerated()), id: \.offset) { _, levelUp in
+        ForEach(Array(summary.levelUps.filter { $0.kind != .classLevel }.enumerated()), id: \.offset) { _, levelUp in
             HStack(spacing: 14) {
                 Text("\(levelUp.to)")
                     .font(Theme.Typography.text(34, .bold, relativeTo: .largeTitle))
@@ -386,7 +386,7 @@ struct AdventureSummaryView: View {
                     .background(Theme.Colors.sageDeep, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Eyebrow(text: "Level up!", color: Theme.Colors.sageLight)
-                    Text(levelUp.kind == .classLevel ? LoreCopy.classLevel(className, levelUp.to) : "Level \(levelUp.to)")
+                    Text("Level \(levelUp.to)")
                         .font(Theme.Typography.voice(22, relativeTo: .title2)).foregroundStyle(Theme.Colors.cream)
                     Text("up from \(levelUp.from)").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.line)
                     // What the level gave (0.7.2): "Lantern slot opens", "2 lamps".
@@ -408,7 +408,9 @@ struct AdventureSummaryView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("summary.levelUp")
         }
-        let gains = summary.abilitiesUnlocked.map { LoreCopy.newSkill($0.name) } + (summary.titlesUnlocked ?? []).map { "New title: \($0)" }
+        // One level gets the card (0.11.0); a class level is a line among what it opened.
+        let gains = summary.levelUps.filter { $0.kind == .classLevel }.map { LoreCopy.classLevel(className, $0.to) }
+            + summary.abilitiesUnlocked.map { LoreCopy.newSkill($0.name) } + (summary.titlesUnlocked ?? []).map { "New title: \($0)" }
         if !gains.isEmpty { chips(gains) }
     }
 

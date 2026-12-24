@@ -2,44 +2,25 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// Quest row from the World's Nearby sheet (design 9a): class tile, eyebrow,
-/// Caprasimo title, one line of facts, chevron.
+/// A quest in a list (0.11.0): what it asks, in one plain sentence, how far it is
+/// and what it pays. Its title is the small line above; its story waits on its page.
 struct QuestCard: View {
     let quest: Quest
     var compact = false
     let units: Units
-    var distanceMeters: Double? = nil
-
-    private var formatter: UnitFormatter { UnitFormatter(units: units) }
 
     var body: some View {
         HStack(spacing: 12) {
             // The quest's class, as the same crest the character wears.
-            ClassEmblem(characterClass: quest.characterClass, size: compact ? 44 : 64)
-            VStack(alignment: .leading, spacing: 2) {
-                Eyebrow(text: eyebrow, color: ClassStyle.textColor(quest.characterClass))
-                Text(quest.title)
-                    .font(compact ? Theme.Typography.cardTitle : Theme.Typography.voice(18, relativeTo: .title3))
+            ClassEmblem(characterClass: quest.characterClass, size: compact ? 44 : 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Eyebrow(text: quest.title, color: ClassStyle.textColor(quest.characterClass)).lineLimit(1)
+                Text(quest.sentence)
+                    .font(compact ? Theme.Typography.cardTitle : Theme.Typography.voice(17, relativeTo: .title3))
                     .foregroundStyle(Theme.Colors.ink)
-                    .lineLimit(2)
-                if !compact, let story = quest.narrative.hook ?? Optional(quest.description), !story.isEmpty {
-                    Text(story)
-                        .font(Theme.Typography.text(12.5, relativeTo: .caption))
-                        .foregroundStyle(Theme.Colors.inkSoft)
-                        .lineLimit(2)
-                        .lineSpacing(1.5)
-                        .padding(.vertical, 1)
-                }
-                if !compact, let poster = quest.narrative.poster {
-                    PosterLine(poster: poster)
-                }
-                // A sealed quest keeps its goal shut until halfway along its route (0.7.3).
-                if SealedQuest.isSealed(quest) {
-                    Text(SealedQuest.isOpen(quest, routeFraction: nil) ? SealedQuest.goal(of: quest)?.title ?? SealedQuest.shutLine : SealedQuest.shutLine)
-                        .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep).lineLimit(1)
-                        .accessibilityIdentifier("quest.sealedGoal")
-                }
-                Text(facts).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(facts).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted).lineLimit(1)
                 if let reward = quest.rewards.rewardItems.first {
                     QuestItemRewardLine(item: reward)
                 }
@@ -52,26 +33,12 @@ struct QuestCard: View {
         .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
     }
 
-    private var eyebrow: String {
-        var parts = ["\(ClassStyle.name(quest.characterClass)) quest"]
-        if let distanceMeters { parts.append("\(formatter.distance(meters: distanceMeters)) away") }
-        switch quest.status {
-        case .active: parts.append("in progress")
-        case .accepted: parts.append("accepted")
-        case .completed: parts.append("completed")
-        default: break
-        }
-        return parts.joined(separator: " · ")
-    }
-
     private var facts: String {
-        let objectives = quest.requiredObjectives.count
-        return [
-            formatter.distance(meters: quest.recommendedDistanceKm * 1000),
-            quest.difficulty.rawValue.lowercased(),
-            "\(objectives) objective\(objectives == 1 ? "" : "s")",
-            "\(quest.rewards.xp ?? quest.baseXP) XP",
-        ].joined(separator: " · ")
+        switch quest.status {
+        case .active: return "\(quest.facts(units: units)) · in progress"
+        case .completed: return "\(quest.facts(units: units)) · done"
+        default: return quest.facts(units: units)
+        }
     }
 }
 
@@ -175,52 +142,46 @@ struct ObjectiveRow: View {
     }
 }
 
-/// The current quest as the big ink card (design 9b): eyebrow, Caprasimo title,
-/// one line of story, three facts, Continue.
+/// The quest in hand as the big ink card: what it asks, how far, what it pays, and
+/// one Start button. A tap anywhere else opens its page.
 struct CurrentQuestCard: View {
     let quest: Quest
     let units: Units
-    let onContinue: () -> Void
-    let onDetails: () -> Void
+    var canStart = true
+    let onStart: () -> Void
+    let onOpen: () -> Void
 
     var body: some View {
-        let f = UnitFormatter(units: units)
-        let left = quest.requiredObjectives.filter { $0.status != .completed }.count
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: "Current quest · \(left) objective\(left == 1 ? "" : "s") left", color: ClassStyle.lightColor(quest.characterClass))
-            Text(quest.title).font(Theme.Typography.title).foregroundStyle(Theme.Colors.cream).lineLimit(2)
-            Text(quest.narrative.hook ?? quest.description).font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.line).lineLimit(2)
-            HStack(spacing: 14) {
-                Text(f.distance(meters: quest.recommendedDistanceKm * 1000))
-                Text(quest.difficulty.rawValue.capitalized)
-                Text("+\(quest.rewards.xp ?? quest.baseXP) XP").foregroundStyle(ClassStyle.lightColor(quest.characterClass))
-            }
-            .font(Theme.Typography.text(14, .semibold))
-            .foregroundStyle(Theme.Colors.cream)
-            HStack(spacing: 8) {
-                // The pill is the label: styled from outside, only the word itself took taps.
-                Button(action: onContinue) {
-                    Text("Continue quest")
-                        .font(Theme.Typography.buttonSmall)
-                        .foregroundStyle(Theme.Colors.cream)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Theme.Colors.terracotta, in: Capsule())
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Eyebrow(text: "Your quest · \(quest.title)", color: ClassStyle.lightColor(quest.characterClass)).lineLimit(1)
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(quest.sentence).font(Theme.Typography.title).foregroundStyle(Theme.Colors.cream)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.cream.opacity(0.6))
+                            .padding(.top, 6)
+                    }
+                    Text(facts).font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.line)
                 }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("currentQuest.continue")
-                Button(action: onDetails) {
-                    Text("See details")
-                        .font(Theme.Typography.text(13, .semibold))
-                        .foregroundStyle(Theme.Colors.cream)
-                        .padding(.horizontal, 18)
-                        .frame(height: 48)
-                        .overlay(Capsule().stroke(Theme.Colors.cream.opacity(0.2), lineWidth: 1))
-                }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("currentQuest.details")
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.top, 2)
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("currentQuest.open")
+            // The pill is the label: styled from outside, only the word itself took taps.
+            Button(action: onStart) {
+                Text("Start quest")
+                    .font(Theme.Typography.buttonSmall)
+                    .foregroundStyle(Theme.Colors.cream)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(Theme.Colors.terracotta, in: Capsule())
+            }
+            .buttonStyle(.pressable)
+            .disabled(!canStart)
+            .accessibilityIdentifier("currentQuest.start")
         }
         .padding(.vertical, 18)
         .padding(.horizontal, 20)
@@ -232,5 +193,13 @@ struct CurrentQuestCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         )
+    }
+
+    /// "12 km · 40 coins · 1 of 3 done", once something is.
+    private var facts: String {
+        let goals = quest.requiredObjectives
+        let done = goals.filter { $0.status == .completed }.count
+        let base = quest.facts(units: units)
+        return done > 0 && goals.count > 1 ? "\(base) · \(done) of \(goals.count) done" : base
     }
 }
