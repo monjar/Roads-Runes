@@ -602,6 +602,22 @@ Contract (everything optional; an older client ignores it):
 - protocol 13 (Ride anywhere);
 - protocol 7 re-ridden with "from Aragon Tower to Westminster and back with some pubs".
 
+## 0.9.3 Nothing lost
+
+Not in the original plan: a bug hunt after two months of riding 0.9.2. Every finding, with its evidence and what became of it, is in [BUGS.md](BUGS.md).
+
+- **Rides are not lost.** A ride made with no signal, cut off while being sent, or closed half way reaches the server whole. Points that arrive after a ride has ended join it and pay nothing twice.
+- **Recording.** It goes on with the screen locked, resumes by itself after a pause, and picks up after a crash. Start no longer waits for the server.
+- **The way ahead.** Stepping back on an out-and-back route no longer jumps to the way home, and "then 164 m" is the way to the next turn.
+- **On the Watch:** "Off route" in place of a turn that no longer applies, the objective in hand, and no old ride shown as if it were under way.
+- **Smaller things.** "Newly explored" counts only what was new, quests keep their words when several are written at once, and a dozen screens are tidier.
+
+Contract: the route the phone sends to the Watch carries `sentAt`. An older Watch ignores it, and a newer Watch takes an undated message as it did before.
+
+**Gate outings:** a ride with the screen locked in a pocket; a pause at a café, moving off without touching the phone; a start with no signal.
+
+Next, from the same review: **0.10.0**, a Pathfinder on our own router that takes any mix of wishes and can be talked to; then **0.11.0**, simpler quests and chests that do not repeat.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.
