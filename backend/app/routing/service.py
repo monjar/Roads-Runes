@@ -1140,9 +1140,7 @@ def _request_for(
     """The engine request for one card: its points, its costing, its seed."""
     prefs = variant.prefs
     distance_m = plan.target_km * 1000 * variant.distance_factor
-    custom_model = (
-        None if plan.on_foot else build_custom_model(prefs, plan.bike_type, plan.allow_gravel, plan.allow_trails)
-    )
+    custom_model = build_custom_model(prefs, plan.bike_type, plan.allow_gravel, plan.allow_trails, plan.activity)
     round_trip = distance_m if (plan.loop and len(points) == 1) else None
     heading = plan.heading if round_trip else None
     if round_trip and plan.targets.points:
@@ -1157,9 +1155,7 @@ def _request_for(
         "profile": plan.profile,
         "round_trip_distance_m": round_trip,
         "seed": plan.seed_base + index * 17,
-        "custom_model": custom_model
-        if (plan.engine.name == "synthetic" or custom_model is None)
-        else strip_internal(custom_model),
+        "custom_model": custom_model if plan.engine.name == "synthetic" else strip_internal(custom_model),
         "heading": heading,
         "costing": valhalla_costing(
             prefs,
@@ -1199,8 +1195,9 @@ def _keep(
     prefs = variant.prefs
     coords = er.coordinates
     surface = surface_composition(coords, er.details.get("surface"))
-    cycle = cycleway_fraction(coords, er.details.get("road_class"), er.details.get("bike_network"))
-    traffic = traffic_exposure(coords, er.details.get("road_class"))
+    roads, lanes = er.details.get("road_class"), er.details.get("cycle_lane")
+    cycle = cycleway_fraction(coords, roads, er.details.get("bike_network"), lanes)
+    traffic = traffic_exposure(coords, roads, lanes)
     new_fraction = _new_territory_fraction(coords, plan.known, plan.settings.h3_resolution, unique=plan.shaped)
     coverage = _coverage(coords, plan.targets)
     speed_mps = plan.speed_mps
@@ -2836,13 +2833,11 @@ async def reroute(
     if not via and is_loop and left > LOOP_KEEP_MIN_M:
         via = [_point_at(coords, cumulative, progress + left * fraction) for fraction in LOOP_KEEPERS]
 
-    custom_model = None if on_foot else build_custom_model(prefs, bike_type, allow_gravel, allow_trails)
+    custom_model = build_custom_model(prefs, bike_type, allow_gravel, allow_trails, activity)
     request = EngineRequest(
         points=[(payload.origin.latitude, payload.origin.longitude), *via, (end_lat, end_lon)],
         profile=original.profile,
-        custom_model=custom_model
-        if (engine.name == "synthetic" or custom_model is None)
-        else strip_internal(custom_model),
+        custom_model=custom_model if engine.name == "synthetic" else strip_internal(custom_model),
         costing=valhalla_costing(prefs, bike_type, allow_gravel, allow_trails, activity),
         activity=activity,
         details=False,

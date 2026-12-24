@@ -292,8 +292,8 @@ Its long way and new ground usually come back as the loop, and are left out.
 
 The hosted backend routes on the public Valhalla server (`ROUTING_ENGINE=valhalla`,
 valhalla1.openstreetmap.de, about one request a second under its fair use);
-GraphHopper, with the project's custom bike models, serves the London extract
-locally (`ROUTING_ENGINE=auto` sends rides inside its graph to it).
+with `ROUTING_ENGINE=auto` our own GraphHopper takes every request inside its graph,
+bikes and feet, and Valhalla the rest (`routing/README.md`, `infra/fly/router/`).
 
 `ValhallaClient` posts `/route` with per-point location types (`break`, `via`,
 `through`, `break_through`), `exclude_locations` (each with a 20 m `radius`), a
@@ -363,14 +363,20 @@ measured).
 
 ## Custom models
 
-Base profiles (`routing/custom_models/*.json`) encode bike capability and
-block motorway/trunk. `app/routing/custom_models.py` turns preferences into a
-request-time overlay: traffic aversion penalises primary/secondary/tertiary,
-cycleway preference lowers everything that is not cycling infrastructure,
-gravel preference and bike capability adjust unpaved surfaces and tracks, low
-hill tolerance penalises `average_slope >= 6`, scenic preference favours
-non-road environments. Overlays multiply priorities and can only reduce them
-for unsafe classes.
+The graph has one profile for bikes and one for feet (`routing/custom_models/*.json`),
+which say where each may go and block motorway and trunk. Everything else comes with the
+request, from `app/routing/custom_models.py`:
+
+* **Traffic aversion** lowers primary, secondary and tertiary roads, down to a twentieth. A
+  track beside the road takes that away; a painted lane takes about half.
+* **Cycleway preference** lowers whatever is not a cycleway, a cycle lane or a signed cycle
+  route, down to a quarter.
+* **Gravel preference** works both ways: above the middle tarmac is lowered, down to about a
+  seventh, below it loose surfaces are. What the bike cannot ride stays low whatever is asked.
+* **Hills**: low tolerance lowers slopes of 4% and 7%; high tolerance lowers the flat.
+* **Scenic** lowers roads that carry cars a little.
+
+A request can only lower a priority, so none of this can open a road the profile shuts.
 
 ## Analysis
 
@@ -379,7 +385,7 @@ for unsafe classes.
   climbs = rising stretches ≥ 30 m gain and ≥ 2 %, ended by a 15 m drop;
   longest climb and average climb gradient.
 * Surface composition from `details.surface` buckets (paved, gravel, trail,
-  unknown), cycleway fraction from `road_class == cycleway` or bike network,
+  unknown), cycleway fraction from `road_class == cycleway`, bike network or a cycle lane,
   traffic exposure = length-weighted road-class score.
 
 ## Scoring

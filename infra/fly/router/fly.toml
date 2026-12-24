@@ -1,0 +1,30 @@
+# Our own router: GraphHopper with a map of England inside (routing/README.md).
+#
+#   infra/fly/router/build.sh && cd infra/fly/router && fly deploy
+#
+# Private: it has no public address. The API reaches it over Fly's own network at
+# http://roadsandrunes-router.flycast, which also starts it when it is asleep:
+#   fly ips allocate-v6 --private -a roadsandrunes-router
+app = "roadsandrunes-router"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8989
+  force_https = false           # inside Fly's network, which is encrypted already
+  auto_stop_machines = "stop"   # asleep costs next to nothing; Valhalla answers while it wakes
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    path = "/health"
+    method = "GET"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "4gb"

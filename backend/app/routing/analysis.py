@@ -222,41 +222,59 @@ def surface_composition(coords: list[list[float]], surface_detail: list[list[Any
     return base
 
 
+# `cycle_lane` in an engine's details: a painted lane, and a track with a kerb of its own.
+PAINTED_LANE = 1
+TRACK_BESIDE_ROAD = 2
+
+
+def _spread(detail: list[list[Any]] | None, segments: int) -> list[Any]:
+    """A detail's value for each segment, None where it says nothing."""
+    out: list[Any] = [None] * segments
+    for start, end, value in detail or []:
+        for index in range(max(0, int(start)), min(segments, int(end))):
+            out[index] = value
+    return out
+
+
 def cycleway_fraction(
     coords: list[list[float]],
     road_class_detail: list[list[Any]] | None,
     bike_network_detail: list[list[Any]] | None,
+    cycle_lane_detail: list[list[Any]] | None = None,
 ) -> float:
+    """The share ridden on cycleways, signed cycle routes and cycle lanes."""
     if len(coords) < 2:
         return 0.0
-    fraction = 0.0
-    if road_class_detail:
-        fraction += _detail_fractions(
-            coords, road_class_detail, lambda v: "cycleway" if v == "cycleway" else "other"
-        ).get("cycleway", 0.0)
-    if bike_network_detail:
-        fraction = max(
-            fraction,
-            _detail_fractions(
-                coords,
-                bike_network_detail,
-                lambda v: "network" if v and v != "missing" else "other",
-            ).get("network", 0.0),
-        )
-    return round(min(1.0, fraction), 3)
+    lengths = _segment_lengths(coords)
+    roads, networks, lanes = (
+        _spread(detail, len(lengths)) for detail in (road_class_detail, bike_network_detail, cycle_lane_detail)
+    )
+    on_one = sum(
+        length
+        for length, road, network, lane in zip(lengths, roads, networks, lanes, strict=True)
+        if road == "cycleway" or (network and network != "missing") or lane
+    )
+    return round(min(1.0, on_one / (sum(lengths) or 1.0)), 3)
 
 
-def traffic_exposure(coords: list[list[float]], road_class_detail: list[list[Any]] | None) -> float:
+def traffic_exposure(
+    coords: list[list[float]],
+    road_class_detail: list[list[Any]] | None,
+    cycle_lane_detail: list[list[Any]] | None = None,
+) -> float:
     """0 = no traffic (paths/cycleways), 1 = all on major roads."""
     if not road_class_detail or len(coords) < 2:
         return 0.35
     lengths = _segment_lengths(coords)
-    total = sum(lengths) or 1.0
     weighted = 0.0
-    for entry in road_class_detail:
-        seg = sum(lengths[int(entry[0]) : int(entry[1])])
-        weighted += seg * TRAFFIC_BY_ROAD_CLASS.get(str(entry[2]), 0.3)
-    return round(weighted / total, 3)
+    for length, road, lane in zip(
+        lengths, _spread(road_class_detail, len(lengths)), _spread(cycle_lane_detail, len(lengths)), strict=True
+    ):
+        if road is None:
+            continue
+        exposure = TRAFFIC_BY_ROAD_CLASS.get(str(road), 0.3)
+        weighted += length * (min(exposure, 0.1) if lane == TRACK_BESIDE_ROAD else exposure)
+    return round(weighted / (sum(lengths) or 1.0), 3)
 
 
 def bounding_box(coords: list[list[float]]) -> tuple[float, float, float, float]:

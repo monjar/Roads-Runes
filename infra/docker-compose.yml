@@ -35,7 +35,7 @@ services:
     # :latest tracks unreleased snapshots.
     image: israelhikingmap/graphhopper:10.2
     profiles: ["routing"]
-    command: ["--config", "/config.yml", "--input", "/data/region.osm.pbf"]
+    command: ["--config", "/config.yml", "--input", "/data/region.osm.pbf", "--graph-cache", "/data/graph-cache"]
     environment:
       JAVA_OPTS: "-Xmx4g -Xms1g"
     volumes:
