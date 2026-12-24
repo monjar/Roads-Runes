@@ -218,6 +218,8 @@ async def _resting(
     places: list[tuple[float, float]] = []
     tiles: set[str] = set()
     for quest in rows:
+        if (quest.narrative or {}).get("unseen"):
+            continue
         seen = max(utc(t) for t in (quest.created_at, quest.completed_at) if t is not None)
         days = max(0.0, (now - seen).total_seconds() / 86_400)
         # A board dealt in another town, never finished, is no reason to rest it here.

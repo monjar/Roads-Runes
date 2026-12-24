@@ -38,6 +38,8 @@ REGION_RADIUS_M = 250.0  # radius around a cell centre that counts as "entered"
 STRETCH = 1.5
 # A climb past what the player calls comfortable counts for this much more distance.
 STEEP_EXTRA = 0.3
+# Three or four places on all sides make a ride this much longer than the furthest alone.
+SCATTERED = 1.6
 # There and back by road, for a place this far off as the crow flies.
 ROUND_TRIP = 2.2
 # Another class's quests are dealt, but the player's own come first.
@@ -383,6 +385,9 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
             "regionDistanceKm", [3 * DISTANCE_SCALE.get(ctx.activity, 1.0), 12 * DISTANCE_SCALE.get(ctx.activity, 1.0)]
         )
         furthest = ctx.furthest_km / ROUND_TRIP
+        if count > 2 and rules.get("regionLayout") != "line":
+            # Places all round the player, not one after another: the way between them adds up.
+            furthest /= SCATTERED
         dist_range = [min(dist_range[0] * scale, furthest * 0.7), min(dist_range[1] * scale, furthest)]
         if rules.get("regionLayout") == "line":
             # "Three points, one straight idea": all on one bearing from the rider,

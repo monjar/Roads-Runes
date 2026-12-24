@@ -293,3 +293,31 @@ def test_no_quest_is_far_beyond_what_the_rider_is_comfortable_with():
                         template["id"],
                         quest.recommended_distance_km,
                     )
+
+
+async def test_a_quest_whose_road_is_far_too_long_is_swapped_before_it_is_seen(explorer_client, monkeypatch):
+    from app.routing import service as routing
+
+    c = explorer_client
+    await seed_discoveries()
+    real = routing._too_far
+    turned_away: list[str] = []
+
+    def first_one_is(quest, route):
+        if not turned_away and quest.story_quest_id is None:
+            turned_away.append(quest.template_id)
+            return True
+        return real(quest, route)
+
+    monkeypatch.setattr(routing, "_too_far", first_one_is)
+    board = [q for q in await deal(c) if not q["storyQuestId"]]
+    assert turned_away and len(board) >= 3
+    assert all(q["status"] == "AVAILABLE" for q in board)
+    # Never seen, so its kind does not rest: it may be dealt again at once.
+    async with get_session_factory()() as db:
+        gone = next(q for q in (await db.execute(select(QuestInstance))).scalars() if q.status == "EXPIRED")
+        from app.quests.service import _resting
+
+        if sum(q["templateId"] == gone.template_id for q in board) == 0:
+            kinds, _, _ = await _resting(db, gone.user_id, *ORIGIN)
+            assert gone.template_id not in kinds

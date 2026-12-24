@@ -2742,10 +2742,13 @@ def fit_goals(quest: QuestInstance, route: Route) -> None:
     """
     if quest.status not in FITTED_STATES:
         return
-    for o in quest.objectives:
+    for o in list(quest.objectives):
         if o.status == "COMPLETED":
             continue
         if o.objective_type in ("REACH_ELEVATION", "COMPLETE_CLIMB") and o.target_elevation_meters:
+            if not o.required and route.elevation_gain_meters * CLIMB_MARGIN < LEAST_CLIMB_M:
+                quest.objectives.remove(o)  # a bonus climb on a flat road is no bonus
+                continue
             can = max(LEAST_CLIMB_M, route.elevation_gain_meters * CLIMB_MARGIN // 10 * 10)
             if o.target_elevation_meters > can:
                 _reword(quest, o, o.target_elevation_meters, can, "m")
@@ -2817,7 +2820,7 @@ async def settle_quest_routes(
     *,
     origin: Coordinate | None = None,
     limit: int = 5,
-) -> None:
+) -> int:
     """Routes the quests in hand that have no route from about here yet, so their
     distance is real before the rider ever sees it. A quest that cannot be routed
     keeps its guess, and is routed again when it is opened.
@@ -2829,7 +2832,11 @@ async def settle_quest_routes(
     On the public Valhalla server every request waits its turn, so the board routes
     two quests, without the surface details, and steps aside for any rider waiting
     on the planner (`budget.background`). The rest are routed when opened.
+
+    Returns how many turned out far too long and left the board unseen: a river in
+    the way made one of 25 km into 83 (docs/BUGS.md, Q10), and only its route can say.
     """
+    retired = 0
     shared_engine = settings.routing_engine == "valhalla"
     if shared_engine:
         limit = min(limit, PREFETCH_ON_SHARED_ENGINE)
@@ -2845,7 +2852,14 @@ async def settle_quest_routes(
         try:
             async with db.begin_nested():
                 with budget.background():
-                    await quest_route(db, settings, engine, llm, user, quest_id, origin, details=not shared_engine)
+                    route, _ = await quest_route(
+                        db, settings, engine, llm, user, quest_id, origin, details=not shared_engine
+                    )
+                if _too_far(quest, route):
+                    quest.status = "EXPIRED"
+                    quest.narrative = {**(quest.narrative or {}), "unseen": True}
+                    retired += 1
+                    log.info("quest_too_far", quest=str(quest_id), km=round(route.distance_meters / 1000, 1))
         except Exception as exc:  # noqa: BLE001 - the board is more important than one route
             log.error("quest_route_prefetch_failed", quest=str(quest_id), error=str(exc)[:200])
             # The rollback expired what the attempt touched; the board is about to
@@ -2855,6 +2869,19 @@ async def settle_quest_routes(
                 await db.refresh(objective)
         finally:
             log.info("quest_route_settled", quest=str(quest_id), ms=int((monotonic() - started) * 1000))
+    return retired
+
+
+# A quest whose route is this many times what the player calls comfortable is not for them.
+TOO_FAR = 1.8
+
+
+def _too_far(quest: QuestInstance, route: Route) -> bool:
+    """Only the board's own, and only while nobody has taken it."""
+    scale = (quest.rewards or {}).get("scale")
+    if quest.status != "AVAILABLE" or quest.story_quest_id is not None or not isinstance(scale, dict):
+        return False
+    return route.distance_meters / 1000 > float(scale["comfortableKm"]) * TOO_FAR
 
 
 REROUTE_LABEL = "Rerouted"
