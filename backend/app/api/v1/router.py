@@ -16,6 +16,7 @@ from app.inventory.router import router as runes_router
 from app.legends.router import router as legends_router
 from app.lore.router import router as codex_router
 from app.notifications.router import router as devices_router
+from app.pathfinder.router import router as plans_router
 from app.progression.engine import max_level
 from app.quests.router import router as quests_router
 from app.rides.journal import router as journal_router
@@ -57,6 +58,7 @@ for r in (
     world_router,
     quests_router,
     routes_router,
+    plans_router,
     rides_router,
     journal_router,
     discoveries_router,

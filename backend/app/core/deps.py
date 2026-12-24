@@ -46,6 +46,12 @@ def get_llm(request: Request):
     return request.app.state.llm
 
 
+def get_pathfinder_llm(request: Request):
+    """The Pathfinder's own model, or whatever the app uses when it has none of its own."""
+    own = getattr(request.app.state, "pathfinder_llm", None)
+    return own if own is not None and own.enabled else request.app.state.llm
+
+
 def get_job_queue(request: Request):
     return request.app.state.jobs
 

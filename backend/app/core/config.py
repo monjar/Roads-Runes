@@ -34,6 +34,7 @@ ALL_FEATURE_FLAGS: tuple[str, ...] = (
     "place_lore",
     "ride_anywhere",
     "route_shapes",
+    "pathfinder",
 )
 
 DEFAULT_FLAGS: dict[str, bool] = {
@@ -70,6 +71,9 @@ DEFAULT_FLAGS: dict[str, bool] = {
     # Plan a ride's cards differ in shape, not only costing, and "to X and back" is a
     # loop (0.9.2, docs/ROUTING.md). FEATURE_FLAGS=!route_shapes plans as 0.9.1 did.
     "route_shapes": True,
+    # Plans you can talk to (0.10.0, app/pathfinder): /plans. /routes/generate stays for
+    # builds from before it.
+    "pathfinder": True,
 }
 
 # Flags on wherever ENVIRONMENT is development (the local stack and the Fly backend)
@@ -143,6 +147,11 @@ class Settings(BaseSettings):
     # Sonnet on backend/scripts/eval_requests.py (26/26 on the hard set) and answers
     # faster. Swap in claude-sonnet-5 with ANTHROPIC_MODEL if that ever stops holding.
     anthropic_model: str = "claude-haiku-4-5-20251001"
+
+    # Reading what a rider says to the Pathfinder: every one of 46 phrasings in
+    # scripts/eval_chat.py, three times over, in about a second. Haiku 5.5 reads 43 or 44
+    # of them as fast, for about a fortieth of the price (a message here is about 1.2 cents).
+    pathfinder_model: str = "claude-opus-5-6"
 
     strava_client_id: str = ""
     strava_client_secret: str = ""

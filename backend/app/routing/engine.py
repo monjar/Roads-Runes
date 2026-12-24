@@ -79,6 +79,8 @@ class EngineRequest:
     location_types: list[str] | None = None
     # Places the route should not pass (a way back that must not retrace the way out).
     exclude_points: list[tuple[float, float]] = field(default_factory=list)
+    # Ground to go round: (lat, lon, metres). Only our own router can.
+    exclude_areas: list[tuple[float, float, float]] = field(default_factory=list)
     # Per point, how far from it the engine may look for a road; None is its default.
     search_cutoff_m: list[float | None] | None = None
 
@@ -264,13 +266,18 @@ class GraphHopperClient:
                 "bike_network",
                 "average_slope",
                 CYCLE_LANE_FIELD,
+                "street_name",
+                "street_ref",
             ],
             "ch.disable": True,
         }
         if request.custom_model:
             body["custom_model"] = request.custom_model
-        if request.exclude_points:
-            body["custom_model"] = _avoiding(body.get("custom_model"), request.exclude_points)
+        if request.exclude_points or request.exclude_areas:
+            body["custom_model"] = _avoiding(
+                body.get("custom_model"),
+                [(lat, lon, AVOID_HALF_SIDE_M) for lat, lon in request.exclude_points] + request.exclude_areas,
+            )
         # GraphHopper has one switch for "no turning back at the points between".
         if THROUGH_TYPES & set(request.types()):
             body["pass_through"] = True
@@ -351,13 +358,13 @@ def _with_cycle_lanes(details: dict[str, Any]) -> dict[str, Any]:
 AVOID_HALF_SIDE_M = 25.0
 
 
-def _avoiding(model: dict[str, Any] | None, points: list[tuple[float, float]]) -> dict[str, Any]:
-    """A custom model that all but forbids small squares around each point."""
+def _avoiding(model: dict[str, Any] | None, squares: list[tuple[float, float, float]]) -> dict[str, Any]:
+    """A custom model that all but forbids a square around each point: (lat, lon, half its side)."""
     model = dict(model or {})
     features = []
-    for index, (lat, lon) in enumerate(points):
-        dlat = AVOID_HALF_SIDE_M / 111_320
-        dlon = AVOID_HALF_SIDE_M / (111_320 * max(0.2, math.cos(math.radians(lat))))
+    for index, (lat, lon, half) in enumerate(squares):
+        dlat = half / 111_320
+        dlon = half / (111_320 * max(0.2, math.cos(math.radians(lat))))
         ring = [
             [lon - dlon, lat - dlat],
             [lon + dlon, lat - dlat],
@@ -374,7 +381,7 @@ def _avoiding(model: dict[str, Any] | None, points: list[tuple[float, float]]) -
             }
         )
     model["areas"] = {"type": "FeatureCollection", "features": features}
-    condition = " || ".join(f"in_avoid{index}" for index in range(len(points)))
+    condition = " || ".join(f"in_avoid{index}" for index in range(len(squares)))
     model["priority"] = [*model.get("priority", []), {"if": condition, "multiply_by": "0.05"}]
     return model
 
