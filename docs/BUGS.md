@@ -39,7 +39,7 @@ chests. *Open* has no release yet. "Test" names what fails if it comes back.
 | R10 | Major | Start a ride from a legend's page: the page stays open under the planner and can keep the ride screen from showing | The ride screen shows | Code | Fixed |
 | R11 | Minor | The ride clock stands still between fixes | It ticks | Picture | Fixed |
 | R12 | Minor | Ending a ride says "saved to Health" whether or not Health is allowed | Said only when true | Picture and code | Fixed |
-| R13 | Minor | The saved card says 167 m newly explored, the summary 256 m: the phone does not count the first steps in a tile | One number | Pictures | Open |
+| R13 | Minor | The saved card says 167 m newly explored, the summary 256 m | One number | Pictures | Open |
 | R14 | Minor | The questions about location and Health cover the first ride as it starts. The ride goes on behind them | Asked before | Pictures | Open |
 | R15 | Major | With location turned off for the app, a ride starts, records nothing, and the app never says so | It says so, with a way to turn it on | Picture: "0 m · 0 s" after a ride | Fixed |
 | R16 | Minor | "You have an unfinished…" is cut short | Whole | Picture | Fixed |
