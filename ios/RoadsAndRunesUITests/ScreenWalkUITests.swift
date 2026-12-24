@@ -116,11 +116,118 @@ final class ScreenWalkUITests: RiderUITestCase {
         }
     }
 
+    /// Leaves the route, asks for a new one, and has the app closed under it mid-ride.
+    func testDOffRouteAndClosed() throws {
+        enter(keeping: true)
+        tapTab("Quests")
+        guard tap("customAdventure", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
+        pause(2)
+        tap("planner.start")
+        allowSystemAlertIfShown()
+        guard app.buttons["ride.pause"].waitForExistence(timeout: 30) else { missed.append("ride screen"); snap("no ride"); return }
+        snap("ride with a route")
+        ride(steps: 30, north: 0.00008, east: 0.0001)
+        snap("off the route")
+        if tap("offRoute.reroute") {
+            pause(1)
+            snap("asking for a new route")
+            pause(8)
+            snap("after asking")
+        }
+        app.terminate()
+        app.launch()
+        pause(6)
+        snap("opened again")
+        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume")).firstMatch
+        guard resume.waitForExistence(timeout: 10) else { missed.append("Resume after closing"); return }
+        resume.tap()
+        pause(4)
+        ride(steps: 12, from: 30, north: 0.00008, east: 0.0001)
+        snap("riding again")
+        endAndSave()
+        _ = app.buttons["summary.collect"].waitForExistence(timeout: 60)
+        pause(4)
+        snap("summary")
+    }
+
+    /// Ends a ride with the server not answering, closes the app, and looks for the ride
+    /// once it answers again. `TEST_RUNNER_RR_SIGNAL` is a URL whose /off and /on do that.
+    func testENoSignal() throws {
+        guard let signal = ProcessInfo.processInfo.environment["RR_SIGNAL"] else { throw XCTSkip("needs RR_SIGNAL") }
+        func turn(_ state: String) { _ = try? Data(contentsOf: URL(string: "\(signal)/\(state)")!) }
+        enter(keeping: true)
+        guard tap("world.rideAnywhere"), tap("quickStart.roamStart", 10) else { return }
+        allowSystemAlertIfShown()
+        guard app.buttons["ride.pause"].waitForExistence(timeout: 30) else { missed.append("ride screen"); return }
+        ride(steps: 12, north: 0.0001, east: 0)
+        turn("off")
+        ride(steps: 12, from: 12, north: 0.0001, east: 0)
+        snap("riding with no signal")
+        endAndSave()
+        pause(3)
+        snap("saved with no signal")
+        pause(25)
+        snap("half a minute later")
+        app.terminate()
+        turn("on")
+        app.launch()
+        waitFor(app.buttons["Search places"], 40)
+        pause(8)
+        snap("opened with signal")
+        if app.buttons["summary.collect"].exists { app.buttons["summary.collect"].tap(); pause(2) }
+        tapTab("Journal")
+        pause(4)
+        snap("journal")
+    }
+
+    /// Location turned off for the app, before the run:
+    /// `simctl privacy DEVICE revoke location com.roadsandrunes.app`.
+    func testFLocationOff() throws {
+        guard ProcessInfo.processInfo.environment["RR_LOCATION_OFF"] != nil else { throw XCTSkip("needs RR_LOCATION_OFF") }
+        enter()
+        snap("world with location off")
+        XCTAssertTrue(app.buttons["location.settings"].exists, "the World says nothing about location being off")
+        guard tap("world.rideAnywhere"), tap("quickStart.roamStart", 10) else { return }
+        guard app.buttons["ride.pause"].waitForExistence(timeout: 30) else { missed.append("ride screen"); return }
+        snap("riding with location off")
+        XCTAssertTrue(app.buttons["location.settings"].exists, "the ride says nothing about location being off")
+    }
+
+    private func ride(steps: Int, from start: Int = 0, north: Double, east: Double) {
+        #if targetEnvironment(simulator)
+        for step in (start + 1)...(start + steps) {
+            let place = CLLocation(latitude: Self.rotherhithe.coordinate.latitude + Double(step) * north,
+                                   longitude: Self.rotherhithe.coordinate.longitude + Double(step) * east)
+            XCUIDevice.shared.location = XCUILocation(location: place)
+            pause(1)
+        }
+        #endif
+    }
+
+    private func endAndSave() {
+        tap("ride.pause")
+        guard tap("ride.end") else { return }
+        pause(1)
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "ride.save", "Save")).firstMatch.tap()
+    }
+
     // MARK: - Walking
 
-    private func enter() {
+    /// `keeping`: what the app stores is there when it is opened again, as on a phone.
+    private func enter(keeping: Bool = false) {
         guard let subject = ProcessInfo.processInfo.environment["RR_WALK_SUBJECT"] else {
             signInAsNewRider(at: Self.rotherhithe)
+            if keeping {
+                // Signed in on the first launch, which keeps nothing but the sign-in.
+                app.terminate()
+                app.launchEnvironment["RR_UI_KEEP"] = "1"
+                app.launch()
+                #if targetEnvironment(simulator)
+                // The place set before is forgotten when the app closes.
+                XCUIDevice.shared.location = XCUILocation(location: Self.rotherhithe)
+                #endif
+                waitFor(app.buttons["Search places"], 40)
+            }
             pause(6)
             return
         }

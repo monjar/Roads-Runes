@@ -38,14 +38,15 @@ final class AppContainer {
         let analytics = OSLogAnalytics()
         let useMock = api == nil && (ProcessInfo.processInfo.environment["RR_MOCK_API"] == "1" || Self.isPreview)
         // UI tests (RR_UI_TEST=1) start every launch signed out, with nothing cached and no Health sheet.
-        let uiTesting = Self.isUITesting
+        // One that closes the app and opens it again (RR_UI_KEEP=1) finds things as a phone would.
+        let uiTesting = Self.isUITesting && ProcessInfo.processInfo.environment["RR_UI_KEEP"] != "1"
         let tokenStore = KeychainTokenStore()
         if uiTesting { tokenStore.clear() }
         let resolvedAPI: any RoadsAndRunesAPI = api ?? (useMock ? MockAPI() : APIClient(baseURL: Config.apiBaseURL, tokenStore: tokenStore))
         let directory = Self.storageDirectory()
         let persistence = PersistenceService(inMemory: inMemory || uiTesting)
         let location = LocationService(analytics: analytics, live: !inMemory && !Self.isPreview)
-        let health = HealthKitService(enabled: !inMemory && !uiTesting)
+        let health = HealthKitService(enabled: !inMemory && !Self.isUITesting)
         let watch = WatchSessionService()
         let session = SessionStore(api: resolvedAPI)
         let routes = directory.appendingPathComponent("routes", isDirectory: true)
