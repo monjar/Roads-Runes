@@ -57,7 +57,8 @@ struct WorldView: View {
         .onChange(of: container.rideRecorder.isActive) { _, riding in
             guard !riding else { return }
             if onScreen { container.location.startBrowsing() } else { container.location.startPassive() }
-            // The world as the journey left it, at once.
+            // The world as the journey left it, at once, and round where it ended.
+            model?.locateMe()
             if let here = container.location.lastFix?.coordinate, let model { Task { await model.load(around: here, force: true) } }
         }
         .onChange(of: container.location.lastFix) { _, fix in
@@ -200,7 +201,8 @@ struct WorldView: View {
                 Spacer(minLength: 0)
                 mapButtons(model)
             }
-            actionRow
+            // A place or a list has its own button, and needs the room on a small phone.
+            if showsToday { actionRow }
             if let claimed = model.recentClaim {
                 VStack(spacing: 6) {
                     ClaimToast(object: claimed)

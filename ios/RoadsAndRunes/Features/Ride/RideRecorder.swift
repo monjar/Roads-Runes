@@ -254,6 +254,10 @@ final class RideRecorder {
         checkStartIsOnRoute()
     }
 
+    /// Where a paused ride stands, and how many fixes in a row have been away from it.
+    @ObservationIgnored private var pausedAt: Coordinate?
+    @ObservationIgnored private var fixesClearOfPause = 0
+
     func pause() {
         // A new route being fetched is given up: it would be for where they stopped.
         if state == .rerouting {
@@ -262,12 +266,26 @@ final class RideRecorder {
         }
         guard transition(to: .paused) else { return }
         stopRerouteTicker()
+        pausedAt = nil  // the first good fix from here on
+        fixesClearOfPause = 0
         // A stop by hand is the rider's own: standing counts again from the resume.
         idleWatch?.restart(at: fixClockNow)
         stillOutPrompt = false
         location.apply(mode: .endurance)
         sendWatchUpdate(force: true)
         persist(force: true)
+    }
+
+    /// Whether a paused rider has set off: two good fixes in a row, well clear of where
+    /// they stopped. One wild fix, or a walk to the counter, is not setting off.
+    private func ridingAgain(_ fix: LocationFix) -> Bool {
+        guard (fix.horizontalAccuracy ?? 0) <= 30 else { return false }
+        guard let stopped = pausedAt else {
+            pausedAt = fix.coordinate
+            return false
+        }
+        fixesClearOfPause = GeoMath.distance(stopped, fix.coordinate) >= 50 ? fixesClearOfPause + 1 : 0
+        return fixesClearOfPause >= 2
     }
 
     func resume() {
@@ -389,6 +407,10 @@ final class RideRecorder {
     // MARK: - Fix handling (spec §35, §36)
 
     func handle(fix: LocationFix) {
+        if isActive, state == .paused, ridingAgain(fix) {
+            resume()
+            show(notice: "You're moving: recording again.")
+        }
         guard isActive, state == .active || state == .offRoute || state == .rerouting else { return }
         var enriched = fix
         enriched.heartRate = lastHeartRate
@@ -981,6 +1003,13 @@ final class RideRecorder {
         handleOffRoute(update, from: here.coordinate, at: here.timestamp)
     }
 
+    /// The time out, for the clock on the screen: the totals only move when a fix comes,
+    /// and none come while the rider waits at a light.
+    func elapsedSeconds(at now: Date) -> Double {
+        guard lastFix != nil, stats.acceptedFixCount > 0, state != .paused, state != .completed else { return stats.elapsedSeconds }
+        return stats.elapsedSeconds + max(0, now.timeIntervalSince(lastFixReceivedAt))
+    }
+
     /// "Now", on the fixes' own clock: the time of the last one plus however long ago it came.
     private var fixClockNow: Date {
         guard let lastFix else { return Date() }
@@ -1336,7 +1365,9 @@ final class RideRecorder {
         if let routeId = saved.routeId, let package = try? routePackages.load(routeId: routeId) {
             self.package = package
             quest = package.quest
-            configureTrackers(for: package, start: saved.lastFix?.coordinate ?? package.route.path.first)
+            // Home is where the ride began, not where the app closed.
+            let began = persistence.points(rideClientId: clientRideId).first.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) }
+            configureTrackers(for: package, start: began ?? package.route.path.first ?? saved.lastFix?.coordinate)
             exploration?.restore(visitedCells: saved.visitedCells, pendingUpload: saved.pendingCells)
             progressTracker?.reset(toSegment: saved.lastSegmentIndex)
         } else if saved.isRoam {
@@ -1354,7 +1385,7 @@ final class RideRecorder {
         }
         if let rideId = saved.rideId, let serverRide = try? await api.ride(id: rideId) { ride = serverRide }
         location.startTracking(mode: batteryMode)
-        health.beginWorkout(startDate: Date())
+        health.beginWorkout(startDate: Date(), activity: activity)
         transition(to: .active)
         isActive = true
         // Standing still counts from the next fix after a crash (0.9.2).
@@ -1519,7 +1550,7 @@ final class RideRecorder {
         currentObjective = nil
         let origin = start ?? package?.route.path.first ?? Coordinate(latitude: 0, longitude: 0)
         if let quest = quest ?? package?.quest {
-            objectiveTracker = ObjectiveTracker(objectives: quest.objectives, start: origin)
+            objectiveTracker = ObjectiveTracker(objectives: quest.objectives, start: origin, completed: completedObjectiveIDs)
             currentObjective = objectiveTracker?.pendingObjectives.first
         }
         exploration = ExplorationRecorder(indexing: cellIndexing, resolution: session.config?.h3Resolution ?? ExplorationDefaults.h3Resolution, knownCells: knownCells,

@@ -36,9 +36,11 @@ public struct ObjectiveTracker: Sendable {
         return Coordinate(latitude: lat, longitude: lon)
     }
 
-    public init(objectives: [Objective], start: Coordinate) {
+    /// `completed`: what this ride had already done before the app was closed on it.
+    public init(objectives: [Objective], start: Coordinate, completed: Set<UUID> = []) {
         self.objectives = objectives.sorted { $0.order < $1.order }
         self.start = start
+        completedObjectiveIDs = completed.intersection(objectives.map(\.id))
         for objective in objectives {
             if objective.status == .completed {
                 completedObjectiveIDs.insert(objective.id)

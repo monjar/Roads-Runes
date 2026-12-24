@@ -200,11 +200,13 @@ struct NavigationScreen: View {
     private var statsPill: some View {
         HStack(spacing: 0) {
             NavMetric(title: "\(formatter.distanceUnitLabel) \(LoreCopy.travelled(recorder.activity))", value: formatter.distanceValue(meters: recorder.stats.distanceMeters).formatted(.number.precision(.fractionLength(1))))
-            NavMetric(title: "\(formatter.distanceUnitLabel) newly explored", value: formatter.distanceValue(meters: recorder.newTerritoryMeters).formatted(.number.precision(.fractionLength(1))), accent: true, alignment: .center)
+            NavMetric(title: "\(formatter.distanceUnitLabel) new", value: formatter.distanceValue(meters: recorder.newTerritoryMeters).formatted(.number.precision(.fractionLength(1))), accent: true, alignment: .center)
                 .padding(.horizontal, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(Theme.Colors.cream.opacity(0.15)).frame(width: 1) }
                 .overlay(alignment: .trailing) { Rectangle().fill(Theme.Colors.cream.opacity(0.15)).frame(width: 1) }
-            NavMetric(title: "time", value: formatter.duration(seconds: recorder.stats.elapsedSeconds), alignment: .trailing)
+            TimelineView(.periodic(from: .now, by: 1)) { clock in
+                NavMetric(title: "time", value: formatter.duration(seconds: recorder.elapsedSeconds(at: clock.date)), alignment: .trailing)
+            }
             Button { recorder.pause() } label: {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 18, weight: .bold))
@@ -259,7 +261,7 @@ struct NavigationScreen: View {
             HStack {
                 Eyebrow(text: "Paused", color: Theme.Colors.line)
                 Spacer()
-                Text("Still recording · resumes when you move").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.line)
+                Text("Starts again when you move").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.line)
             }
             HStack(alignment: .firstTextBaseline, spacing: 20) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -363,7 +365,8 @@ struct TurnCard: View {
                 if let next = route?.instructions.first(where: { $0.index > instruction.index }) {
                     VStack(spacing: 2) {
                         Image(systemName: TurnArrowView.symbol(for: next.sign)).font(.system(size: 18, weight: .bold))
-                        Text("then \(formatter.distance(meters: next.distanceMeters))").font(Theme.Typography.text(10, relativeTo: .caption2))
+                        // A turn's own distance is the way after it, up to the next one.
+                        Text("then \(formatter.distance(meters: instruction.distanceMeters))").font(Theme.Typography.text(10, relativeTo: .caption2))
                     }
                     .foregroundStyle(Theme.Colors.muted)
                 }
