@@ -2,3 +2,4 @@
 config.yml
 custom_models/
 graph-cache/
+osm/
