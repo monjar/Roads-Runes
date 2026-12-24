@@ -631,6 +631,7 @@ Migration `0016`: `ride_plans`.
 - **Our own router** (`infra/fly/router/`): all of England, with real weight for gravel, trails, bike lanes and quiet roads. The public server is the backup, and serves everywhere else.
 - Quests, bounties and quick starts use the same planner. A quest's places stay in it whatever you ask for.
 - The Explorer ability called Pathfinder is now **Trailblazer**. It does what it did.
+- **Opens with no signal** as whoever was signed in, ready to ride. Poor signal no longer signs anyone out.
 
 Contract: `/plans` is new, behind the flag `pathfinder`. `/routes/generate` stays as it was for 0.9 apps. The Watch gets the better routes and needs no change.
 

@@ -112,6 +112,9 @@ longer than 6.7 s.
 | A10 | Minor | "0 shapes · next at 1 shapes" | "1 shape" | Picture | Open |
 | A11 | Minor | District names are cut short beside "Yours" | Whole | Picture | Open |
 | A12 | Minor | The quests board took 14 to 17 s with four riders at once; 4.8 s alone | A few seconds | Timed on this Mac | Open |
+| A13 | Critical | Open the app with no signal: the sign-in screen, or "create a character". No ride can be started | The rider's own World, ready to ride | `testENoSignal`, server not answering | Fixed in 0.10 |
+| A14 | Critical | Signal drops, or the server restarts, while the hourly sign-in is renewed: signed out for good | Still signed in; tried again later | `testOnlyARefusalEndsTheSession` | Fixed in 0.10 |
+| A15 | Major | The answer to that renewal is lost on its way: the next try is refused, because each renewal key works once | Still signed in | Reading `refresh_tokens` in `auth/service.py` | Open: needs a short period in which the old key still works |
 
 ## Looked at, and not bugs
 

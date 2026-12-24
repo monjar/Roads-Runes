@@ -54,8 +54,12 @@ class RiderUITestCase: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) never came into view", file: file, line: line)
     }
 
+    /// A tap made while a system dialog is still closing can be swallowed, so it is
+    /// made once more if the tab did not open.
     func tapTab(_ title: String) {
-        tapOffCentre(waitFor(app.buttons[title]), dx: 0.8)
+        let tab = waitFor(app.buttons[title])
+        tapOffCentre(tab, dx: 0.8)
+        if !tab.wait(for: \.isSelected, toEqual: true, timeout: 5) { tapOffCentre(tab, dx: 0.8) }
     }
 
     /// Taps inside the element but away from its centre, where a label's text is

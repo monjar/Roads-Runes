@@ -25,12 +25,12 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func refresh(_ request: RefreshRequest) async throws -> TokenResponse { try await inner.refresh(request) }
     func devSignIn(_ request: DevSignInRequest) async throws -> TokenResponse { try await inner.devSignIn(request) }
     func logout() async throws { try await inner.logout() }
-    func me() async throws -> User { try await inner.me() }
+    func me() async throws -> User { try reach(); return try await inner.me() }
     func updateMe(_ update: UserUpdate) async throws -> User { try await inner.updateMe(update) }
     func profile(userId: UUID) async throws -> PublicProfile { try await inner.profile(userId: userId) }
     func classes() async throws -> [ClassInfo] { try await inner.classes() }
     func createCharacter(_ request: CharacterCreate) async throws -> Character { try await inner.createCharacter(request) }
-    func character() async throws -> Character { try await inner.character() }
+    func character() async throws -> Character { try reach(); return try await inner.character() }
     func searchUsers(query: String) async throws -> [FriendSummary] { try await inner.searchUsers(query: query) }
     func storyArcs() async throws -> [StoryArc] { try await inner.storyArcs() }
     func changeClass(_ request: CharacterClassChange) async throws -> Character { try await inner.changeClass(request) }

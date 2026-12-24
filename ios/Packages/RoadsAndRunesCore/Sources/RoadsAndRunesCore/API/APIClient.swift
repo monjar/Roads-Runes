@@ -212,9 +212,16 @@ public actor APIClient: RoadsAndRunesAPI {
             let tokens = AuthTokens(response: response)
             tokenStore.save(tokens)
             return tokens
-        } catch {
-            tokenStore.clear()
-            throw APIError.unauthenticated
+        } catch let error as APIError {
+            // Only the server's own refusal ends the session. No signal, a server being
+            // restarted or a café's login page says nothing about the rider's token.
+            switch error {
+            case .unauthenticated, .server(_, _, 400), .server(_, _, 403), .server(_, _, 422):
+                tokenStore.clear()
+                throw APIError.unauthenticated
+            default:
+                throw error
+            }
         }
     }
 

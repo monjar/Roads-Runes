@@ -93,7 +93,10 @@ final class SyncService {
                 let online = path.status == .satisfied
                 let cameOnline = online && !self.isOnline
                 self.isOnline = online
-                if cameOnline { await self.resumePendingUploads() }
+                if cameOnline {
+                    await self.session.refreshIfRemembered()
+                    await self.resumePendingUploads()
+                }
             }
         }
         monitor.start(queue: DispatchQueue(label: "com.roadsandrunes.sync.network"))

@@ -48,7 +48,9 @@ final class AppContainer {
         let location = LocationService(analytics: analytics, live: !inMemory && !Self.isPreview)
         let health = HealthKitService(enabled: !inMemory && !Self.isUITesting)
         let watch = WatchSessionService()
-        let session = SessionStore(api: resolvedAPI)
+        let sessionMemory = SessionMemory(url: inMemory || Self.isPreview || useMock ? nil : directory.appendingPathComponent("session.json"))
+        if uiTesting { sessionMemory.clear() }
+        let session = SessionStore(api: resolvedAPI, memory: sessionMemory)
         let routes = directory.appendingPathComponent("routes", isDirectory: true)
         let routePackages = FileRoutePackageStore(directory: routes)
         // In tests the last world is kept apart, so one test's world is not another's.
@@ -128,6 +130,9 @@ final class AppContainer {
         // Quick starts (0.7.3) plan from this container; one asked for before it was up is planned now.
         QuickStartCoordinator.shared.attach(self)
         watch.activate()
+        // A ride cut short, and the rider's own world, do not wait for the server.
+        session.openRemembered()
+        if session.isRemembered { rideRecorder.recoverIfNeeded() }
         await session.bootstrap()
         rideRecorder.recoverIfNeeded()
         await sync.resumePendingUploads()

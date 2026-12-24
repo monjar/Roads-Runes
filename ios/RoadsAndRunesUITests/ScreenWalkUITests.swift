@@ -168,6 +168,11 @@ final class ScreenWalkUITests: RiderUITestCase {
         snap("saved with no signal")
         pause(25)
         snap("half a minute later")
+        // Opened with no signal: the rider's own World at once, not a sign-in screen.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["world.rideAnywhere"].waitForExistence(timeout: 15), "no ride can be started without signal")
+        snap("opened with no signal")
         app.terminate()
         turn("on")
         app.launch()
