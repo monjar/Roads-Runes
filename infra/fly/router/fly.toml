@@ -1,8 +1,10 @@
 # Our own router: GraphHopper with a map of England inside (routing/README.md).
 #
-#   infra/fly/router/build.sh && cd infra/fly/router && fly deploy
+#   infra/fly/router/build.sh
+#   cd infra/fly/router && fly deploy --remote-only --ha=false --no-public-ips
 #
-# Private: it has no public address. The API reaches it over Fly's own network at
+# Private: it must never have a public address, so always deploy with --no-public-ips.
+# Check with `fly ips list`. The API reaches it over Fly's own network at
 # http://roadsandrunes-router.flycast, which also starts it when it is asleep:
 #   fly ips allocate-v6 --private -a roadsandrunes-router
 app = "roadsandrunes-router"
@@ -14,7 +16,11 @@ primary_region = "lhr"
 [http_service]
   internal_port = 8989
   force_https = false           # inside Fly's network, which is encrypted already
-  auto_stop_machines = "stop"   # asleep, only its disk is paid for
+  # Asleep, only its disk is paid for. "suspend" keeps its memory: it was back in 0.7 to 3.8 s.
+  # After "stop" it reads the whole map from disk again and took 27 s (2026-12-24). Fly
+  # advises suspend up to 2 GB, and a new release or its own upkeep can still mean a cold
+  # start; the API uses the public server until this one answers.
+  auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0
 
@@ -25,8 +31,8 @@ primary_region = "lhr"
     timeout = "5s"
     grace_period = "60s"
 
-# Its own CPUs, because it sleeps. A plan takes about 5 s of CPU and waking about 3. A shared
-# machine wakes with 5 s to spend and then gets an eighth of one CPU, so the first plan after
+# Its own CPUs, because it sleeps. A plan takes about 5 s of CPU. A shared machine wakes
+# with 5 s to spend and then gets an eighth of one CPU, so the first plan after
 # every sleep would crawl. A shared one that never sleeps (shared-cpu-2x, 2 GB,
 # min_machines_running = 1) also works, and costs the same whether anybody rides or not.
 [[vm]]
