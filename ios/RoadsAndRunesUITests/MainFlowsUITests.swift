@@ -9,18 +9,7 @@ import XCTest
 /// Each test signs in as a new developer subject and starts from Welcome.
 /// On the simulator the position is set per test: Rotherhithe routes through
 /// the London GraphHopper graph, Paris through Valhalla with places from OSM.
-final class MainFlowsUITests: XCTestCase {
-    private var app: XCUIApplication!
-
-    private static let rotherhithe = CLLocation(latitude: 51.4906, longitude: -0.0316)
-    private static let paris = CLLocation(latitude: 48.8566, longitude: 2.3522)
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchEnvironment["RR_UI_TEST"] = "1"
-    }
-
+final class MainFlowsUITests: RiderUITestCase {
     // MARK: - Quests
 
     func testAcceptThenDetailsAndContinueFromTheCurrentQuestCard() throws {
@@ -292,100 +281,5 @@ final class MainFlowsUITests: XCTestCase {
         tapOffCentre(runes, dx: 0.7)
         XCTAssertTrue(app.descendants(matching: .any)["runes.slots"].waitForExistence(timeout: 20), "The runes screen has no slots")
         XCTAssertTrue(app.descendants(matching: .any)["runes.empty"].exists, "A new character holds a rune already")
-    }
-
-    // MARK: - Helpers
-
-    /// Welcome → developer sign-in → character → bike → location, as a new rider.
-    private func signInAsNewRider(at location: CLLocation) {
-        #if targetEnvironment(simulator)
-        XCUIDevice.shared.location = XCUILocation(location: location)
-        #endif
-        app.launch()
-        replaceText(in: waitFor(app.textFields["Developer subject"]), with: "ui-\(UUID().uuidString.prefix(8).lowercased())")
-        tapOffCentre(app.buttons["Developer sign in"], dx: 0.5)
-
-        replaceText(in: waitFor(app.textFields["Your name"], 30), with: "Wren")
-        tapOffCentre(waitFor(app.buttons["onboarding.createCharacter"]), dx: 0.1)
-
-        // How you move: Ride is chosen already; a rider goes on to a bike.
-        tapOffCentre(waitFor(app.buttons["onboarding.activity.continue"], 30), dx: 0.1)
-
-        replaceText(in: waitFor(app.textFields["Bike name"], 30), with: "UI test gravel")
-        app.buttons["Gravel"].tap()
-        tapOffCentre(app.buttons["Continue"], dx: 0.1)
-
-        tapOffCentre(waitFor(app.buttons["Allow location"], 20), dx: 0.1)
-        allowSystemAlertIfShown()
-        waitFor(app.buttons["Search places"], 30)
-    }
-
-    /// Scrolls the screen until the element is there and on screen; bikes sit
-    /// far down the character tab, below abilities and the cycling profile.
-    private func scrollTo(_ element: XCUIElement, swipes: Int = 6, file: StaticString = #filePath, line: UInt = #line) {
-        // Hittable is not enough: a row under the tab bar is "hittable" and a tap on it
-        // lands on the tab. Clear of the bottom 120 points, it is really on screen.
-        let bottom = app.windows.firstMatch.frame.maxY - 120
-        for _ in 0..<swipes {
-            if element.exists && element.isHittable && element.frame.maxY < bottom { return }
-            app.swipeUp()
-        }
-        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) never came into view", file: file, line: line)
-    }
-
-    private func tapTab(_ title: String) {
-        tapOffCentre(waitFor(app.buttons[title]), dx: 0.8)
-    }
-
-    /// Taps inside the element but away from its centre, where a label's text is
-    /// not, once it has stopped moving (keyboard and sheet animations).
-    private func tapOffCentre(_ element: XCUIElement, dx: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never appeared", file: file, line: line)
-        // Hittable is not enough: a list that reloads behind a screen being dismissed
-        // rebuilds its rows, and a button resolved a moment ago has gone by the tap.
-        // Wait until it has existed, been hittable and stayed put for two samples.
-        let deadline = Date().addingTimeInterval(20)
-        var settled = 0
-        var lastFrame: CGRect = .null
-        while settled < 2, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-            guard element.exists, element.isHittable else {
-                settled = 0
-                lastFrame = .null
-                continue
-            }
-            let frame = element.frame
-            settled = frame == lastFrame ? settled + 1 : 0
-            lastFrame = frame
-        }
-        XCTAssertTrue(element.exists, "\(element) went away before it could be tapped", file: file, line: line)
-        element.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
-    }
-
-    /// Replaces a field's text and presses return, so the keyboard is gone and
-    /// the buttons pinned above it have settled before the next tap.
-    private func replaceText(in field: XCUIElement, with text: String) {
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        let value = field.value as? String ?? ""
-        let existing = value == field.placeholderValue ? "" : value  // an empty field reports its placeholder
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + text + "\n")
-    }
-
-    @discardableResult
-    private func waitFor(_ element: XCUIElement, _ timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "Timed out waiting for \(element)", file: file, line: line)
-        return element
-    }
-
-    /// Location prompts are SpringBoard alerts, outside the app's hierarchy.
-    private func allowSystemAlertIfShown() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow While Using App", "Change to Always Allow", "Allow"] {
-            let button = springboard.alerts.buttons[label]
-            if button.waitForExistence(timeout: 3) {
-                button.tap()
-                return
-            }
-        }
     }
 }
