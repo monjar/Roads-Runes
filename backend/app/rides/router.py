@@ -6,10 +6,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core import fit
-from app.core.deps import CurrentUser, DBDep, get_job_queue
+from app.core.deps import CurrentUser, DBDep, SettingsDep, get_job_queue
 from app.core.errors import Conflict
 from app.core.pagination import Page, clamp_limit
-from app.rides import service
+from app.core.security import utcnow
+from app.rides import late, service
 from app.rides.export import name as export_name
 from app.rides.export import to_fit, to_gpx, to_tcx
 from app.rides.schemas import (
@@ -46,16 +47,22 @@ async def get(ride_id: uuid.UUID, user: CurrentUser, db: DBDep) -> RideOut:
 
 
 @router.post("/{ride_id}/points", response_model=RideOut)
-async def add_points(ride_id: uuid.UUID, payload: RidePointsIn, user: CurrentUser, db: DBDep) -> RideOut:
+async def add_points(
+    ride_id: uuid.UUID, payload: RidePointsIn, user: CurrentUser, db: DBDep, settings: SettingsDep
+) -> RideOut:
     ride = await service.get_ride(db, user, ride_id)
-    await service.add_points(db, ride, payload.points)
+    if await service.add_points(db, ride, payload.points) and ride.status in service.COUNTED:
+        await late.merge(db, settings, ride)
     return service.ride_out(ride)
 
 
 @router.post("/{ride_id}/exploration", response_model=RideOut)
-async def add_cells(ride_id: uuid.UUID, payload: RideCellsIn, user: CurrentUser, db: DBDep) -> RideOut:
+async def add_cells(
+    ride_id: uuid.UUID, payload: RideCellsIn, user: CurrentUser, db: DBDep, settings: SettingsDep
+) -> RideOut:
     ride = await service.get_ride(db, user, ride_id)
-    await service.add_cells(db, ride, payload.cellsVisited)
+    if await service.add_cells(db, ride, payload.cellsVisited) and ride.status in service.COUNTED:
+        await late.merge(db, settings, ride)
     return service.ride_out(ride)
 
 
@@ -84,8 +91,18 @@ async def complete(
     response_model=AdventureSummary,
     responses={202: {"description": "Still processing"}},
 )
-async def summary(ride_id: uuid.UUID, user: CurrentUser, db: DBDep):
+async def summary(
+    ride_id: uuid.UUID,
+    user: CurrentUser,
+    db: DBDep,
+    jobs: Annotated[object, Depends(get_job_queue)],
+):
     ride = await service.get_ride(db, user, ride_id)
+    if service.counting_stalled(ride):
+        ride.updated_at = utcnow()  # one more try each time it stalls, not one per poll
+        await db.commit()
+        await jobs.enqueue("process_ride", {"rideId": str(ride.id)})  # type: ignore[attr-defined]
+        return Response(status_code=status.HTTP_202_ACCEPTED)
     result = await service.summary(db, user, ride)
     if result is None:
         # A bare response: returning None through response_model=AdventureSummary failed

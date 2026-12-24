@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.characters.service import maybe_character
@@ -110,24 +110,45 @@ async def create_ride(db: AsyncSession, user: User, payload: RideCreate) -> Ride
     return ride
 
 
-async def _next_sequence(db: AsyncSession, ride_id: uuid.UUID) -> int:
-    current = await db.scalar(select(func.max(RidePoint.sequence)).where(RidePoint.ride_id == ride_id))
-    return (current + 1) if current is not None else 0
+# A journey the phone has ended and the server has counted. What reaches it late is
+# still part of it (0.9.3): it joins the track and the map, and is never paid for,
+# because the rewards were settled when it was counted.
+COUNTED = ("PROCESSED", "FLAGGED")
+# Sent but not counted for this long: the machine stopped with the job (`count_if_stalled`).
+COUNTING_STALLED_S = 120
+
+
+def _refuse_while_counting(ride: Ride) -> None:
+    """Points stored while the job reads them could be missed by it, and by the merge
+    after it. The phone keeps them and sends them again."""
+    if ride.status in ("UPLOADED", "PROCESSING"):
+        raise RideInvalidState("This journey is being counted. Try again in a moment.")
 
 
 async def add_points(db: AsyncSession, ride: Ride, points: list[RidePointIn]) -> int:
-    if ride.status != "RECORDING":
-        raise RideInvalidState("This journey has already finished. Start a new one to keep recording.")
+    """Stores the fixes not held yet, whatever order they arrive in.
+
+    A fix is known by its time. Batches can arrive in any order (one fails and is sent
+    again after the next got through), so a late one is put in its place rather than
+    skipped for being older than the newest.
+    """
+    _refuse_while_counting(ride)
+    if ride.status in COUNTED and ride.ended_at is not None:
+        # A journey trimmed to where it last moved leaves the fixes after that out.
+        points = [p for p in points if p.timestamp <= ride.ended_at]
     if not points:
         return 0
-    seq = await _next_sequence(db, ride.id)
-    last_ts: datetime | None = await db.scalar(
-        select(func.max(RidePoint.timestamp)).where(RidePoint.ride_id == ride.id)
-    )
+    rows = (await db.execute(select(RidePoint.sequence, RidePoint.timestamp).where(RidePoint.ride_id == ride.id))).all()
+    held = {row.timestamp for row in rows}
+    newest = max(held, default=None)
+    seq = max((row.sequence for row in rows), default=-1) + 1
     added = 0
+    out_of_order = False
     for p in sorted(points, key=lambda x: x.timestamp):
-        if last_ts is not None and p.timestamp <= last_ts:
-            continue  # duplicate/out-of-order upload (idempotent batches)
+        if p.timestamp in held:
+            continue  # sent before
+        held.add(p.timestamp)
+        out_of_order = out_of_order or (newest is not None and p.timestamp < newest)
         db.add(
             RidePoint(
                 ride_id=ride.id,
@@ -143,22 +164,41 @@ async def add_points(db: AsyncSession, ride: Ride, points: list[RidePointIn]) ->
         )
         seq += 1
         added += 1
-        last_ts = p.timestamp
+    await db.flush()
+    if out_of_order:
+        await _renumber(db, ride.id)
     ride.point_count += added
     await db.flush()
     return added
 
 
+async def _renumber(db: AsyncSession, ride_id: uuid.UUID) -> None:
+    """The fixes in time order again: everything reads them by sequence."""
+    rows = (
+        await db.execute(select(RidePoint).where(RidePoint.ride_id == ride_id).order_by(RidePoint.timestamp))
+    ).scalars()
+    for index, row in enumerate(rows):
+        if row.sequence != index:
+            row.sequence = index
+    await db.flush()
+
+
 async def add_cells(db: AsyncSession, ride: Ride, cells: list[str]) -> int:
-    if ride.status != "RECORDING":
-        raise RideInvalidState("This journey has already finished. Start a new one to keep recording.")
+    _refuse_while_counting(ride)
     merged = list(
         dict.fromkeys(list(ride.client_cells or []) + [c for c in cells if isinstance(c, str) and len(c) <= 16])
     )
     added = len(merged) - len(ride.client_cells or [])
-    ride.client_cells = merged
-    await db.flush()
+    if added:
+        ride.client_cells = merged
+        await db.flush()
     return added
+
+
+def counting_stalled(ride: Ride) -> bool:
+    """Sent, and nothing has counted it since: an inline job dies with the machine,
+    and Fly stops an idle one."""
+    return ride.status == "UPLOADED" and utcnow() - ride.updated_at > timedelta(seconds=COUNTING_STALLED_S)
 
 
 async def complete_ride(db: AsyncSession, ride: Ride, payload: RideCompleteIn) -> Ride:
