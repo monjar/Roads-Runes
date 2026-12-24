@@ -38,7 +38,7 @@ final class MainFlowsUITests: RiderUITestCase {
 
         tapOffCentre(waitFor(app.buttons["quest.begin"]), dx: 0.9)
         let start = waitFor(app.buttons["planner.start"], 90)
-        XCTAssertTrue(app.staticTexts["Quest route"].exists, "The planner should open on the quest's own route")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your quest")).firstMatch.exists, "The planner should open on the quest's own route")
         tapOffCentre(start, dx: 0.1)
         allowSystemAlertIfShown()  // background location for the ride
 
@@ -141,19 +141,16 @@ final class MainFlowsUITests: RiderUITestCase {
 
         // And the markers themselves are tappable, which is the point of drawing them.
         // A map annotation reports its frame inside the map rather than on screen, so
-        // XCUI calls it unhittable; its glyph carries the real position, so tap that.
+        // XCUI calls it unhittable: tap the map, where the marker is on it.
         let marker = app.buttons.matching(NSPredicate(format: "value == %@", "stop")).firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 10), "The stops are not on the map")
         let name = marker.label
-        // The stop rows sit below the map; reaching them scrolled the map (and the glyph's
-        // on-screen position with it) off the top. Bring the map back before tapping.
-        let glyph = marker.images.firstMatch
-        var swipes = 0
-        while (glyph.frame.isEmpty || glyph.frame.minY < 160), swipes < 4 {
-            app.swipeDown()
-            swipes += 1
+        let map = app.descendants(matching: .any).matching(identifier: "route.map").firstMatch
+        // The stop rows sit below the map; reaching them scrolled it away. Bring it back.
+        for _ in 0..<10 where map.frame.minY < 100 || map.frame.maxY > app.frame.height - 180 {
+            if map.frame.minY < 100 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
         }
-        glyph.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        map.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: marker.frame.midX, dy: marker.frame.midY)).tap()
         XCTAssertTrue(
             app.descendants(matching: .any).matching(identifier: "stopCallout").staticTexts[name].waitForExistence(timeout: 10),
             "Tapping \(name) on the map did not open it"
