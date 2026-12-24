@@ -107,11 +107,14 @@ def _surfaces(gravel: float, bike_type: str, allow_gravel: bool, allow_trails: b
         ]
     else:
         asked = (gravel - 0.5) * 2
-        rules = [_rule(PAVED, _between(1.0, 0.15, asked)), _rule(RAW, _between(0.6, 0.9, asked), otherwise=True)]
+        raw = 1.0 if allow_trails else 0.9
+        rules = [_rule(PAVED, _between(1.0, 0.15, asked)), _rule(RAW, _between(0.6, raw, asked), otherwise=True)]
     if bike_type == "ROAD":
         rules.append(_rule("surface == COBBLESTONE", 0.4))
     if not allow_trails:
-        rules.append(_rule(f"({OFF_ROAD}) && surface != ASPHALT && surface != PAVED && surface != CONCRETE", 0.3))
+        # A gravelled towpath is a gravel ride; it is the mud and roots this bike is kept off.
+        smooth = f"surface == ASPHALT || surface == PAVED || surface == CONCRETE || {LOOSE}"
+        rules.append(_rule(f"({OFF_ROAD}) && !({smooth})", 0.3))
     if bike_type != "MOUNTAIN":
         rules.append(_rule("mtb_rating > 1", 0.15))
     return rules

@@ -19,7 +19,7 @@ from app.pathfinder.shape import END, MUST, SHAPE, START, Node
 from app.pathfinder.state import Avoided, Pin, PlanState, StopWish, SurfaceWish
 from app.pathfinder.talk import SCHEMA, Change, checked
 
-HOME = (51.4906, -0.0316)
+HOME = (51.4827, -0.0096)  # the Cutty Sark
 HERE = {"latitude": HOME[0], "longitude": HOME[1]}
 
 

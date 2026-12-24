@@ -46,7 +46,7 @@ from app.pathfinder.shape import (
 )
 from app.pathfinder.state import PlanState
 from app.routing import budget
-from app.routing.analysis import cycleway_fraction, surface_composition, traffic_exposure
+from app.routing.analysis import cycleway_fraction, surface_composition, surface_kinds, traffic_exposure
 from app.routing.custom_models import build_custom_model, strip_internal, valhalla_costing
 from app.routing.engine import (
     PROFILE_FOR_BIKE,
@@ -174,6 +174,9 @@ class Roads:
     def __init__(self, engine: RoutingEngine, rider: Rider, state: PlanState) -> None:
         self.engine, self.rider = engine, rider
         here = state.begins.point
+        # The bike's settings are for rides that say nothing; what is asked for is asked for.
+        self.gravel = rider.allow_gravel or bool(state.surface.gravel or state.surface.offroad)
+        self.trails = rider.allow_trails or bool(state.surface.offroad)
         self.avoid = [(p.latitude, p.longitude) for a in state.avoid for p in a.points]
         self.around = [(*a.around.point, a.radiusMeters or 900.0) for a in state.avoid if a.around]
         probe = EngineRequest([here, here], "bike", activity=rider.activity)
@@ -190,14 +193,14 @@ class Roads:
 
     async def ride(self, nodes: list[Node], prefs: RoutePreferences) -> Found | None:
         rider = self.rider
-        model = build_custom_model(prefs, rider.bike_type, rider.allow_gravel, rider.allow_trails, rider.activity)
+        model = build_custom_model(prefs, rider.bike_type, self.gravel, self.trails, rider.activity)
         foot = is_foot(rider.activity)
         last = len(nodes) - 1
         request = EngineRequest(
             points=[n.point for n in nodes],
             profile="foot" if foot else PROFILE_FOR_BIKE.get(rider.bike_type, "hybrid"),
             custom_model=model if self.engine.name == "synthetic" else strip_internal(model),
-            costing=valhalla_costing(prefs, rider.bike_type, rider.allow_gravel, rider.allow_trails, rider.activity),
+            costing=valhalla_costing(prefs, rider.bike_type, self.gravel, self.trails, rider.activity),
             activity=rider.activity,
             details=self.ours,
             location_types=[
@@ -206,6 +209,7 @@ class Roads:
             ],
             exclude_points=self.avoid,
             exclude_areas=self.around,
+            guess=any(n.role == SHAPE for n in nodes),
         )
         async with self._turns:
             for attempt in (request, downgraded(request)):
@@ -272,6 +276,68 @@ def shaped(fixed: list[Node], extra_m: float, loop: bool) -> list[list[Node]]:
         out += [spread(fixed, extra_m, side) for side in (1, -1)]
         out += [bulge(fixed, leg, extra_m, side) for leg in longest[:3] for side in (1, -1)]
     return out
+
+
+# How long a stretch of gravel is worth steering a ride to, and how far apart two are two.
+STRETCH_M = 300.0
+APART_M = 400.0
+
+
+@dataclass
+class Stretch:
+    """Loose ground some ride came across, from one end to the other."""
+
+    a: Point
+    b: Point
+    metres: float
+
+    @property
+    def middle(self) -> Point:
+        return (self.a[0] + self.b[0]) / 2, (self.a[1] + self.b[1]) / 2
+
+
+def stretches(found: Iterable[Found], kinds: set[str]) -> list[Stretch]:
+    """Every stretch of `kinds` ("gravel", "trail") any of these rides uses, longest first."""
+    out: list[Stretch] = []
+    for ride in found:
+        details, coords = ride.route.details, ride.coords
+        along = travelled(coords)
+        on = [k in kinds for k in surface_kinds(coords, details.get("surface"), details.get("road_class"))]
+        start: int | None = None
+        for i, loose in enumerate([*on, False]):
+            if loose and start is None:
+                start = i
+            elif not loose and start is not None:
+                # A few metres of kerb or bridge do not end a towpath.
+                ahead = next((j for j in range(i, len(on)) if on[j]), None)
+                if ahead is not None and along[ahead] - along[i] < 60:
+                    continue
+                metres = along[i] - along[start]
+                if metres >= STRETCH_M:
+                    out.append(Stretch((coords[start][1], coords[start][0]), (coords[i][1], coords[i][0]), metres))
+                start = None
+    kept: list[Stretch] = []
+    for s in sorted(out, key=lambda s: -s.metres):
+        if all(haversine_m(*s.middle, *k.middle) > APART_M for k in kept):
+            kept.append(s)
+    return kept
+
+
+def through(nodes: list[Node], known: list[Stretch]) -> list[Node] | None:
+    """These points with each of ours moved to the loose ground nearest it, ridden end to end."""
+    out, used, moved = [nodes[0]], set(), False
+    for before, node in zip(nodes, nodes[1:], strict=False):
+        near = [(haversine_m(*node.point, *s.middle) - s.metres / 2, i) for i, s in enumerate(known) if i not in used]
+        reach = 0.6 * max(haversine_m(*before.point, *node.point), 1500.0)
+        best = min(near, default=(math.inf, -1))
+        if node.role != SHAPE or best[0] > reach:
+            out.append(node)
+            continue
+        used.add(best[1])
+        s, moved = known[best[1]], True
+        ends = (s.a, s.b) if haversine_m(*out[-1].point, *s.a) <= haversine_m(*out[-1].point, *s.b) else (s.b, s.a)
+        out += [Node(*end, SHAPE) for end in ends]
+    return out if moved else None
 
 
 # --- getting the length right -------------------------------------------------------
@@ -390,7 +456,7 @@ def with_stops(found: Found, stops: list[Discovery]) -> list[Node]:
 
 def measure(found: Found) -> Found:
     details, coords = found.route.details, found.coords
-    found.surface = surface_composition(coords, details.get("surface"))
+    found.surface = surface_composition(coords, details.get("surface"), details.get("road_class"))
     lanes = details.get("cycle_lane")
     found.cycleway = cycleway_fraction(coords, details.get("road_class"), details.get("bike_network"), lanes)
     found.traffic = traffic_exposure(coords, details.get("road_class"), lanes)
@@ -428,6 +494,9 @@ def cost(found: Found, state: PlanState, target_m: float | None, base: Base | No
     shares = found.shares
     for kind, wanted in state.surface.asked().items():
         got = shares[kind]
+        if wanted and kind in ("gravel", "offroad"):
+            # Asked for one and given the other is half of what was meant.
+            got += 0.5 * shares["offroad" if kind == "gravel" else "gravel"]
         total += 3.0 * got if wanted == 0 else 2.5 * max(0.0, wanted - got) + 0.6 * max(0.0, got - wanted)
     total += found.traffic * (2.5 * state.quiet if state.quiet is not None else 0.8 * found.prefs.trafficAversion)
     if state.surface.bikeLanes is None:
@@ -436,7 +505,8 @@ def cost(found: Found, state: PlanState, target_m: float | None, base: Base | No
         total += (0.5 - state.hills) * 2 * min(1.5, found.climb_per_km / 12)
     if state.scenic is not None and state.scenic > 0.5:
         total += 0.5 * (1 - found.surface.get("gravel", 0) - found.surface.get("trail", 0) - 0.5 * found.cycleway)
-    total += 1.8 * found.twice
+    # A few streets twice is nothing; half the ride twice is there and back again.
+    total += 1.8 * found.twice + 3.0 * max(0.0, found.twice - 0.15)
     wanted_stops = sum(w.count for w in state.stops)
     total += 1.5 * max(0, wanted_stops - len(found.stops))
     total += 2.0 * sum(1 for a in state.avoid if on_road(found, a.name))
@@ -499,6 +569,8 @@ async def search(
     base: Base | None = None,
 ) -> Result:
     """`find_places(kind, centre, radius_m)` gives the places of a kind around a point."""
+    if isinstance(engine, RegionalRouter):
+        await engine.awake()
     roads = Roads(engine, rider, state)
     fixed = musts(state)
     somewhere = len(fixed) > (2 if state.is_loop else 1)
@@ -530,6 +602,10 @@ async def search(
             measure(ride)
             ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known))
 
+        kinds = {k for k, name in (("gravel", state.surface.gravel), ("trail", state.surface.offroad)) if name}
+        if kinds and roads.ours and found:
+            found += await _by_loose_ground(roads, state, rider, found, kinds, target, floor, base)
+
         short: dict[str, int] = {}
         if state.stops and find_places is not None and found:
             found, short = await _add_stops(roads, state, rider, found, target, floor, base, find_places)
@@ -538,6 +614,33 @@ async def search(
         if not roads.ours:
             options = await _with_details(roads, options)
     return Result(options, target, roads.asked, short)
+
+
+async def _by_loose_ground(
+    roads: Roads,
+    state: PlanState,
+    rider: Rider,
+    found: list[Found],
+    kinds: set[str],
+    target: float | None,
+    floor: float,
+    base: Base | None,
+) -> list[Found]:
+    """A router takes gravel it passes; it does not go looking. These rides go by way of the
+    gravel the first ones came across, wherever in the plan's reach that was."""
+    prefs, out = preferences(state, rider, 0.25), []
+    for _ in range(2):
+        known = stretches([*found, *out], kinds)
+        lines = _spread_out([*found, *out], 8)
+        tries = [nodes for line in lines if (nodes := through(line.nodes, known))]
+        rides = [f for f in await roads.rides([(nodes, prefs) for nodes in tries[: max(0, roads.left // 3)]]) if f]
+        if rides:
+            rides = await settle(roads, rides, target, floor, rounds=2)
+        for ride in rides:
+            measure(ride)
+            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known))
+        out += rides
+    return out
 
 
 def replace_stops(state: PlanState) -> PlanState:

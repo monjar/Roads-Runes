@@ -81,6 +81,9 @@ class EngineRequest:
     exclude_points: list[tuple[float, float]] = field(default_factory=list)
     # Ground to go round: (lat, lon, metres). Only our own router can.
     exclude_areas: list[tuple[float, float, float]] = field(default_factory=list)
+    # One guess of many, by way of points nobody asked for (the Pathfinder's). When the
+    # engine says there is no such ride, that is the answer: nobody else is asked.
+    guess: bool = False
     # Per point, how far from it the engine may look for a road; None is its default.
     search_cutoff_m: list[float | None] | None = None
 
@@ -300,7 +303,8 @@ class GraphHopperClient:
             log.error(EVENT_ROUTE_GENERATION_FAILED, engine="graphhopper", error=str(exc))
             raise RoutingUnavailable(str(exc)) from exc
         if response.status_code != 200:
-            log.error(
+            # A guess at a point on a fell or an island is refused every day.
+            (log.debug if request.guess and response.status_code == 400 else log.error)(
                 EVENT_ROUTE_GENERATION_FAILED,
                 engine="graphhopper",
                 status=response.status_code,
@@ -580,7 +584,7 @@ class RegionalRouter:
     when every point, and for a loop the circle it may sweep, lies inside the graph; if
     GraphHopper fails anyway the fallback answers.
 
-    A GraphHopper that is down, at boot or later, is left alone for `REST_S` and then
+    A GraphHopper that is down is left alone for `REST_S` and then
     asked again, so one restart costs a plan a moment and never the machine its router.
     """
 
@@ -593,7 +597,7 @@ class RegionalRouter:
         self.local = local
         self.bbox = bbox  # (min_lon, min_lat, max_lon, max_lat); None until GraphHopper says
         self.fallback = fallback
-        self._resting_until = 0.0 if bbox else time.monotonic() + self.REST_S
+        self._resting_until = 0.0
 
     async def healthy(self) -> bool:
         return await self.local.healthy() or await self.fallback.healthy()
@@ -611,16 +615,20 @@ class RegionalRouter:
         return True
 
     async def route(self, request: EngineRequest) -> list[EngineRoute]:
-        if await self._awake() and self.covers(request):
+        if await self.awake() and self.covers(request):
             try:
                 return await self.local.route(request)
             except RoutingUnavailable as exc:
+                if exc.no_path and request.guess:
+                    raise
                 if not exc.no_path:
                     self._resting_until = time.monotonic() + self.REST_S
                 log.warning("local_routing_failed_using_fallback", engine=self.local.name, error=str(exc)[:300])
         return await self.fallback.route(request)
 
-    async def _awake(self) -> bool:
+    async def awake(self) -> bool:
+        """Whether GraphHopper is there to be asked. It may have been asleep when the
+        API started, and that first question is what woke it."""
         if time.monotonic() < self._resting_until:
             return False
         if self.bbox is None:
