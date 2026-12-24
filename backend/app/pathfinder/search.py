@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -69,6 +70,8 @@ SAME_RIDE = 0.65
 WORSE_BY = 0.9
 # Close enough to a wanted distance to say it was met.
 DISTANCE_OK = 0.1
+# Seconds after which no further round is started; the ones under way are finished.
+PATIENCE_S = 3.5
 SPUR_MIN_M = 60.0
 STOP_REACH_M = 60.0
 
@@ -186,6 +189,12 @@ class Roads:
         self.cap = 72 if self.ours else budget.PLAN_CALLS
         self.asked = 0
         self._turns = asyncio.Semaphore(8 if self.ours else 3)
+        self._began = time.monotonic()
+
+    @property
+    def tired(self) -> bool:
+        """Long enough at it that a better ride is not worth a longer wait."""
+        return time.monotonic() - self._began > PATIENCE_S
 
     @property
     def left(self) -> int:
@@ -386,7 +395,9 @@ async def settle(roads: Roads, found: list[Found], target_m: float | None, floor
 
     best = list(found)
     current: list[Found | None] = list(found)
-    for _ in range(rounds):
+    for turn in range(rounds):
+        if turn and roads.tired:
+            break
         todo = [(i, nodes) for i, f in enumerate(current) if f and (nodes := corrected(f, target_m, floor_m))]
         if not todo or roads.left <= 0:
             break
@@ -497,7 +508,7 @@ def cost(found: Found, state: PlanState, target_m: float | None, base: Base | No
         if wanted and kind in ("gravel", "offroad"):
             # Asked for one and given the other is half of what was meant.
             got += 0.5 * shares["offroad" if kind == "gravel" else "gravel"]
-        total += 3.0 * got if wanted == 0 else 2.5 * max(0.0, wanted - got) + 0.6 * max(0.0, got - wanted)
+        total += 3.0 * got if wanted == 0 else 4.0 * max(0.0, wanted - got) + 0.6 * max(0.0, got - wanted)
     total += found.traffic * (2.5 * state.quiet if state.quiet is not None else 0.8 * found.prefs.trafficAversion)
     if state.surface.bikeLanes is None:
         total += 0.3 * found.prefs.cyclewayPreference * (1 - found.cycleway)
@@ -629,7 +640,9 @@ async def _by_loose_ground(
     """A router takes gravel it passes; it does not go looking. These rides go by way of the
     gravel the first ones came across, wherever in the plan's reach that was."""
     prefs, out = preferences(state, rider, 0.25), []
-    for _ in range(2):
+    for turn in range(2):
+        if turn and roads.tired:
+            break
         known = stretches([*found, *out], kinds)
         lines = _spread_out([*found, *out], 8)
         tries = [nodes for line in lines if (nodes := through(line.nodes, known))]
