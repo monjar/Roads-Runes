@@ -238,7 +238,8 @@ class GraphHopperClient:
         would refuse every request, so the other engine takes them all.
         """
         try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
+            # Long enough for a suspended machine to resume (up to 4 s), not for a cold start (27 s).
+            async with httpx.AsyncClient(timeout=6.0) as client:
                 r = await client.get(f"{self.base_url}/info")
             info = r.json() if r.status_code == 200 else {}
         except (httpx.HTTPError, ValueError):
@@ -586,10 +587,13 @@ class RegionalRouter:
 
     A GraphHopper that is down is left alone for `REST_S` and then
     asked again, so one restart costs a plan a moment and never the machine its router.
+    One not heard from for `QUIET_S` may have gone to sleep: it is asked first, and plans
+    go to the fallback if it does not answer soon.
     """
 
     name = "regional"
     REST_S = 30.0
+    QUIET_S = 120.0
 
     def __init__(
         self, local: RoutingEngine, bbox: tuple[float, float, float, float] | None, fallback: RoutingEngine
@@ -598,6 +602,7 @@ class RegionalRouter:
         self.bbox = bbox  # (min_lon, min_lat, max_lon, max_lat); None until GraphHopper says
         self.fallback = fallback
         self._resting_until = 0.0
+        self._heard_at = time.monotonic()
 
     async def healthy(self) -> bool:
         return await self.local.healthy() or await self.fallback.healthy()
@@ -617,7 +622,9 @@ class RegionalRouter:
     async def route(self, request: EngineRequest) -> list[EngineRoute]:
         if await self.awake() and self.covers(request):
             try:
-                return await self.local.route(request)
+                routes = await self.local.route(request)
+                self._heard_at = time.monotonic()
+                return routes
             except RoutingUnavailable as exc:
                 if exc.no_path and request.guess:
                     raise
@@ -627,18 +634,19 @@ class RegionalRouter:
         return await self.fallback.route(request)
 
     async def awake(self) -> bool:
-        """Whether GraphHopper is there to be asked. It may have been asleep when the
-        API started, and that first question is what woke it."""
-        if time.monotonic() < self._resting_until:
+        """Whether GraphHopper is there to be asked. Asking is also what wakes it."""
+        now = time.monotonic()
+        if now < self._resting_until:
             return False
-        if self.bbox is None:
+        if self.bbox is None or now - self._heard_at > self.QUIET_S:
             # Set first, so that plans arriving together do not all go and ask.
-            self._resting_until = time.monotonic() + self.REST_S
-            self.bbox = await self.local.bbox()
-            if self.bbox:
-                self._resting_until = 0.0
-                log.info("local_routing_found", engine=self.local.name, bbox=self.bbox)
-        return self.bbox is not None
+            self._resting_until = now + self.REST_S
+            box = await self.local.bbox()
+            if box is None:
+                return False
+            self.bbox, self._resting_until, self._heard_at = box, 0.0, time.monotonic()
+            log.info("local_routing_found", engine=self.local.name, bbox=box)
+        return True
 
     async def details(self, route: EngineRoute, request: EngineRequest) -> EngineRoute:
         engine = self.local if route.engine == self.local.name else self.fallback

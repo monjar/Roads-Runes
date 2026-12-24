@@ -207,6 +207,37 @@ async def test_regional_router_leaves_a_graphhopper_that_is_down_alone_and_then_
     assert (await late.route(here))[0].engine == "graphhopper"
 
 
+async def test_a_graphhopper_gone_quiet_is_woken_before_it_is_planned_on(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("app.routing.engine.time.monotonic", lambda: now[0])
+    asked: list[str] = []
+
+    class Sleeper(Named):
+        wakes = True
+
+        async def bbox(self):
+            asked.append("bbox")
+            return GREATER_LONDON if self.wakes else None
+
+    here = EngineRequest([(51.49, -0.03), (51.46, -0.02)], "gravel")
+    local = Sleeper("graphhopper")
+    router = RegionalRouter(local, GREATER_LONDON, Named("valhalla"))
+    await router.route(here)
+    assert asked == [], "heard from a moment ago"
+    now[0] += RegionalRouter.QUIET_S + 1
+    assert (await router.route(here))[0].engine == "graphhopper"
+    await router.route(here)
+    assert asked == ["bbox"]
+
+    # A cold start takes longer than anybody should wait.
+    local.wakes = False
+    now[0] += RegionalRouter.QUIET_S + 1
+    assert (await router.route(here))[0].engine == "valhalla"
+    local.wakes = True
+    now[0] += RegionalRouter.REST_S + 1
+    assert (await router.route(here))[0].engine == "graphhopper"
+
+
 async def test_a_guess_with_no_road_under_it_is_not_taken_to_the_public_router():
     class Refuses(Named):
         async def route(self, request: EngineRequest):
