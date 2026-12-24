@@ -12,7 +12,15 @@ final class RideStore {
     /// After this long without a phone message the navigation page shows a stale badge.
     static let staleAfter: TimeInterval = 60
 
+    /// A ride's message older than this says nothing about now (0.9.3): the last one
+    /// waits on the Watch for as long as it takes to be opened, ride or no ride.
+    static let rideKeptFor: TimeInterval = 1800
+
     private(set) var summary: WatchRouteSummary?
+    /// A route heard too late to trust alone, kept until an update says its ride is on.
+    @ObservationIgnored private var lateSummary: WatchRouteSummary?
+    /// When the last journey ended, as the phone said it.
+    @ObservationIgnored private var lastEndedAt: Date?
     private(set) var update: WatchNavigationUpdate?
     /// Wall-clock time the last phone message (of any kind) was received.
     private(set) var lastUpdateAt: Date?
@@ -185,6 +193,16 @@ final class RideStore {
         return summary?.objectives.first?.title
     }
 
+    /// Which of the journey's objectives the rider is on, from 1.
+    var objectiveProgress: (number: Int, total: Int)? {
+        guard let objectives = summary?.objectives, !objectives.isEmpty else { return nil }
+        let current = objectives.firstIndex { $0.title == objectiveTitle } ?? 0
+        return (current + 1, objectives.count)
+    }
+
+    /// Off the route, or waiting for a new one: the turn on hand is not theirs to take.
+    var isLost: Bool { followsRoute && (state == .offRoute || state == .rerouting) }
+
     var objectiveDistanceMeters: Double? { update?.objectiveDistanceMeters }
 
     /// "then …" text: the phone's hint, else the next instruction from the summary.
@@ -227,7 +245,15 @@ final class RideStore {
 
     // MARK: - Inbound
 
-    func apply(summary newSummary: WatchRouteSummary, receivedAt: Date = Date()) {
+    func apply(summary newSummary: WatchRouteSummary, sentAt: Date? = nil, receivedAt: Date = Date()) {
+        if let sentAt {
+            if let lastEndedAt, sentAt <= lastEndedAt { return }
+            if receivedAt.timeIntervalSince(sentAt) > Self.rideKeptFor, !isRiding {
+                lateSummary = newSummary
+                return
+            }
+        }
+        lateSummary = nil
         // A new route (a reroute included) numbers its turns from the start again.
         if newSummary.instructions != summary?.instructions { turnCues.reset() }
         // A new journey, not a reroute of this one: the last one's ends are old news.
@@ -250,6 +276,13 @@ final class RideStore {
     }
 
     func apply(update newUpdate: WatchNavigationUpdate, receivedAt: Date = Date()) {
+        if newUpdate.state.isTerminal {
+            lateSummary = nil
+            lastEndedAt = newUpdate.timestamp
+        } else {
+            if receivedAt.timeIntervalSince(newUpdate.timestamp) > Self.rideKeptFor { return }
+            if let late = lateSummary { apply(summary: late, receivedAt: receivedAt) }
+        }
         let previousState = update?.state
         if let here = newUpdate.coordinate { courseFromPositions.update(here) }
         update = newUpdate
@@ -377,6 +410,15 @@ final class RideStore {
         pendingObjective = nil
         onRideStateChanged?(.cancelled)
         onFaceChanged?()
+    }
+
+    /// The phone has no ride under way (0.9.3): its app was closed during the one
+    /// shown here, and never sent its end.
+    func phoneHasNoRide() {
+        lateSummary = nil
+        guard hasRoute || isRiding else { return }
+        update = nil
+        markEnded()
     }
 
     func reset() {

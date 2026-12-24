@@ -179,4 +179,96 @@ final class StartFlowTests: XCTestCase {
         XCTAssertTrue(planned.followsRoute)
         XCTAssertFalse(planned.isRoaming)
     }
+
+    // MARK: A ride the phone never got to end (0.9.3)
+
+    private func update(_ state: NavigationState = .active, at time: Date) -> WatchNavigationUpdate {
+        WatchNavigationUpdate(state: state, distanceMeters: 1200, elapsedSeconds: 300, elevationGainMeters: 4, timestamp: time)
+    }
+
+    /// What `session(_:activationDidCompleteWith:)` hands over: the last context, however old.
+    private func opened(_ ride: [String: Any], at now: Date) -> RideStore {
+        let store = RideStore()
+        PhoneSessionService(store: store, link: FakeLink()).apply(PhoneSessionService.read(ride), receivedAt: now)
+        return store
+    }
+
+    func testAnOldRideIsNotShownWhenTheWatchIsOpened() throws {
+        let sent = Date(timeIntervalSince1970: 1_790_000_000)
+        let route = WatchMessages.dated(try WatchMessages.routeSummary(summary()), at: sent)
+        let moving = try WatchMessages.navigationUpdate(update(at: sent))
+        // The phone app was closed mid-ride, days ago: neither the route nor its last word is a ride.
+        for old in [route, moving] {
+            let store = opened(old, at: sent.addingTimeInterval(2 * 86_400))
+            XCTAssertFalse(store.hasRoute || store.isRiding)
+        }
+        // A minute later it is still this ride.
+        XCTAssertTrue(opened(route, at: sent.addingTimeInterval(60)).hasRoute)
+        XCTAssertTrue(opened(moving, at: sent.addingTimeInterval(60)).isRiding)
+    }
+
+    func testARouteHeardLateIsShownOnceTheRideIsKnownToBeOn() throws {
+        // The Watch was away for the first hour of a long ride.
+        let sent = Date(timeIntervalSince1970: 1_790_000_000)
+        let now = sent.addingTimeInterval(3_600)
+        let store = opened(WatchMessages.dated(try WatchMessages.routeSummary(summary()), at: sent), at: now)
+        XCTAssertFalse(store.hasRoute)
+        store.apply(update: update(at: now), receivedAt: now)
+        XCTAssertTrue(store.hasRoute)
+        XCTAssertTrue(store.isRiding)
+    }
+
+    func testARouteHeardAfterItsRideEndedIsLetGo() throws {
+        let sent = Date(timeIntervalSince1970: 1_790_000_000)
+        let store = RideStore()
+        store.apply(update: update(.completed, at: sent.addingTimeInterval(600)), receivedAt: sent.addingTimeInterval(700))
+        store.apply(summary: summary(), sentAt: sent, receivedAt: sent.addingTimeInterval(701))
+        XCTAssertFalse(store.hasRoute)
+        // The next ride's is shown.
+        store.apply(summary: summary(), sentAt: sent.addingTimeInterval(900), receivedAt: sent.addingTimeInterval(901))
+        XCTAssertTrue(store.hasRoute)
+    }
+
+    func testAPhoneWithNoRideTakesTheWatchOffTheOldOne() throws {
+        let store = RideStore()
+        let phone = PhoneSessionService(store: store, link: FakeLink())
+        var states: [NavigationState?] = []
+        phone.apply(PhoneSessionService.read(try WatchMessages.routeSummary(summary())))
+        store.apply(update: update(at: Date()))
+        store.onRideStateChanged = { states.append($0) }
+        // The phone app starts again with no ride under way: Next up comes alone.
+        phone.apply(PhoneSessionService.read(try WatchMessages.context(ride: nil, idle: WatchIdleInfo(streakDays: 1))))
+        XCTAssertFalse(store.hasRoute || store.isRiding)
+        XCTAssertEqual(states, [.cancelled], "the wrist's workout ends too")
+    }
+
+    // MARK: What the wrist says on the way (0.9.3)
+
+    func testTheQuestPageCountsTheObjectiveInHand() {
+        let store = RideStore()
+        let goals = ["Reach the mill", "Climb 60 m", "Ride home"].map { WatchObjective(id: UUID(), title: $0) }
+        store.apply(summary: WatchRouteSummary(questTitle: "The Mill", instructions: [], objectives: goals, totalDistanceMeters: 9_000))
+        XCTAssertEqual(store.objectiveProgress?.number, 1)
+        var next = update(at: Date())
+        next.objectiveTitle = "Climb 60 m"
+        store.apply(update: next)
+        XCTAssertEqual(store.objectiveProgress?.number, 2)
+        XCTAssertEqual(store.objectiveProgress?.total, 3)
+    }
+
+    func testOffTheRouteIsSaidInPlaceOfTheNextTurn() {
+        let store = RideStore()
+        store.apply(summary: WatchRouteSummary(questTitle: nil, instructions: [], objectives: [], totalDistanceMeters: 9_000,
+                                               routeCoordinates: [[-0.04, 51.49], [-0.03, 51.5]]))
+        store.apply(update: update(at: Date()))
+        XCTAssertFalse(store.isLost)
+        store.apply(update: update(.offRoute, at: Date()))
+        XCTAssertTrue(store.isLost)
+        store.apply(update: update(at: Date()))
+        XCTAssertFalse(store.isLost)
+        // Ride anywhere has no route to be off.
+        let roam = RideStore()
+        roam.apply(update: update(.offRoute, at: Date()))
+        XCTAssertFalse(roam.isLost)
+    }
 }

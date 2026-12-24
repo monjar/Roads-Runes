@@ -8,7 +8,11 @@ struct AlwaysOnNavigationScreen: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if let instruction = store.currentInstruction {
+            if store.isLost {
+                Text("Off route")
+                    .font(.system(size: 28, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+            } else if let instruction = store.currentInstruction {
                 TurnArrow(sign: instruction.sign, size: 36, color: .white.opacity(0.7))
                 Text(store.formatter.distance(meters: store.currentDistanceToInstruction ?? instruction.distanceMeters))
                     .font(.system(size: 42, weight: .medium, design: .rounded).monospacedDigit())

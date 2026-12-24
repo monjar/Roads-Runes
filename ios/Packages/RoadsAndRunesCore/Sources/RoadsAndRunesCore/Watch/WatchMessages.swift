@@ -264,6 +264,9 @@ public enum WatchMessageKind: String, Codable, CaseIterable, Hashable, Sendable 
     /// Application-context key holding the JSON-encoded `WatchIdleInfo` (0.7.3),
     /// beside whatever ride message the context carries. An older Watch never looks.
     public static let idleInfoKey = "idleInfo"
+    /// When the phone sent a route (0.9.3), as seconds since 1970: an application
+    /// context outlives its ride. An older Watch never looks.
+    public static let sentAtKey = "sentAt"
 }
 
 public enum WatchMessageError: Error, Hashable, Sendable {
@@ -381,6 +384,18 @@ public enum WatchMessages {
             context.removeValue(forKey: WatchMessageKind.idleInfoKey)
         }
         return context
+    }
+
+    /// The message, saying when it was sent (0.9.3).
+    public static func dated(_ message: [String: Any], at date: Date = Date()) -> [String: Any] {
+        var message = message
+        message[WatchMessageKind.sentAtKey] = date.timeIntervalSince1970
+        return message
+    }
+
+    /// When the message was sent; nil from an older phone.
+    public static func sentAt(from message: [String: Any]) -> Date? {
+        (message[WatchMessageKind.sentAtKey] as? Double).map(Date.init(timeIntervalSince1970:))
     }
 
     /// Next up, if the message (an application context) carries it.

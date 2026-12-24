@@ -21,7 +21,7 @@ struct ControlsScreen: View {
                     Text(store.formatter.duration(seconds: store.elapsedSeconds(at: context.date)))
                         .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
                     // It never paused itself (0.9.2): a long stop is asked about instead.
-                    Text(store.isPaused ? "Paused · still recording" : "Pause here when you stop")
+                    Text(store.isPaused ? "Starts again when you move" : "Pause here when you stop")
                         .font(.system(size: 12))
                         .foregroundStyle(WatchTheme.tertiary)
                     Spacer(minLength: 0)
@@ -66,7 +66,7 @@ struct ControlsScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("End \(store.journey)?")
                 .font(.system(size: 20, weight: .semibold))
-            Text("\(store.formatter.distance(meters: store.update?.distanceMeters ?? 0)) · saved to Health")
+            Text("\(store.formatter.distance(meters: store.update?.distanceMeters ?? 0))")
                 .font(.system(size: 14))
                 .foregroundStyle(WatchTheme.secondary)
             Spacer(minLength: 0)

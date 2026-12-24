@@ -9,7 +9,23 @@ struct NavigationScreen: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(spacing: 2) {
-                if let instruction = store.currentInstruction {
+                if store.isLost {
+                    // The next turn is measured along a route the rider is not on: it
+                    // counted down to nothing while they rode the other way.
+                    Image(systemName: "arrow.triangle.turn.up.right.diamond")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(WatchTheme.accent)
+                    Text("Off route")
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .accessibilityIdentifier("watch.navigation.offRoute")
+                    Text(store.state == .rerouting ? "Finding a new route…" : "Your phone shows the way back")
+                        .font(.system(size: 13))
+                        .foregroundStyle(WatchTheme.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 6)
+                    Spacer(minLength: 0)
+                    footer(context.date)
+                } else if let instruction = store.currentInstruction {
                     TurnArrow(sign: instruction.sign)
                     distanceText(store.currentDistanceToInstruction ?? instruction.distanceMeters)
                     Text(TurnArrow.word(for: instruction.sign))
