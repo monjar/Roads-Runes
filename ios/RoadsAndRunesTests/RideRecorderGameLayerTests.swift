@@ -36,12 +36,14 @@ final class RideRecorderGameLayerTests: XCTestCase {
 
         // With signal: the world round the start is kept beside the route packages.
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         XCTAssertEqual(container.worldCache.load()?.objects.map(\.id), [onTheWay.id])
         recorder.discard()
 
         // No signal at the next start: the same chest is there, and opens on the way.
         api.offline = true
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         XCTAssertTrue(recorder.isActive, "a ride starts offline")
         XCTAssertNil(recorder.ride, "the server has not heard of it yet")
         XCTAssertEqual(recorder.objectsOnMap.map(\.id), [onTheWay.id])
@@ -63,6 +65,7 @@ final class RideRecorderGameLayerTests: XCTestCase {
         try container.worldCache.update { world in world.objects = [gone, far, here] }
         api.offline = true
         await container.rideRecorder.start(package: package, quest: nil, bikeId: nil)
+        await container.rideRecorder.opening?.value
         XCTAssertEqual(container.rideRecorder.objectsOnMap.map(\.name), ["Old chest"])
         container.rideRecorder.discard()
     }
@@ -81,8 +84,11 @@ final class RideRecorderGameLayerTests: XCTestCase {
         api.place([opened, ahead, quarry], replacing: true)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: nil, bikeId: nil, quarryId: quarry.id)
+        await recorder.opening?.value
         for point in path.prefix(6) { ride(recorder, to: point) }
         XCTAssertEqual(claims(recorder, of: "Old chest"), 1)
+        let explored = recorder.newTerritoryMeters
+        XCTAssertGreaterThan(explored, 0)
         recorder.pause()  // saves at once
 
         let saved = try XCTUnwrap(container.activeRideStore.load())
@@ -100,6 +106,7 @@ final class RideRecorderGameLayerTests: XCTestCase {
         let resumed = fresh.rideRecorder
         XCTAssertTrue(resumed.isActive)
         XCTAssertEqual(resumed.quarryId, quarry.id)
+        XCTAssertEqual(resumed.newTerritoryMeters, explored, accuracy: 0.1, "new ground before the crash still counts")
         XCTAssertFalse(resumed.objectsOnMap.contains { $0.id == opened.id }, "an opened chest stays opened")
         XCTAssertTrue(resumed.objectsOnMap.contains { $0.id == ahead.id })
 

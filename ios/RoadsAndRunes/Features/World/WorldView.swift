@@ -127,6 +127,10 @@ struct WorldView: View {
                 PlaceShortcutChips(active: model.activeShortcut) { shortcut in
                     Task { await model.runShortcut(shortcut) }
                 }
+                if container.location.authorization == .denied {
+                    LocationOffCard(line: "Turn it on to see yourself on the map and record rides.")
+                        .padding(.horizontal, 16)
+                }
                 HStack(spacing: 10) {
                     Spacer()
                     // What every mark on the map is (MapLegend).

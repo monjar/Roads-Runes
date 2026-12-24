@@ -59,6 +59,9 @@ struct NavigationScreen: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .accessibilityIdentifier("rideNotice")
                 }
+                if container.location.authorization == .denied {
+                    LocationOffCard(line: "This \(journey) isn't being recorded.")
+                }
                 if recorder.recentObjectiveCompletion != nil, let instruction = recorder.progress?.nextInstruction {
                     MapPill(text: "\(TurnArrowView.phrase(for: instruction.sign)) · \(formatter.distance(meters: recorder.progress?.distanceToNextInstruction ?? instruction.distanceMeters))")
                 } else {
@@ -141,7 +144,7 @@ struct NavigationScreen: View {
                 .accessibilityIdentifier("ride.discard")
             Button("Keep going", role: .cancel) {}
         } message: {
-            Text("\(formatter.distance(meters: recorder.stats.distanceMeters)) · \(formatter.duration(seconds: recorder.stats.elapsedSeconds)) · saved to Health")
+            Text("\(formatter.distance(meters: recorder.stats.distanceMeters)) · \(formatter.duration(seconds: recorder.stats.elapsedSeconds))\(container.health.isAuthorized ? " · saved to Health" : "")")
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }

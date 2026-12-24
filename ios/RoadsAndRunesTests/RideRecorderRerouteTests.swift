@@ -39,6 +39,7 @@ final class RideRecorderRerouteTests: XCTestCase {
     private func startAndLeave(by meters: Double = 250) async throws -> (package: RoutePackage, astray: Coordinate) {
         let package = try await api.routePackage(id: SampleData.routeId)
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         let path = package.route.path
         for point in path.prefix(3) { ride(to: point) }
         XCTAssertEqual(recorder.state, .active)
@@ -123,6 +124,7 @@ final class RideRecorderRerouteTests: XCTestCase {
         let package = try await api.routePackage(id: SampleData.routeId)
         api.latency = 0
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         let path = package.route.path
         for point in path.prefix(3) { ride(to: point) }
         api.latency = 0.4
@@ -158,6 +160,7 @@ final class RideRecorderRerouteTests: XCTestCase {
         let package = try await api.routePackage(id: SampleData.routeId)
         let quest = try XCTUnwrap(package.quest)
         await recorder.start(package: package, quest: quest, bikeId: nil)
+        await recorder.opening?.value
         let objective = try XCTUnwrap(quest.objectives.first { $0.coordinate != nil && ($0.objectiveType == .visitLocation || $0.objectiveType == .visitPOI) })
         let target = try XCTUnwrap(objective.coordinate)
         ride(to: package.route.path[0])

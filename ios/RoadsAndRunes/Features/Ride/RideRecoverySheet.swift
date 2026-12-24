@@ -19,6 +19,7 @@ struct RideRecoverySheet: View {
             }
             .frame(width: 72, height: 72)
             Text("You have an unfinished \(journey)").font(Theme.Typography.title).foregroundStyle(Theme.Colors.ink).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Started \(state.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(formatter.distance(meters: state.stats.distanceMeters)) · \(formatter.duration(seconds: state.stats.elapsedSeconds))")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).multilineTextAlignment(.center)
             VStack(spacing: Theme.Spacing.sm) {

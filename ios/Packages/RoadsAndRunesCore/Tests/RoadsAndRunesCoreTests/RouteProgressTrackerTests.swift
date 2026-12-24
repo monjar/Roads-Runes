@@ -52,6 +52,18 @@ final class RouteProgressTrackerTests: XCTestCase {
         XCTAssertEqual(update.nextInstruction?.coordinateIndex, 5)
     }
 
+    /// Out along one side of a road and home along the other, 10 m apart.
+    func testAStepBackOnTheWayOutIsNotTheWayHome() {
+        let out = (0...100).map { Coordinate(latitude: 51.49 + Double($0) * 0.0002, longitude: -0.04) }
+        let home = out.reversed().map { Coordinate(latitude: $0.latitude, longitude: -0.04 + 0.000145) }
+        var tracker = RouteProgressTracker(path: out + home, instructions: [])
+        for index in 0...30 { _ = tracker.update(position: out[index]) }
+        // Back 130 m for something dropped, with the fix a few metres to the wrong side.
+        let back = tracker.update(position: Coordinate(latitude: out[24].latitude, longitude: -0.04 + 0.0001))
+        XCTAssertEqual(back.distanceAlongRoute, GeoMath.distance(out[0], out[24]), accuracy: 30)
+        XCTAssertLessThan(back.fractionComplete, 0.2)
+    }
+
     func testNextInstructionAdvances() {
         var tracker = makeTracker()
         let first = tracker.update(position: loop[2])

@@ -27,14 +27,18 @@ public struct ActiveRideState: Codable, Hashable, Sendable {
     /// A journey with no route (0.9.2, Ride anywhere): recovery puts back its exploration
     /// and the world's refresh round it. Nil in older snapshots and for a planned ride.
     public var roam: Bool?
+    /// New ground covered so far (0.9.3); nil in older snapshots.
+    public var newTerritoryMeters: Double?
 
     public init(
         rideId: UUID? = nil, clientRideId: UUID, questId: UUID? = nil, routeId: UUID? = nil, bikeId: UUID? = nil,
         navigationState: NavigationState, startedAt: Date, updatedAt: Date, stats: RideSnapshot,
         pendingCells: [String] = [], visitedCells: [String] = [], completedObjectiveIDs: [UUID] = [],
         pendingObjectiveEvents: [ObjectiveEvent] = [], lastFix: LocationFix? = nil, lastSegmentIndex: Int = 0,
-        title: String? = nil, activity: String? = nil, game: RideGameState? = nil, roam: Bool? = nil
+        title: String? = nil, activity: String? = nil, game: RideGameState? = nil, roam: Bool? = nil,
+        newTerritoryMeters: Double? = nil
     ) {
+        self.newTerritoryMeters = newTerritoryMeters
         self.roam = roam
         self.activity = activity
         self.game = game

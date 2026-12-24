@@ -23,6 +23,7 @@ final class RideRecorderTests: XCTestCase {
         let recorder = container.rideRecorder
 
         await recorder.start(package: package, quest: quest, bikeId: SampleData.bikeId)
+        await recorder.opening?.value
         XCTAssertTrue(recorder.isActive)
         XCTAssertEqual(recorder.state, .active)
         XCTAssertNotNil(recorder.ride)
@@ -62,6 +63,7 @@ final class RideRecorderTests: XCTestCase {
         let package = try await container.api.routePackage(id: SampleData.routeId)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         recorder.pause()
         XCTAssertEqual(recorder.state, .paused)
         recorder.handle(fix: fix(package.route.path[0], at: 5))
@@ -79,6 +81,7 @@ final class RideRecorderTests: XCTestCase {
         let package = try await container.api.routePackage(id: SampleData.routeId)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         for (index, coordinate) in package.route.path.prefix(10).enumerated() {
             recorder.handle(fix: fix(coordinate, at: Double(index) * 10))
         }
@@ -141,6 +144,7 @@ final class RideRecorderTests: XCTestCase {
             generatedAt: Date()
         )
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         recorder.handle(fix: fix(here, at: 0))
         XCTAssertEqual(recorder.nearbyStop?.name, "The Watch House")
 
@@ -169,6 +173,7 @@ final class RideRecorderTests: XCTestCase {
         await container.session.bootstrap()
         let recorder = container.rideRecorder
         await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
         func ride(_ metres: Double, _ second: Double, accuracy: Double = 5) {
             let at = Coordinate(latitude: 51.49 + metres / 111_195, longitude: -0.04)
             recorder.handle(fix: LocationFix(coordinate: at, timestamp: SampleData.referenceDate.addingTimeInterval(second), altitude: 10, horizontalAccuracy: accuracy, speed: 5))
@@ -196,6 +201,7 @@ final class RideRecorderTests: XCTestCase {
         await container.session.bootstrap()
         let recorder = container.rideRecorder
         await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
         XCTAssertEqual(recorder.elapsedSeconds(at: Date().addingTimeInterval(60)), 0, "nothing to time before the first fix")
         for step in 0...5 {
             recorder.handle(fix: fix(Coordinate(latitude: 51.49 + Double(step) * 0.0002, longitude: -0.04), at: Double(step) * 5))

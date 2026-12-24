@@ -49,7 +49,8 @@ public final class ExplorationRecorder {
     }
 
     /// Restores state persisted in an `ActiveRideState` after a crash.
-    public func restore(visitedCells: [String], pendingUpload: [String], distanceByCell: [String: Double] = [:]) {
+    public func restore(visitedCells: [String], pendingUpload: [String], distanceByCell: [String: Double] = [:], newTerritoryMeters: Double = 0) {
+        self.newTerritoryMeters += newTerritoryMeters
         for cell in visitedCells where !visitedSet.contains(cell) {
             visitedSet.insert(cell)
             self.visitedCells.append(cell)
