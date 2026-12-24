@@ -72,6 +72,7 @@ WORSE_BY = 0.9
 DISTANCE_OK = 0.1
 # Seconds after which no further round is started; the ones under way are finished.
 PATIENCE_S = 3.5
+LONG_M = 45_000.0
 SPUR_MIN_M = 60.0
 STOP_REACH_M = 60.0
 
@@ -102,6 +103,8 @@ class Base:
     rerouted: bool = False
     # Asked for something else entirely: stay off this one.
     unlike: bool = False
+    # The same loop the other way round, and only that.
+    turned: bool = False
 
 
 @dataclass
@@ -146,6 +149,7 @@ class Result:
     asked: int = 0  # requests made
     # Stops asked for that the ground does not have.
     short_of: dict[str, int] = field(default_factory=dict)
+    floor_m: float = 0.0  # what the plan's own places need, whatever length was asked for
 
 
 def preferences(state: PlanState, rider: Rider, push: float = 0.0) -> RoutePreferences:
@@ -401,7 +405,8 @@ async def settle(roads: Roads, found: list[Found], target_m: float | None, floor
         todo = [(i, nodes) for i, f in enumerate(current) if f and (nodes := corrected(f, target_m, floor_m))]
         if not todo or roads.left <= 0:
             break
-        todo.sort(key=lambda t: miss(best[t[0]]))
+        # Four rides are shown: the nearest are worth another try, the rest are not.
+        todo = sorted(todo, key=lambda t: miss(best[t[0]]))[: max(4, 8 - 2 * turn)]
         tried = await roads.rides([(nodes, best[i].prefs) for i, nodes in todo])
         current = [None] * len(best)
         for (i, _nodes), again in zip(todo, tried, strict=False):
@@ -473,9 +478,12 @@ def measure(found: Found) -> Found:
     found.traffic = traffic_exposure(coords, details.get("road_class"), lanes)
     found.busy = _busy(coords, details.get("road_class"), lanes)
     found.twice = ridden_twice(coords)
-    up = sum(max(0.0, b[2] - a[2]) for a, b in zip(coords, coords[1:], strict=False) if len(a) > 2 and len(b) > 2)
-    found.climb_per_km = up / max(found.metres / 1000, 0.1)
+    found.climb_per_km = climb(coords) / max(found.metres / 1000, 0.1)
     return found
+
+
+def climb(coords: list[list[float]]) -> float:
+    return sum(max(0.0, b[2] - a[2]) for a, b in zip(coords, coords[1:], strict=False) if len(a) > 2 and len(b) > 2)
 
 
 def _busy(coords: list[list[float]], roads: Any, lanes: Any) -> float:
@@ -513,7 +521,7 @@ def cost(found: Found, state: PlanState, target_m: float | None, base: Base | No
     if state.surface.bikeLanes is None:
         total += 0.3 * found.prefs.cyclewayPreference * (1 - found.cycleway)
     if state.hills is not None:
-        total += (0.5 - state.hills) * 2 * min(1.5, found.climb_per_km / 12)
+        total += (0.5 - state.hills) * 5 * min(1.5, found.climb_per_km / 12)
     if state.scenic is not None and state.scenic > 0.5:
         total += 0.5 * (1 - found.surface.get("gravel", 0) - found.surface.get("trail", 0) - 0.5 * found.cycleway)
     # A few streets twice is nothing; half the ride twice is there and back again.
@@ -525,7 +533,9 @@ def cost(found: Found, state: PlanState, target_m: float | None, base: Base | No
     if base is not None and base.unlike:
         total += 2.0 * max(0.0, similarity(found.coords, base.coords) - 0.4)
     elif base is not None:
-        total += (0.4 if base.resized or base.rerouted else 1.2) * (1 - covered(base.coords, found.coords, near=60))
+        # A ride made shorter cannot keep to its line, but it can keep to its side of town.
+        weight, near = (1.0, 400) if base.resized and not base.rerouted else (0.4, 60) if base.rerouted else (1.2, 60)
+        total += weight * (1 - covered(base.coords, found.coords, near=near))
     return total
 
 
@@ -598,6 +608,13 @@ async def search(
             if not found:
                 return Result([], target, roads.asked)
             floor = found[0].metres
+            if target and floor > target:
+                # The places alone are further than that. The plainest way is the nearest to it.
+                plainest = await roads.ride(fixed, replace(prefs, trafficAversion=0.0, cyclewayPreference=0.0))
+                found += [plainest] if plainest else []
+                floor = min(f.metres for f in found)
+            if base is not None and base.turned:
+                found = []
         elif target is None:
             target = rider.comfortable_km * 1000
 
@@ -606,15 +623,16 @@ async def search(
         # A ride through points of ours aims at a length even when the rider named none:
         # the way between the places, and a little more to come home another way.
         aim = target or None
+        beyond = bool(target and floor > target)
         if first:
-            first = await settle(roads, first, aim, floor, rounds=3 if roads.ours else 1)
+            first = await settle(roads, first, aim, floor, rounds=3 if roads.ours and not beyond else 1)
         found += first
         for ride in found:
             measure(ride)
             ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known))
 
         kinds = {k for k, name in (("gravel", state.surface.gravel), ("trail", state.surface.offroad)) if name}
-        if kinds and roads.ours and found:
+        if kinds and roads.ours and found and not beyond:
             found += await _by_loose_ground(roads, state, rider, found, kinds, target, floor, base)
 
         short: dict[str, int] = {}
@@ -624,7 +642,7 @@ async def search(
         options = choose(found, MAX_OPTIONS)
         if not roads.ours:
             options = await _with_details(roads, options)
-    return Result(options, target, roads.asked, short)
+    return Result(options, target, roads.asked, short, floor)
 
 
 async def _by_loose_ground(
@@ -644,7 +662,7 @@ async def _by_loose_ground(
         if turn and roads.tired:
             break
         known = stretches([*found, *out], kinds)
-        lines = _spread_out([*found, *out], 8)
+        lines = _spread_out([*found, *out], 4 if floor > LONG_M else 8)
         tries = [nodes for line in lines if (nodes := through(line.nodes, known))]
         rides = [f for f in await roads.rides([(nodes, prefs) for nodes in tries[: max(0, roads.left // 3)]]) if f]
         if rides:
@@ -673,14 +691,19 @@ def _tries(
 ) -> list[tuple[list[Node], RoutePreferences]]:
     asked, harder = preferences(state, rider), preferences(state, rider, 0.25)
     picky = bool(state.surface.asked()) or state.quiet is not None
+    # A guess at a long ride takes the router longer, and a ride being talked about
+    # already is most of the answer: both do with fewer.
+    fresh = (base is None or base.unlike) and max(floor, target or 0.0) < LONG_M
     out: list[tuple[list[Node], RoutePreferences]] = []
     if base is not None and not base.unlike:
         out += [(nodes, asked) for nodes in _held(base, fixed, state, target)]
         if base.rerouted:
             out += [(nodes, harder) for nodes, _ in list(out)]
+        if base.turned:
+            return out
     if not somewhere:
         assert target is not None
-        shapes = open_shapes(state, target, rider.seed, 12 if roads.ours else 4)
+        shapes = open_shapes(state, target, rider.seed, (12 if fresh else 7) if roads.ours else 4)
         out += [(nodes, harder if picky and i % 2 else asked) for i, nodes in enumerate(shapes)]
         return out
     if target and target > floor * 1.06:
@@ -690,7 +713,7 @@ def _tries(
         extra = 0.12 * crow_m(fixed)
     else:
         return out
-    shapes = shaped(fixed, extra, state.is_loop)[: 8 if roads.ours else 3]
+    shapes = shaped(fixed, extra, state.is_loop)[: (8 if fresh else 5) if roads.ours else 3]
     out += [(nodes, asked) for nodes in shapes]
     if picky and roads.ours:
         out += [(nodes, harder) for nodes in shapes[:4]]

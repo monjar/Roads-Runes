@@ -51,6 +51,10 @@ def km(metres: float) -> str:
     return f"{value:.1f}".rstrip("0").rstrip(".") + f" {unit}"
 
 
+def climbing(metres: float) -> str:
+    return f"{round(metres * 3.28084)} ft of climbing" if miles.get() else f"{round(metres)} m of climbing"
+
+
 def percent(share: float) -> str:
     return f"{round(share * 100)}%"
 
@@ -107,7 +111,7 @@ def checks(found: Found, state: PlanState, names: dict[str, str]) -> list[dict[s
         say(
             "hills",
             found.climb_per_km <= 9 if state.hills < 0.5 else found.climb_per_km >= 9,
-            f"{round(up)} m of climbing",
+            climbing(up),
         )
     for avoided in state.avoid:
         still = on_road(found, avoided.name) or _inside(found, avoided)
@@ -143,7 +147,7 @@ def names(options: list[Found], state: PlanState) -> list[str]:
             ):
                 picks.append("Most gravel")
         picks.append(f"{_side(ride, state)} {'loop' if state.is_loop else 'way'}")
-        picks += [f"Way {n}" for n in range(1, 9)]
+        picks += [f"{picks[-1]} {n}" for n in range(2, 9)]
         out.append(next(p for p in picks if p not in out))
         del i
     return out
@@ -167,6 +171,10 @@ def answer(
     metres_before: float | None,
     count: int,
     cannot: list[str],
+    *,
+    climb_change: float | None = None,
+    floor: float = 0.0,
+    turned: bool = False,
 ) -> str:
     """The Pathfinder's reply about the ride on screen."""
     said: list[str] = []
@@ -186,7 +194,14 @@ def answer(
     missed = [c for c in listed_checks if not c["met"] and c not in told]
     if first:
         said.append("Here is a way." if count == 1 else f"Here are {count} ways.")
-    said += [c["text"] + "." for c in told]
+    if turned:
+        said.append("The other way round now.")
+    said += _moved(before, after, changed)
+    for check in told:
+        said.append(check["text"] + ".")
+        if check["kind"] == "hills" and climb_change is not None and abs(climb_change) >= 5:
+            more = climbing(abs(climb_change)).removesuffix(" of climbing")
+            said[-1] = f"{check['text']}, {more} {'more' if climb_change > 0 else 'less'}."
     if not first and metres_before is not None:
         gap = metres - metres_before
         if abs(gap) < 150:
@@ -194,8 +209,25 @@ def answer(
         else:
             said.append(f"Now {km(metres)}, {km(abs(gap))} {'longer' if gap > 0 else 'shorter'}.")
     said += [c["text"] + "." for c in missed if c["kind"] != "distance" or "distanceKm" in changed or first]
+    if after.distanceKm and floor > after.distanceKm * 1000 * (1 + DISTANCE_OK) and (first or "distanceKm" in changed):
+        said.append(f"Your places alone need {km(floor)}.")
     said += [cannot_say(c) for c in cannot]
     return " ".join(said)
+
+
+def _moved(before: PlanState | None, after: PlanState, changed: set[str]) -> list[str]:
+    """Where it starts and ends, when that is what changed."""
+    if before is None:
+        return []
+    said = []
+    if before.begins.point != after.begins.point:
+        named = after.start.name if after.start else "where you are"
+        said.append(f"Starts from {named or 'the new place'}.")
+    if "destination" in changed and after.destination is not None:
+        said.append(f"Goes to {after.destination.name or 'the new place'}.")
+    if before.is_loop != after.is_loop:
+        said.append("Comes back to the start." if after.is_loop else "One way now.")
+    return said
 
 
 def cannot_say(what: str) -> str:

@@ -41,7 +41,18 @@ from app.pathfinder.schemas import (
     PlanOption,
     PlanOut,
 )
-from app.pathfinder.search import SAME_RIDE, Base, Found, Rider, new_ground, on_road, roads_on, search
+from app.pathfinder.search import (
+    SAME_RIDE,
+    Base,
+    Found,
+    Result,
+    Rider,
+    climb,
+    new_ground,
+    on_road,
+    roads_on,
+    search,
+)
 from app.pathfinder.shape import SHAPE, STOP
 from app.pathfinder.state import Pin, PlanState, Question
 from app.quests.models import QuestInstance
@@ -150,7 +161,7 @@ async def message(d: Deps, plan: RidePlan, payload: PlanMessage) -> RidePlan:
     outcome = await edits.apply(before, changes, _finder(d, before), _on_screen(shown))
     if outcome.undo:
         return await undo(d, plan)
-    if outcome.state == before and not outcome.questions and not outcome.different:
+    if outcome.state == before and not outcome.questions and not (outcome.different or outcome.reverse):
         said = [words.cannot_say(c) for c in outcome.cannot]
         if picked is not None and shown is not None:
             said.insert(0, f"{shown.label} it is: {words.km(shown.distance_meters)}.")
@@ -250,7 +261,7 @@ async def _turn(
         await d.db.flush()
         return
     shown = shown or await _shown(d, plan)
-    base = await _base(d, before, after, shown, outcome.different)
+    base = await _base(d, before, after, shown, outcome)
     began = monotonic()
     rider, bike = await _rider(d, after)
     routes, result = await _look(d, plan, after, rider, bike, base)
@@ -275,6 +286,9 @@ async def _turn(
         shown.distance_meters if shown is not None else None,
         len(routes),
         outcome.cannot,
+        climb_change=climb(routes[0].coordinates) - climb(shown.coordinates) if shown is not None else None,
+        floor=result.floor_m,
+        turned=outcome.reverse,
     )
     _say(plan, "pathfinder", reply)
     await d.db.flush()
@@ -285,14 +299,14 @@ async def _turn(
         options=len(routes),
         unmet=[c["kind"] for c in routes[0].request["pathfinder"]["checks"] if not c["met"]],
         engine=routes[0].engine,
-        engine_calls=result,
+        engine_calls=result.asked,
         ms=int((monotonic() - began) * 1000),
     )
 
 
 async def _look(
     d: Deps, plan: RidePlan, state: PlanState, rider: Rider, bike: Bike | None, base: Base | None
-) -> tuple[list[Route], int]:
+) -> tuple[list[Route], Result]:
     start = state.begins
 
     async def find_places(kind: str, centre: tuple[float, float], radius_m: float) -> list[Discovery]:
@@ -310,17 +324,16 @@ async def _look(
         await osm_import.ensure_pois(d.settings, start.latitude, start.longitude, wait=False)
 
     result = await search(d.engine, rider, state, find_places, base)
-    asked = result.asked
     # A road known only by name can be kept off once a ride has shown where it runs.
     located = _located(state, result.options)
     if located is not None:
         again = await search(d.engine, rider, located, find_places, base)
-        asked += again.asked
+        again.asked += result.asked
         if again.options:
             result = again
             state.avoid = located.avoid
     routes = await _stored(d, plan, state, rider, bike, result.options)
-    return routes, asked
+    return routes, result
 
 
 def _located(state: PlanState, options: list[Found]) -> PlanState | None:
@@ -473,19 +486,22 @@ async def _rider(d: Deps, state: PlanState) -> tuple[Rider, Bike | None]:
 
 
 async def _base(
-    d: Deps, before: PlanState | None, after: PlanState, shown: Route | None, different: bool
+    d: Deps, before: PlanState | None, after: PlanState, shown: Route | None, outcome: edits.Outcome
 ) -> Base | None:
     if before is None or shown is None:
         return None
-    if different:
+    if outcome.different:
         return Base(shown.coordinates, unlike=True)
-    if before.destination != after.destination or before.activity != after.activity:
+    # Turned round, a destination becomes the first place on the way: still the same ride.
+    gone = before.destination != after.destination and not outcome.reverse
+    if gone or before.activity != after.activity:
         return None
     moved = before.begins.point != after.begins.point or before.loop != after.loop
     ids = [uuid.UUID(i) for i in (shown.request or {}).get("pathfinder", {}).get("stops", [])]
     stops = list((await d.db.execute(select(Discovery).where(Discovery.id.in_(ids)))).scalars()) if ids else []
     return Base(
-        shown.coordinates,
+        shown.coordinates[::-1] if outcome.reverse else shown.coordinates,
+        turned=outcome.reverse,
         stops=[s for s in stops if str(s.id) not in after.refusedStops],
         resized=moved or before.distanceKm != after.distanceKm,
         rerouted=moved

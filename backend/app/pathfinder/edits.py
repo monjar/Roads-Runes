@@ -46,6 +46,7 @@ class Outcome:
     cannot: list[str] = field(default_factory=list)
     choose: int | None = None
     different: bool = False
+    reverse: bool = False
     undo: bool = False
 
 
@@ -95,6 +96,13 @@ async def _one(out: Outcome, change: Change, find: FindPlace, screen: OnScreen |
             out.choose = int(change.number or 1)
         case "different_routes":
             out.different = True
+        case "reverse" if s.is_loop:
+            out.reverse = True
+            if s.checkpoints and len(s.checkpoints) < MAX_CHECKPOINTS:
+                turned = [*([s.destination] if s.destination else []), *reversed(s.checkpoints)]
+                s.checkpoints, s.destination, s.loop = turned, None, True
+        case "reverse":
+            out.cannot.append("turn a one-way ride round. Swap its start and end instead")
         case "cannot":
             out.cannot.append(change.place or "that")
 

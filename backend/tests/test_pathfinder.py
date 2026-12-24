@@ -341,7 +341,7 @@ async def test_surfaces_never_come_to_more_than_the_ride():
     assert out.state.surface.asked() == {"bikeLanes": 0.5, "gravel": 0.3, "offroad": 0.7}
 
 
-async def test_a_quests_places_stay():
+async def test_a_quests_spotsstay():
     quest = Pin(id="quest0", name="The Old Mill", quest=True, **at(0, 1000))
     state = BLANK.model_copy(update={"checkpoints": [quest], "distanceKm": 20.0})
     out = await applied(state, Change("remove_checkpoint", place="old mill"))
@@ -454,3 +454,65 @@ async def test_a_rider_who_counts_in_miles_is_told_in_miles(explorer_client, hea
     heard([says("scale_distance", number=0.6)])
     told = (await client.post(f"/plans/{made['id']}/messages", json={"text": "shorter"})).json()["messages"][-1]["text"]
     assert " mi" in told and " km" not in told
+
+
+# --- what a change is answered with -------------------------------------------------
+
+
+def test_moving_the_start_is_what_the_reply_talks_about():
+    from app.pathfinder import words
+
+    here = Coordinate(**HERE)
+    before = PlanState(here=here, distanceKm=10, loop=True)
+    there = at(90, 3000)
+    after = before.model_copy(update={"start": Pin(id="s", name="London Bridge station", **there)})
+    said = words.answer(before, after, [], 10_000, 10_050, 4, [])
+    assert said == "Starts from London Bridge station. Still 10 km."
+
+
+def test_flatter_says_how_much_flatter():
+    from app.pathfinder import words
+
+    before = PlanState(here=Coordinate(**HERE), loop=True)
+    after = before.model_copy(update={"hills": 0.1})
+    checks = [{"kind": "hills", "met": True, "text": "240 m of climbing"}]
+    said = words.answer(before, after, checks, 30_000, 30_050, 4, [], climb_change=-48.0)
+    assert said == "240 m of climbing, 48 m less. Still 30 km."
+
+
+async def test_spotsfurther_apart_than_the_distance_are_said_to_be(explorer_client):
+    far = {"id": "a", **at(90, 9000), "name": "The far mill"}
+    made = await plan(explorer_client, distanceKm=10, checkpoints=[far], loop=True)
+    assert "Your places alone need" in made["messages"][-1]["text"]
+    assert not any("alone" in c["text"] for o in made["options"] for c in o["checks"])
+
+
+async def test_no_ride_is_called_way_1(explorer_client):
+    made = await plan(explorer_client, distanceKm=20, loop=True)
+    names = [o["name"] for o in made["options"]]
+    assert len(set(names)) == len(names)
+    assert not [n for n in names if n.startswith("Way ")]
+
+
+async def test_a_loop_can_be_ridden_the_other_way_round(explorer_client, heard):
+    heard([says("reverse")], [says("reverse")])
+    a = {"id": "a", **at(20, 2500), "name": "The mill"}
+    b = {"id": "b", **at(100, 2500), "name": "The lock"}
+    made = await plan(explorer_client, checkpoints=[a, b], loop=True)
+    turned = await say(explorer_client, made, "the other way round")
+    assert [p["name"] for p in turned["state"]["checkpoints"]] == ["The lock", "The mill"]
+    assert turned["messages"][-1]["text"].startswith("The other way round now.")
+
+    def first_met(p: dict) -> str:
+        line = p["options"][0]["route"]["coordinates"]
+        near = {
+            n: min(range(len(line)), key=lambda i: haversine_m(line[i][1], line[i][0], *q)) for n, q in spots.items()
+        }
+        return min(near, key=near.get)
+
+    spots = {"mill": (a["latitude"], a["longitude"]), "lock": (b["latitude"], b["longitude"])}
+    assert (first_met(made), first_met(turned)) == ("mill", "lock")
+
+    one_way = await plan(explorer_client, destination=a, loop=False)
+    refused = await say(explorer_client, one_way, "the other way round")
+    assert "Swap its start and end" in refused["messages"][-1]["text"]

@@ -43,6 +43,7 @@ OPS = [
     "stop_avoiding",
     "choose_option",
     "different_routes",
+    "reverse",
     "undo",
     "start_over",
     "cannot",
@@ -84,6 +85,7 @@ Roads.
 The routes on screen.
 - choose_option (number): "the second one", "I like the gravel one". Say other changes to it after.
 - different_routes: "show me others", "something else", "surprise me", with no other wish.
+- reverse: the same loop ridden the other way round.
 - undo: "go back", "undo that". start_over: "forget all that".
 
 cannot (place): they want a change to the ride that none of these make, such as avoiding traffic lights or riding with the wind behind. `place` says what in a few words.

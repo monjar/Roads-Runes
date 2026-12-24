@@ -79,6 +79,8 @@ CASES: list[tuple[PlanState, str, list[dict[str, Any]]]] = [
     (LOOP, "the gravelly one but 5k shorter", [c("choose_option", number=2), c("change_distance", number=-5)]),
     (LOOP, "show me something else", [c("different_routes")]),
     (LOOP, "undo that", [c("undo")]),
+    (LOOP, "can I ride it the other way round", [c("reverse")]),
+    (LOOP, "swap the direction round", [c("reverse")]),
     (TOWER, "forget all that, just a 15 km loop", [c("start_over"), c("set_distance", number=15), c("set_loop", yes=True)]),
     (LOOP, "thanks, looks great", []),
     (LOOP, "how long will it take?", []),
@@ -118,7 +120,7 @@ async def main() -> None:
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     settings = get_settings()
-    llm = AnthropicLLM(settings.anthropic_api_key, args.model or settings.anthropic_model)
+    llm = AnthropicLLM(settings.anthropic_api_key, args.model or settings.pathfinder_model)
     llm._effort = None if args.effort == "none" else args.effort
     turns = asyncio.Semaphore(4)
     took: list[float] = []
@@ -147,7 +149,7 @@ async def main() -> None:
     wrong = [w for w in await asyncio.gather(*(one(*case) for case in CASES if args.only in case[1])) if w]
     total = len(took)
     print(
-        f"{args.model or settings.anthropic_model} effort={args.effort}: {total - len(wrong)}/{total} right,"
+        f"{args.model or settings.pathfinder_model} effort={args.effort}: {total - len(wrong)}/{total} right,"
         f" median {statistics.median(took):.1f}s, worst {max(took):.1f}s"
     )
     print("\n".join(wrong))
