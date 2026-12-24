@@ -27,4 +27,4 @@ docker run --rm -v "$VOLUME:/data:ro" -v "$HERE:/out" alpine cp -R /data/graph-c
 docker volume rm "$VOLUME" >/dev/null
 rm -rf "$HERE/osm"
 du -sh "$HERE/graph-cache"
-echo "Done. Next: cd infra/fly/router && fly deploy"
+echo "Done. Next: cd infra/fly/router && fly deploy --remote-only --ha=false --no-public-ips"
