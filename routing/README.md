@@ -116,6 +116,19 @@ profiles: the API logs `graphhopper_graph_out_of_date` and uses Valhalla until i
 * Enum values in custom models must exist in GraphHopper 10 (e.g. there is no
   `surface == MUD`); an unknown value stops the server at startup.
 
+## On Fly (`infra/fly/router`)
+
+Measured on 2026-12-24 from a Mac over Fly's private network, about 40 ms away, on a
+performance-2x with 4 GB:
+
+| | |
+|---|---|
+| Waking from suspend | 0.7 to 3.8 s |
+| Waking from stop | 27 s: it reads the whole map from disk |
+| A ride of 12 to 60 km | 0.1 to 0.25 s, once warm |
+| Ten loops at once | 0.6 s |
+| The Pathfinder's 40 requests | median 4.0 s, worst 11.1 s, every must kept, 26 of 26 distances within 10% |
+
 ## How the backend uses the response
 
 * `points.coordinates` (with elevation) → resampled every 100 m into
