@@ -548,3 +548,19 @@ async def test_the_way_home_is_not_the_way_out(explorer_client, app):
     shortest = made["options"][-1]
     assert shortest["route"]["distanceMeters"] < 0.8 * first["route"]["distanceMeters"]
     assert "Comes back the same way" in [c["text"] for c in shortest["checks"]]
+
+
+def test_stops_are_listed_in_the_order_they_are_reached_and_once_each():
+    from types import SimpleNamespace
+
+    from app.routing.pois import attach_pois
+
+    line = [[p["longitude"], p["latitude"]] for p in (at(90, m) for m in range(0, 5001, 50))]
+
+    def place(name: str, metres: float) -> SimpleNamespace:
+        return SimpleNamespace(id=uuid.uuid4(), name=name, category="LANDMARK", **at(90, metres))
+
+    asked = place("The Mill", 4000)
+    places = [asked, place("War Memorial", 2000), place("War Memorial", 2030), place("The Lock", 1000)]
+    stops = attach_pois(line, places, required_ids={str(asked.id)})
+    assert [s.name for s in stops] == ["The Lock", "War Memorial", "The Mill"]

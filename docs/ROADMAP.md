@@ -616,7 +616,29 @@ Contract: the route the phone sends to the Watch carries `sentAt`. An older Watc
 
 **Gate outings:** a ride with the screen locked in a pocket; a pause at a café, moving off without touching the phone; a start with no signal.
 
-Next, from the same review: **0.10.0**, a Pathfinder on our own router that takes any mix of wishes and can be talked to; then **0.11.0**, simpler quests and chests that do not repeat.
+Next, from the same review: **0.10.0** and **0.11.0**, below.
+
+## 0.10.0 The Pathfinder
+
+Not in the original plan either. Making a route was the weakest part of the app: distances were ignored, places were not found, and asking for gravel changed nothing.
+
+Migration `0016`: `ride_plans`.
+
+- **Say as much or as little as you like.** Start, destination, places on the way, stops, distance, loop or one way, what to ride on, roads to stay off: all optional, in any mixture, set by hand, on the map or in words. What is not set is "Any", and your profile fills it in.
+- **One to four rides** on one map, each saying how it did: "20.3 km · 2 cafés: Aobaba and Archway Cafe · 7% gravel, you asked for 35%".
+- **Talk to it.** "Make it go through 2 nice cafes", "a bit shorter", "avoid the A2", "the other way round". It keeps to the ride you were looking at, says what changed, and can always undo.
+- **It asks** when it cannot tell which place you mean, and never plans a ride to somewhere else instead.
+- **Our own router** (`infra/fly/router/`): all of England, with real weight for gravel, trails, bike lanes and quiet roads. The public server is the backup, and serves everywhere else.
+- Quests, bounties and quick starts use the same planner. A quest's places stay in it whatever you ask for.
+- The Explorer ability called Pathfinder is now **Trailblazer**. It does what it did.
+
+Contract: `/plans` is new, behind the flag `pathfinder`. `/routes/generate` stays as it was for 0.9 apps. The Watch gets the better routes and needs no change.
+
+**Gate outings:** a gravel ride out of town, to see whether the gravel is really there; a ride with two cafés, changed twice by talking; a quest whose route you change before starting.
+
+## 0.11.0 Simpler quests and chests
+
+Planned. Nothing opened or finished lately comes back, every quest is one plain sentence, and each is listed once.
 
 ## 1.0 The long way round
 

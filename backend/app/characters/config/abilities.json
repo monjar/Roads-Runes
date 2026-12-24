@@ -3,7 +3,7 @@
    "effects": [{"type": "QUEST_POI_VISIBILITY", "perRank": 0.15}, {"type": "DAMAGE_PCT", "kind": "GROUND", "perRank": 0.05}]},
   {"id": "explorer_cartographer", "characterClass": "EXPLORER", "name": "Cartographer", "description": "1 more ring of tiles explored around every new tile, per rank.", "requiredClassLevel": 5, "maxRank": 3,
    "effects": [{"type": "FOG_REVEAL_RADIUS_CELLS", "perRank": 1}]},
-  {"id": "explorer_pathfinder", "characterClass": "EXPLORER", "name": "Pathfinder", "description": "The first 10 new tiles of a journey pay double XP, per rank (10, then 20).", "requiredClassLevel": 8, "maxRank": 2,
+  {"id": "explorer_pathfinder", "characterClass": "EXPLORER", "name": "Trailblazer", "description": "The first 10 new tiles of a journey pay double XP, per rank (10, then 20).", "requiredClassLevel": 8, "maxRank": 2,
    "effects": [{"type": "XP_DOUBLE_FIRST_CELLS", "perRank": 10}]},
   {"id": "explorer_far_wanderer", "characterClass": "EXPLORER", "name": "Far Wanderer", "description": "New tiles more than 5 km from where the journey began pay 10% more XP, per rank.", "requiredClassLevel": 12, "maxRank": 3,
    "effects": [{"type": "XP_BONUS_FAR_CELLS", "perRank": 0.10}]},

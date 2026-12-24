@@ -63,7 +63,8 @@ def attach_pois(
     """`candidates` need .id .name .category .latitude .longitude attributes.
 
     `required_ids` are stops the rider asked for by name; they are kept whatever
-    their detour and listed first, because dropping one would break a promise.
+    their detour, because dropping one would break a promise. What is kept comes back in
+    the order it is reached.
     """
     if len(coords) < 2:
         return []
@@ -106,9 +107,16 @@ def attach_pois(
             )
         )
     results.sort(key=lambda p: (-p.relevance, p.route_position_m))
-    if required:
-        # A stop the rider asked for is never crowded out by one they did not.
-        asked = [p for p in results if p.requested]
-        others = [p for p in results if not p.requested]
-        return asked + others[: max(0, max_pois - len(asked))]
-    return results[:max_pois]
+    # A stop the rider asked for is never crowded out by one they did not.
+    kept = [p for p in results if p.requested]
+    for poi in results:
+        if len(kept) >= max_pois:
+            break
+        if not poi.requested and not any(_one_place(poi, other) for other in kept):
+            kept.append(poi)
+    return sorted(kept, key=lambda p: p.route_position_m)
+
+
+def _one_place(a: POIOnRoute, b: POIOnRoute) -> bool:
+    """The map often has a memorial twice: as a point, and as the ground it stands on."""
+    return a.name == b.name and haversine_m(a.latitude, a.longitude, b.latitude, b.longitude) < 150

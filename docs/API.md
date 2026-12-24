@@ -1054,7 +1054,58 @@ Loops, triangles and squares on a bike, zigzags on foot (409 `RUNE_NOT_FOR_ACTIV
 rune with no road form is 409 `RUNE_NOT_A_SHAPE`. Each route's label is the rune's name and
 its `request` carries `rune` and `roadForm`.
 
+### Plans: the Pathfinder (0.10.0, flag `pathfinder`)
+
+A plan is what the rider asked for and the rides found for it. Everything in it is optional. Every
+call below answers with the whole plan. With the flag off they are `404`.
+
+- `POST /plans` `{"state": PlanState, "text": "20 km loop|null", "questId": "uuid|null"}` → `201`. Only
+  `state.here` is needed. `text` is read as a first message. With a `questId` the quest's own places
+  are in the plan and stay in it, its own route is the first option, and a sealed quest is
+  `409 ROUTE_SEALED`.
+- `GET /plans/{id}`: only the rider's own; anyone else's is `404`.
+- `PATCH /plans/{id}` `{"changes": {"distanceKm": 30, "loop": null}, "selectedRouteId": "uuid|null"}`: what the
+  rider set by hand. Each field present replaces the plan's, and null clears it.
+- `POST /plans/{id}/messages` `{"text": "Make it go through 2 nice cafes", "selectedRouteId", "here"}`: something
+  said. `selectedRouteId` is the ride on screen, which is what "it" means.
+- `POST /plans/{id}/answers` `{"questionId", "optionId": "…|null", "place": {…}|null}`: one of a question's
+  options, or a place tapped on the map; neither leaves it out.
+- `POST /plans/{id}/undo`: back to before the last change, with the rides it had.
+- `POST /plans/{id}/select` `{"routeId"}`: only so that the plan opens on it next time.
+
+```json
+{
+  "id": "uuid", "questId": null, "canUndo": true, "updatedAt": "…",
+  "state": {
+    "here": {"latitude": 51.48, "longitude": -0.01},
+    "activity": null, "bikeId": null,
+    "start": null, "destination": null,
+    "checkpoints": [{"id": "a1", "latitude": 51.45, "longitude": -0.08, "name": "Dulwich Park", "quest": false, "radiusMeters": null}],
+    "distanceKm": 20, "loop": true,
+    "surface": {"road": null, "bikeLanes": null, "gravel": 0.35, "offroad": null},
+    "stops": [{"kind": "CAFE", "count": 2, "nice": true}], "refusedStops": [],
+    "quiet": null, "hills": null, "scenic": null,
+    "avoid": [{"name": "A2", "points": [], "around": null, "radiusMeters": null}]
+  },
+  "questions": [{"id": "q1", "slot": "destination", "said": "the Red Lion", "text": "Which Red Lion do you mean?", "options": []}],
+  "messages": [{"role": "rider|pathfinder", "text": "…"}],
+  "options": [{
+    "route": {"…": "RouteOption"}, "name": "West loop",
+    "checks": [{"kind": "distance|place|stop|surface|quiet|hills|avoid|back", "met": true, "text": "20.3 km"}],
+    "shares": {"road": 0.93, "bikeLanes": 0.41, "gravel": 0.07, "offroad": 0.0}
+  }],
+  "selectedRouteId": "uuid"
+}
+```
+
+While a question is open there are no new rides: the plan waits for the answer. When nothing keeps
+every must, `options` stays as it was and the last message says so. The words in `messages` and
+`checks` are in the rider's units. An option's `route.id` is ridden like any other: `POST /rides`,
+`GET /routes/{id}/export`.
+
 ### `POST /routes/generate`
+
+Apps before 0.10.0 plan with this. It is unchanged.
 
 ```json
 {

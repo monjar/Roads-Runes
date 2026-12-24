@@ -63,7 +63,59 @@ A quest's route, a rune ride and a sealed quest go through their own points
 request per label, a path that comes back twice is one card. So does a plain
 round trip, whose seeds already turn and flip each card.
 
+## The Pathfinder (0.10.0)
+
+`app/pathfinder/` plans every ride the player asks for from 0.10.0 on. `/routes/generate`, and
+most of what is above and below, serves quests' own routes and older apps.
+
+**A plan** (`state.py`, table `ride_plans`) is what was asked, and nothing else: every field is
+optional and an unset one stays unset. The ride profile fills the gaps when the routes are made
+and is never written into the plan.
+
+**Musts and wishes.** The start, the places, the destination and closing a loop are musts, and every
+ride keeps them. Distance, surface, quiet, hills and stops are wishes: the ride gets as close as
+the roads allow and says how close (`words.checks`).
+
+**The search** (`search.py`), up to 72 requests to our own router or 10 to the public one:
+
+1. The plain ride through the musts gives the least it can be.
+2. Guesses are laid out (`shape.py`): rings in every direction, or the musts with one leg or more
+   pushed out to a side, sized for the distance asked for. For a loop through places there is also
+   the way home that keeps off the roads ridden out. It finds the next bridge when the place is
+   over a river.
+3. Each guess is ridden, and its own points are moved in or out until the length is right. A point
+   that made a dead end is pulled back to where the ride turned off for it.
+4. For gravel or trails, new guesses go by way of the loose ground the first ones came across. A
+   router takes gravel it passes; it does not go looking.
+5. Stops are picked near each line and spread along it, and it is ridden again through them.
+6. `cost` weighs what was asked most and what the profile likes last. The best ride is offered, then
+   the next best that is clearly another one, up to four.
+
+After 3.5 seconds no new round is started. A guess the router refuses (a fell, an island) is simply
+out: it is not taken to the public server.
+
+**Talking.** Claude reads a message into changes from a closed list (`talk.py`): names, numbers and
+kinds, never coordinates. The server applies them (`edits.py`), finds the places (`places.py`), asks
+if a name could be several or none, and plans again starting from the ride on screen. The reply is
+written from the measured ride (`words.py`), so it cannot claim a café the ride does not pass.
+
+**How good it is** (`backend/scripts/pathfinder_benchmark.py`, 40 requests around Greenwich, on this
+project's Mac):
+
+| | 0.9.2, public server | 0.10.0, our router |
+|---|---|---|
+| Every must kept | 35 of 40 | 40 of 40 |
+| Distance within 10% | 13 of 25 | 26 of 26 |
+| Median time | 7 s and more | 2.4 s |
+
+There is little gravel within 20 km of Greenwich, so there the best a gravel ride finds is 5 to 20%.
+From Richmond it is about a third, from Epping half and from Keswick three quarters. Seven of the
+requests were also asked of the public server alone: all kept their musts and their distance, in
+about 10 s. `backend/scripts/eval_chat.py` checks the reading: 48 of 48.
+
 ## Reading a request
+
+This is how `/routes/generate` reads its one sentence. The Pathfinder's reading is above.
 
 A rider types one sentence. Claude reads it — there is no keyword parser behind
 it any more. There used to be: word lists for every way of saying "pub", a regex

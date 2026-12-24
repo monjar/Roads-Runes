@@ -20,8 +20,8 @@ haptics, and the phone and the Watch talking to each other. Those are for a ride
 | Major | A feature does not do what it says, or gets in the way of riding |
 | Minor | Wrong or untidy, and easy to ride past |
 
-**Status:** *fixed* means fixed in 0.9.3. *0.10* is the new Pathfinder, *0.11* is quests and
-chests. *Open* has no release yet. "Test" names what fails if it comes back.
+**Status:** *fixed* means fixed in 0.9.3, unless it says 0.10, the new Pathfinder. *0.11* is
+quests and chests. *Open* has no release yet. "Test" names what fails if it comes back.
 
 ## Riding
 
@@ -62,22 +62,22 @@ longer than 6.7 s.
 
 | # | Severity | What happens | Expected | Evidence | Status |
 |---|---|---|---|---|---|
-| P1 | Major | Ask for 20 km through 2 nice cafés: 8.6 km | About 20 km | Benchmark; Snitch RR-4 | 0.10 |
-| P2 | Major | More gravel, or more bike lanes, changes nothing. Gravel stays under 1% | More of it wherever it exists | Benchmark | 0.10 |
-| P3 | Major | "Tate Modern museum London" is not found | Found, or "did you mean…?" | Benchmark | 0.10 |
-| P4 | Major | A place that is not found is dropped, and another ride is planned | The rider is asked | Code | 0.10 |
-| P5 | Major | One way, 12 km, no destination: an error | A one-way route | Benchmark | 0.10 |
-| P6 | Major | "A 25 km loop through Dulwich Park" starts 6.3 km from the rider | It starts where they are | Benchmark | 0.10 |
-| P7 | Major | Change the text, distance or bike after planning: Start rides the old route | Start waits for a new plan | Code | 0.10 |
-| P8 | Major | 25 km is always sent, also for a walk, so the rider's profile is never used | Unset means unset | Code | 0.10 |
-| P9 | Major | Open the planner before the first GPS fix: an error that never clears | It plans when the fix comes | Code; stopped a UI test for a minute | 0.10 |
-| P10 | Minor | "From here" and "Loop" look like buttons and are not | They are | Pictures | 0.10 |
-| P11 | Minor | "And back" is ignored when the destination came from the map | A round trip | Code | 0.10 |
-| P12 | Minor | Return in the text box can start a second plan beside the first | One at a time | Code | 0.10 |
-| P13 | Minor | The distance slider says km to a rider who uses miles | Miles | Code | 0.10 |
-| P14 | Minor | The stops on the way are out of order, and one memorial is listed twice | In order, once each | Picture | 0.10 |
-| P15 | Minor | A bounty that fails to plan from a quick start opens an empty planner | The bounty is still the destination | Code | 0.10 |
-| P16 | Minor | The close button scrolls away | It stays | Pictures | 0.10 |
+| P1 | Major | Ask for 20 km through 2 nice cafés: 8.6 km | About 20 km | Benchmark; Snitch RR-4 | Fixed in 0.10 |
+| P2 | Major | More gravel, or more bike lanes, changes nothing. Gravel stays under 1% | More of it wherever it exists | Benchmark | Fixed in 0.10 |
+| P3 | Major | "Tate Modern museum London" is not found | Found, or "did you mean…?" | Benchmark | Fixed in 0.10 |
+| P4 | Major | A place that is not found is dropped, and another ride is planned | The rider is asked | Code | Fixed in 0.10 |
+| P5 | Major | One way, 12 km, no destination: an error | A one-way route | Benchmark | Fixed in 0.10 |
+| P6 | Major | "A 25 km loop through Dulwich Park" starts 6.3 km from the rider | It starts where they are | Benchmark | Fixed in 0.10 |
+| P7 | Major | Change the text, distance or bike after planning: Start rides the old route | Start waits for a new plan | Code | Fixed in 0.10 |
+| P8 | Major | 25 km is always sent, also for a walk, so the rider's profile is never used | Unset means unset | Code | Fixed in 0.10 |
+| P9 | Major | Open the planner before the first GPS fix: an error that never clears | It plans when the fix comes | Code; stopped a UI test for a minute | Fixed in 0.10 |
+| P10 | Minor | "From here" and "Loop" look like buttons and are not | They are | Pictures | Fixed in 0.10 |
+| P11 | Minor | "And back" is ignored when the destination came from the map | A round trip | Code | Fixed in 0.10 |
+| P12 | Minor | Return in the text box can start a second plan beside the first | One at a time | Code | Fixed in 0.10 |
+| P13 | Minor | The distance slider says km to a rider who uses miles | Miles | Code | Fixed in 0.10 |
+| P14 | Minor | The stops on the way are out of order, and one memorial is listed twice | In order, once each | Picture | Fixed in 0.10 |
+| P15 | Minor | A bounty that fails to plan from a quick start opens an empty planner | The bounty is still the destination | Code | Fixed in 0.10 |
+| P16 | Minor | The close button scrolls away | It stays | Pictures | Fixed in 0.10 |
 
 ## Quests and chests
 

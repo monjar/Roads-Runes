@@ -55,6 +55,9 @@ Key module notes:
 * **discoveries** – `osm_import.py` imports places from OpenStreetMap
   (Overpass) per 0.1° tile the first time an area is used, so quests and route
   stops work anywhere; `poi_import_areas` records the tiles fetched.
+* **pathfinder** (0.10.0) – `/plans`: a ride plan where everything is optional, the
+  search that turns it into one to four rides, and changes to it by talking
+  (docs/ROUTING.md). It asks `routing` for roads and never the other way round.
 * **routing** – `engine.py` (GraphHopper client, `RegionalRouter` sending a
   ride to GraphHopper inside its graph and to Valhalla elsewhere, synthetic
   fallback), `valhalla.py` (worldwide client: bicycle costing, loops through
