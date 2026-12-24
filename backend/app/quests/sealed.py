@@ -57,6 +57,7 @@ QUEST_TYPE = "SEALED"
 MINUTES = (20, 40, 90)
 REVEAL_AT_FRACTION = 0.5
 DESCRIPTION = "The board picked the way. Your goal opens halfway."
+SUMMARY = "Follow the route. Your goal opens halfway"
 OBJECTIVE_TITLE = "Reach the goal"
 # Roads are about this much longer than the crow's line between two points.
 DETOUR = 1.3
@@ -280,6 +281,7 @@ def generated_quest(goal: Goal, minutes: int, activity: str, latitude: float, lo
         objectives=[objective_for(goal, activity)],
         # The quest's own extra (QuestOut.extra, service.quest_extra) is kept here.
         narrative={
+            "summary": SUMMARY,
             "hook": DESCRIPTION,
             "completion": None,
             "source": "sealed",

@@ -17,9 +17,10 @@ async def test_a_quest_reads_like_a_story(explorer_client):
         story = quest["narrative"]["hook"]
         assert story == quest["description"]
         assert quest["narrative"]["source"] == "composed"  # no model in tests
-        assert len(story) >= 180 and story.count(".") >= 3, story
+        assert len(story) >= 30 and story.endswith((".", "!", "?")), story
         assert "{" not in story
-        assert f"{quest['recommendedDistanceKm']:g} km" not in story or True
+        # What to do is said apart from the story, in one plain sentence (0.11.0).
+        assert quest["narrative"]["summary"] and quest["narrative"]["summary"] != story
 
 
 async def test_a_streak_older_than_yesterday_is_over(explorer_client):
@@ -48,7 +49,7 @@ async def test_a_streak_older_than_yesterday_is_over(explorer_client):
 
 
 def test_the_model_is_asked_for_a_plain_paragraph_in_the_world():
-    assert "50 to 80 words" in narrative.SYSTEM and "never" in narrative.SYSTEM.lower()
+    assert "30 to 50 words" in narrative.SYSTEM and "never" in narrative.SYSTEM.lower()
     # It is told the premise, so its places sit in the same world as everything else.
     assert "nobody reads them" in narrative.SYSTEM
     assert "No exclamation marks" in narrative.SYSTEM

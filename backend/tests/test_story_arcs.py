@@ -293,11 +293,12 @@ async def test_the_last_step_ends_the_arc_with_a_title_and_a_purse(explorer_clie
     assert any(line["source"] == "STORY_ARC_COMPLETED" for line in summary["xpBreakdown"])
     assert (await c.get("/character")).json()["title"] == "Early Riser"
 
-    # A title earned is kept: the next ride's XP does not put "Novice" back.
+    # A title earned is kept: the next ride's XP does not put the first one back. A new
+    # level's own title may follow (level 5, by what the quests paid).
     await ride(c, line_trace(ORIGIN, destination_point(*ORIGIN, 200, 3000), 6.0))
     async with get_session_factory()() as db:
         character = (await db.execute(select(Character).where(Character.user_id == me))).scalar_one()
-        assert character.title == "Early Riser"
+        assert character.title in ("Early Riser", "Familiar Face")
 
 
 @pytest.mark.anyio

@@ -6,6 +6,7 @@ import bisect
 import hashlib
 import itertools
 import math
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
@@ -30,7 +31,8 @@ from app.discoveries.models import Discovery
 from app.discoveries.service import nearby as discoveries_nearby
 from app.exploration.cells import cell_for
 from app.exploration.service import known_cells
-from app.quests.models import QuestInstance
+from app.quests.models import QuestInstance, QuestObjective
+from app.quests.pay import quest_pay
 from app.quests.service import quest_out
 from app.routing import budget, geocode, overlap, shapes
 from app.routing.analysis import (
@@ -2635,6 +2637,14 @@ async def quest_route(
     must_cover_m = _must_cover_m(quest)
     if quest.suggested_route_id is not None:
         route = await db.get(Route, quest.suggested_route_id)
+        if route is not None and quest.status in FITTED_STATES and _new_roads_goal_m(quest):
+            # Drawn when this ground was new; other journeys may have been over it since
+            # (docs/BUGS.md, Q4). Looked at again, and drawn again if it no longer does.
+            route.new_territory_fraction = _new_territory_fraction(
+                route.coordinates, await known_cells(db, user.id), settings.h3_resolution, unique=True
+            )
+            if _new_roads_on(route) < _new_roads_goal_m(quest):
+                route = None
         # A route pinned before this rule, shorter than the quest demands, is replaced
         # while the quest is still only on offer.
         too_short = quest.status == "AVAILABLE" and route is not None and route.distance_meters < must_cover_m * 0.98
@@ -2674,9 +2684,96 @@ async def quest_route(
             break
         target_km *= max(1.15, must_cover_m / max(best[0].distance_meters, 1.0) * 1.05)
     assert best is not None
+    wanted_new_m = _new_roads_goal_m(quest)
+    if wanted_new_m and quest.status in FITTED_STATES and _new_roads_on(best[0]) < wanted_new_m:
+        # The way round found too few new roads: one more, drawn to look for them.
+        payload = payload.model_copy(update={"distanceTargetKm": max(target_km, wanted_new_m / 1000 * 1.5)})
+        try:
+            quest.suggested_route_id = None
+            found, _ = await generate(
+                db,
+                settings,
+                engine,
+                llm,
+                user,
+                payload,
+                max_variants=1,
+                details=details,
+                way=shapes.WAY_NEW_GROUND,
+            )
+        except (RouteGenerationFailed, RoutingUnavailable) as exc:
+            log.info("quest_new_ground_unavailable", quest_id=str(quest.id), error=str(exc)[:200])
+        else:
+            if _new_roads_on(found[0][0]) > _new_roads_on(best[0]):
+                best = found[0]
     quest.suggested_route_id = best[0].id
+    fit_goals(quest, best[0])
     settle_quest_distance(quest, best[0])
     return best
+
+
+# A quest not yet under way: its goals may still be fitted to its route.
+FITTED_STATES = ("AVAILABLE", "ACCEPTED")
+# What of a route a goal may ask for: a GPS trace never measures quite what the map does.
+CLIMB_MARGIN = 0.85
+NEW_ROADS_MARGIN = 0.85
+DISTANCE_MARGIN = 0.98
+LEAST_CLIMB_M = 20.0
+LEAST_NEW_ROADS_M = 500.0
+NEW_ROADS_TYPES = ("EXPLORE_NEW_ROADS", "EXPLORE_DISTANCE")
+
+
+def _new_roads_goal_m(quest: QuestInstance) -> float:
+    return max(
+        (float(o.target_meters or 0) for o in quest.objectives if o.objective_type in NEW_ROADS_TYPES), default=0.0
+    )
+
+
+def _new_roads_on(route: Route) -> float:
+    return route.distance_meters * route.new_territory_fraction * NEW_ROADS_MARGIN
+
+
+def fit_goals(quest: QuestInstance, route: Route) -> None:
+    """No quest asks for more than its own route gives (docs/BUGS.md, Q3 and Q4).
+
+    "Climb 343 m" on a way that climbs 177 could not be finished by doing as it
+    said. The number comes down to the route's, in the goal and in every sentence
+    that repeats it. A quest under way keeps what it asked for.
+    """
+    if quest.status not in FITTED_STATES:
+        return
+    for o in quest.objectives:
+        if o.status == "COMPLETED":
+            continue
+        if o.objective_type in ("REACH_ELEVATION", "COMPLETE_CLIMB") and o.target_elevation_meters:
+            can = max(LEAST_CLIMB_M, route.elevation_gain_meters * CLIMB_MARGIN // 10 * 10)
+            if o.target_elevation_meters > can:
+                _reword(quest, o, o.target_elevation_meters, can, "m")
+                o.target_elevation_meters = o.progress_target = can
+        elif o.objective_type in NEW_ROADS_TYPES and o.target_meters:
+            can = max(LEAST_NEW_ROADS_M, _new_roads_on(route) // 100 * 100)
+            if o.target_meters > can:
+                _reword(quest, o, o.target_meters / 1000, can / 1000, "km")
+                o.target_meters = o.progress_target = can
+        elif o.objective_type == "COMPLETE_DISTANCE" and o.target_meters and not (o.extra or {}).get("activity"):
+            can = max(500.0, route.distance_meters * DISTANCE_MARGIN // 100 * 100)
+            if o.target_meters > can:
+                _reword(quest, o, o.target_meters / 1000, can / 1000, "km")
+                o.target_meters = o.progress_target = can
+
+
+def _reword(quest: QuestInstance, goal: QuestObjective, old: float, new: float, unit: str) -> None:
+    """One measure for another in the goal and the quest's own words: "5 km" or
+    "5.0 km", never the end of "15 km", and never another goal's number."""
+    find = re.compile(rf"(?<![\d.]){re.escape(f'{old:g}')}(?:\.0)? {unit}\b")
+    said = f"{new:g} {unit}"
+    goal.title = find.sub(said, goal.title)
+    quest.title = find.sub(said, quest.title)
+    quest.description = find.sub(said, quest.description)
+    quest.narrative = {
+        k: find.sub(said, v) if k in ("summary", "hook", "completion") and isinstance(v, str) else v
+        for k, v in (quest.narrative or {}).items()
+    }
 
 
 def _must_cover_m(quest: QuestInstance) -> float:
@@ -2702,6 +2799,12 @@ def settle_quest_distance(quest: QuestInstance, route: Route) -> None:
     if route.distance_meters > 0:
         pace = route.estimated_duration_seconds / route.distance_meters
         quest.estimated_duration_minutes = max(5, int(round(km * 1000 * pace / 60)))
+    # And its pay is for that distance, until it is accepted (docs/BUGS.md, Q9).
+    scale = (quest.rewards or {}).get("scale")
+    if quest.status == "AVAILABLE" and isinstance(scale, dict):
+        pay = quest_pay(km, float(scale["comfortableKm"]), float(scale.get("extra") or 0.0))
+        quest.difficulty, quest.base_xp = pay.difficulty, pay.xp
+        quest.rewards = {**quest.rewards, "xp": pay.xp, "ac": pay.ac}
 
 
 async def settle_quest_routes(

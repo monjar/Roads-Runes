@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import random
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
@@ -27,12 +27,21 @@ import h3
 from app.core.activity import ASSUMED_SPEED_KMH, DISTANCE_SCALE, noun, verb
 from app.core.geo import destination_point, haversine_m
 from app.core.logging import get_logger
-from app.economy.rules import quest_ac
 from app.exploration.cells import cell_center, cell_for, frontier_cells
 from app.lore.catalog import articled
-from app.quests.templates import ANY_CLASS, DIFFICULTIES, template_by_id, templates_for
+from app.quests.pay import quest_pay
+from app.quests.templates import ANY_CLASS, DIFFICULTIES, is_own, template_by_id, templates_for
 
 REGION_RADIUS_M = 250.0  # radius around a cell centre that counts as "entered"
+# The most a quest asks for, as a share of what the player calls comfortable: a hard
+# day, never a 55 km quest for someone who rides 25 (docs/BUGS.md, Q10).
+STRETCH = 1.5
+# A climb past what the player calls comfortable counts for this much more distance.
+STEEP_EXTRA = 0.3
+# There and back by road, for a place this far off as the crow flies.
+ROUND_TRIP = 2.2
+# Another class's quests are dealt, but the player's own come first.
+LENT_WEIGHT = 0.6
 
 
 log = get_logger(__name__)
@@ -47,6 +56,8 @@ class POICandidate:
     longitude: float
     tags: dict[str, Any] = field(default_factory=dict)
     h3_index: str | None = None
+    # A quest sent the player here not long ago (0.11.0).
+    rested: bool = False
 
 
 @dataclass
@@ -61,6 +72,7 @@ class WorldObjectCandidate:
     longitude: float
     expires_at: datetime | None = None
     bounty: bool = False
+    rested: bool = False
 
 
 @dataclass
@@ -91,6 +103,17 @@ class GenerationContext:
     # The district with the most of the player's tiles (0.9.0), for Act IV's Home
     # Ground: {"id", "name", "latitude", "longitude"}.
     home_district: dict[str, Any] | None = None
+    # What rests (0.11.0): kinds of quest dealt in the last fortnight, by how many days
+    # ago, and the tiles quests pointed at in the last month. A story step may use a
+    # resting place: it waits for its own reasons, not for this one.
+    resting_templates: dict[str, float] = field(default_factory=dict)
+    resting_cells: set[str] = field(default_factory=set)
+    allow_rested: bool = False
+
+    @property
+    def furthest_km(self) -> float:
+        """The longest outing a quest may ask for here."""
+        return max(self.requested_distance_km or 0.0, self.comfortable_distance_km * STRETCH)
 
 
 @dataclass
@@ -245,10 +268,17 @@ def _frontier_cell(ctx: GenerationContext, rng: random.Random, exclude: set[str]
     return candidates[0]
 
 
+def _awake(ctx: GenerationContext, found: list[Any]) -> list[Any]:
+    """The places no quest used lately; for a story step, any if there are none."""
+    fresh = [p for p in found if not p.rested]
+    return fresh or (found if ctx.allow_rested else [])
+
+
 def _poi_candidates(ctx: GenerationContext, rules: dict[str, Any]) -> list[POICandidate]:
     default_reach = DISTANCE_SCALE.get(ctx.activity, 1.0)
     lo, hi = rules.get("poiDistanceKm", [3 * default_reach, 15 * default_reach])
-    lo_m, hi_m = lo * 1000, hi * 1000 * (1 + ctx.poi_visibility_bonus)
+    lo_m = lo * 1000
+    hi_m = min(hi * (1 + ctx.poi_visibility_bonus), ctx.furthest_km / ROUND_TRIP) * 1000
     category = rules.get("poiCategory")
     # One category, or any of several.
     categories = set(category) if isinstance(category, list) else ({category} if category else set())
@@ -267,7 +297,7 @@ def _poi_candidates(ctx: GenerationContext, rules: dict[str, Any]) -> list[POICa
             if cell in ctx.explored_cells:
                 continue
         out.append(poi)
-    return out
+    return _awake(ctx, out)
 
 
 def _fact_for(poi: POICandidate) -> str:
@@ -287,44 +317,26 @@ def _fill(text: str, variables: dict[str, Any]) -> str:
     return articled(text.format(**variables), str(variables.get("objectName") or ""))
 
 
-def _difficulty(distance_km: float, ctx: GenerationContext, elevation_m: float = 0.0) -> str:
-    ratio = distance_km / max(ctx.comfortable_distance_km, 5)
-    if elevation_m > ctx.comfortable_elevation_gain * 1.5:
-        ratio += 0.5
-    if ratio < 0.7:
-        return "EASY"
-    if ratio < 1.15:
-        return "MODERATE"
-    if ratio < 1.7:
-        return "HARD"
-    return "EPIC"
-
-
-def _base_xp(difficulty: str, template: dict[str, Any]) -> int:
-    from app.progression.engine import load_xp_rules
-
-    return int(load_xp_rules()["questBase"][difficulty] * (1 + 0.05 * (template.get("weight", 1) - 1)))
-
-
 def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0) -> GeneratedQuest | None:
     rng = _rng(ctx, template["id"], salt)
     rules = _rules_for(template.get("objectiveRules", {}), ctx.activity)
     scale = _distance_scale(ctx)
     variables: dict[str, Any] = {}
-    used_cells: set[str] = set()
+    used_cells: set[str] = set() if ctx.allow_rested else set(ctx.resting_cells)
     objectives: list[GeneratedObjective] = []
     farthest_m = 0.0
 
     variables["activityVerb"] = verb(ctx.activity)
     variables["activityNoun"] = noun(ctx.activity)
     if "distanceKm" in rules:
-        variables["distanceKm"] = _scale_range(rng, rules["distanceKm"], scale)
+        variables["distanceKm"] = round(min(_scale_range(rng, rules["distanceKm"], scale), ctx.furthest_km), 1)
     if "newTerritoryKm" in rules:
-        variables["newTerritoryKm"] = _scale_range(rng, rules["newTerritoryKm"], scale)
-    if "elevationMeters" in rules:
-        variables["elevationMeters"] = int(
-            _scale_range(rng, rules["elevationMeters"], max(0.6, ctx.comfortable_elevation_gain / 300))
+        variables["newTerritoryKm"] = round(
+            min(_scale_range(rng, rules["newTerritoryKm"], scale), ctx.furthest_km * 0.6), 1
         )
+    if "elevationMeters" in rules:
+        climb = _scale_range(rng, rules["elevationMeters"], max(0.6, ctx.comfortable_elevation_gain / 300))
+        variables["elevationMeters"] = int(min(climb, max(100.0, ctx.comfortable_elevation_gain * STRETCH)))
     if "durationMinutes" in rules:
         variables["durationMinutes"] = int(_scale_range(rng, rules["durationMinutes"], scale))
     if "speedKmh" in rules:
@@ -354,6 +366,7 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
             p
             for p in ctx.pois
             if p.id != poi.id
+            and (ctx.allow_rested or not p.rested)
             and (not wanted or p.category in wanted)
             and lo <= haversine_m(poi.latitude, poi.longitude, p.latitude, p.longitude) <= hi
         ]
@@ -369,7 +382,8 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
         dist_range = rules.get(
             "regionDistanceKm", [3 * DISTANCE_SCALE.get(ctx.activity, 1.0), 12 * DISTANCE_SCALE.get(ctx.activity, 1.0)]
         )
-        dist_range = [dist_range[0] * scale, dist_range[1] * scale]
+        furthest = ctx.furthest_km / ROUND_TRIP
+        dist_range = [min(dist_range[0] * scale, furthest * 0.7), min(dist_range[1] * scale, furthest)]
         if rules.get("regionLayout") == "line":
             # "Three points, one straight idea": all on one bearing from the rider,
             # nearest first. Picked one random bearing at a time they made a
@@ -400,7 +414,7 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
         # A bounty step (0.8.0) points only at the day's bounty.
         bounty_only = bool(rules["worldObject"].get("bounty"))
         pool = sorted(
-            (o for o in ctx.world_objects if o.kind == kind and (o.bounty or not bounty_only)),
+            _awake(ctx, [o for o in ctx.world_objects if o.kind == kind and (o.bounty or not bounty_only)]),
             key=lambda o: haversine_m(ctx.latitude, ctx.longitude, o.latitude, o.longitude),
         )
         if not pool:
@@ -456,7 +470,13 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
             obj.target_cells = [cell]
         elif otype == "VISIT_MULTIPLE_LOCATIONS":
             if spec.get("explored"):
-                known = list(ctx.explored_cells or ctx.visited_cells)
+                # Places close enough to pass on one outing, not any the player ever saw.
+                within = ctx.furthest_km / ROUND_TRIP * 1000
+                known = sorted(
+                    c
+                    for c in (ctx.explored_cells or ctx.visited_cells)
+                    if c not in used_cells and haversine_m(ctx.latitude, ctx.longitude, *cell_center(c)) <= within
+                )
                 if len(known) < spec.get("count", 2):
                     return None
                 rng.shuffle(known)
@@ -585,9 +605,12 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
 
     distance_km = variables.get("distanceKm")
     if distance_km is None:
-        distance_km = round(max(8.0, (farthest_m * 2.2) / 1000), 1)
-    difficulty = _difficulty(distance_km, ctx, float(variables.get("elevationMeters", 0)))
-    base_xp = _base_xp(difficulty, template)
+        # A guess until its route is drawn (`routing.settle_quest_distance`).
+        new_roads_km = float(variables.get("newTerritoryKm") or variables.get("walkKm") or 0.0)
+        distance_km = round(max(1.0, new_roads_km * 1.3, farthest_m * ROUND_TRIP / 1000), 1)
+    steep = float(variables.get("elevationMeters", 0)) > ctx.comfortable_elevation_gain
+    pay = quest_pay(float(distance_km), ctx.comfortable_distance_km, STEEP_EXTRA if steep else 0.0)
+    difficulty = pay.difficulty
     speed_kmh = ASSUMED_SPEED_KMH.get(ctx.activity, 15.0)
     duration = int(distance_km / speed_kmh * 60 + 10)
     narrative = rng.choice(template["narrative"])
@@ -597,22 +620,31 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
         completion = _fill(str(template.get("completion") or ""), variables) or None
     except (KeyError, IndexError, ValueError):
         completion = None
+    summary = _fill(str(template.get("summary") or objectives[0].title), variables)
     return GeneratedQuest(
         template_id=template["id"],
         quest_type=template["questType"],
-        character_class=template["characterClass"],
+        # A quest another class lends is a quest for anyone here.
+        character_class=template["characterClass"] if is_own(template, ctx.character_class) else ANY_CLASS,
         title=title,
         description=description,
         difficulty=difficulty,
         recommended_distance_km=float(distance_km),
         estimated_duration_minutes=duration,
-        base_xp=base_xp,
+        base_xp=pay.xp,
         objectives=objectives,
-        narrative={"hook": description, "completion": completion, "source": "template"},
+        narrative={"summary": summary, "hook": description, "completion": completion, "source": "template"},
         seed=f"{template['id']}:{salt}",
         latitude=ctx.latitude,
         longitude=ctx.longitude,
-        rewards={"xp": base_xp, "ac": quest_ac(difficulty), "items": [], "titles": []},
+        rewards={
+            "xp": pay.xp,
+            "ac": pay.ac,
+            "items": [],
+            "titles": [],
+            # What its pay is measured against once its route says how far it goes.
+            "scale": {"comfortableKm": ctx.comfortable_distance_km, "extra": STEEP_EXTRA if steep else 0.0},
+        },
         variables=variables,
         activity=ctx.activity,
     )
@@ -640,9 +672,13 @@ def generate(
     *,
     only_any: bool = False,
     board_classes: Iterable[str] = (),
+    at_least: int = 0,
 ) -> list[GeneratedQuest]:
-    """Produce up to `count` distinct quests, preferring templates the user has
-    completed least recently and weighting by template weight.
+    """Produce up to `count` distinct quests, weighted by template weight.
+
+    A kind of quest rests a fortnight after it was last on the board, finished or
+    not, so there may be fewer than `count`. `at_least` is how many must come back
+    whatever is resting: the longest rested first, so a board is never bare.
 
     The board is the class's and everyone's: one open quest and one class quest,
     whenever such a template can be made here. `board_classes` are the classes of
@@ -652,15 +688,20 @@ def generate(
     for the open quests alone.
     """
     exclude = set(exclude_template_ids or ())
-    candidates = [
+
+    def for_anyone(t: dict[str, Any]) -> bool:
+        return not is_own(t, ctx.character_class)
+
+    everything = [
         t
         for t in templates_for(ctx.character_class, ctx.class_level, ctx.unlocked_templates, activity=ctx.activity)
-        if t["id"] not in exclude and (not only_any or t["characterClass"] == ANY_CLASS)
+        if t["id"] not in exclude and (not only_any or for_anyone(t))
     ]
-    if not candidates:
-        return []
-    recent = ctx.completed_template_ids[-6:]
-    weights = [max(0.2, t.get("weight", 1) * (0.4 if t["id"] in recent else 1.0)) for t in candidates]
+    candidates = [t for t in everything if t["id"] not in ctx.resting_templates]
+    weights = [
+        max(0.2, t.get("weight", 1) * (LENT_WEIGHT if for_anyone(t) and t["characterClass"] != ANY_CLASS else 1.0))
+        for t in candidates
+    ]
     rng = _rng(ctx, "selection", 0)
     generated: list[GeneratedQuest] = []
     attempts = 0
@@ -675,7 +716,7 @@ def generate(
     # Second pass: sparse POI data can leave us short; re-roll region-based
     # templates with new salts so the player still gets `count` distinct quests.
     salt = 100
-    while len(generated) < count and salt < 140:
+    while candidates and len(generated) < count and salt < 140:
         salt += 1
         template = rng.choice(candidates)
         quest = _try_instantiate(template, ctx, salt)
@@ -697,7 +738,7 @@ def generate(
             )
             if have:
                 continue
-            pool = [t for t in candidates if (t["characterClass"] == ANY_CLASS) == wanted_open]
+            pool = [t for t in candidates if for_anyone(t) == wanted_open]
             if not pool:
                 continue
             for salt in range(200, 220):
@@ -710,5 +751,20 @@ def generate(
                     generated.pop(lightest)
                 generated.append(quest)
                 break
+    # Everything that could be made here is resting: the longest rested, and then even
+    # at a place that rests, rather than nothing to do.
+    tired = sorted(
+        (t for t in everything if t["id"] in ctx.resting_templates),
+        key=lambda t: (-ctx.resting_templates[t["id"]], t["id"]),
+    )
+    for where in (ctx, replace(ctx, allow_rested=True)):
+        for template in [*tired, *candidates]:
+            if len(generated) >= at_least:
+                break
+            if any(q.template_id == template["id"] for q in generated):
+                continue
+            quest = _try_instantiate(template, where, 300)
+            if quest is not None:
+                generated.append(quest)
     assert DIFFICULTIES
     return generated

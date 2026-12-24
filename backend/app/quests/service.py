@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.characters import catalog
@@ -16,6 +16,7 @@ from app.characters.service import ability_map, default_bike, get_rider_profile
 from app.core.activity import DISTANCE_SCALE, comfortable_distance_km, normalise
 from app.core.config import Settings
 from app.core.errors import NotFound, QuestGenerationFailed
+from app.core.fit import utc
 from app.core.geo import haversine_m
 from app.core.llm import LLMClient
 from app.core.logging import EVENT_QUEST_GENERATION_FAILED, get_logger
@@ -48,6 +49,15 @@ NEARBY_RADIUS_M = 25_000.0
 # (15 km for a ride, scaled for feet), or most of an outing they call comfortable.
 QUEST_REACH_KM = 18.0
 QUEST_REACH_OF_COMFORTABLE = 0.6
+# How long things rest (0.11.0, docs/BUGS.md Q2): a kind of quest after it was last put on
+# the board round here or finished anywhere, and a place after a quest sent the player to it.
+TEMPLATE_REST_DAYS = 14
+PLACE_REST_DAYS = 30
+REST_NEARBY_M = 10_000.0
+# Places this close are the same place: a park and its gate, a church drawn twice.
+SAME_PLACE_M = 120.0
+# The fewest quests a board has, even if all that can be made here is resting.
+BOARD_FLOOR = 2
 
 
 HIDDEN_KEYS = ("poiName", "category", "objectName", "objectPlace")
@@ -91,6 +101,16 @@ def quest_extra(q: QuestInstance) -> dict[str, Any]:
     return {"sealed": True, **sealed, **({"goal": goal} if goal else {})}
 
 
+def _told(q: QuestInstance) -> dict[str, Any]:
+    """The quest's words, with the one plain sentence it is told in. A quest from before
+    0.11.0 has none, so it says its first objective."""
+    words = dict(q.narrative or {})
+    if not words.get("summary"):
+        asked = [o for o in sorted(q.objectives, key=lambda o: o.order) if o.required] or list(q.objectives)
+        words["summary"] = asked[0].title if asked else q.title
+    return words
+
+
 def quest_out(q: QuestInstance) -> QuestOut:
     return QuestOut(
         id=q.id,
@@ -100,7 +120,7 @@ def quest_out(q: QuestInstance) -> QuestOut:
         templateId=q.template_id,
         title=q.title,
         description=q.description,
-        narrative=q.narrative or {},
+        narrative=_told(q),
         difficulty=q.difficulty,
         recommendedDistanceKm=q.recommended_distance_km,
         estimatedDurationMinutes=q.estimated_duration_minutes,
@@ -173,6 +193,57 @@ async def list_quests(
     return rows[:limit]
 
 
+async def _resting(
+    db: AsyncSession, user_id: uuid.UUID, latitude: float, longitude: float
+) -> tuple[dict[str, float], list[tuple[float, float]], set[str]]:
+    """What rests: kinds of quest (and days since each was last seen), places, and tiles.
+
+    A quest counts from the day it was offered, taken or not: seeing the same three
+    again is what made the board feel small. A story step counts too: the board need
+    not ask for a creature the day after the campaign did.
+    """
+    now = utcnow()
+    rows = (
+        await db.execute(
+            select(QuestInstance).where(
+                QuestInstance.user_id == user_id,
+                or_(
+                    QuestInstance.created_at >= now - timedelta(days=PLACE_REST_DAYS),
+                    QuestInstance.completed_at >= now - timedelta(days=PLACE_REST_DAYS),
+                ),
+            )
+        )
+    ).scalars()
+    kinds: dict[str, float] = {}
+    places: list[tuple[float, float]] = []
+    tiles: set[str] = set()
+    for quest in rows:
+        seen = max(utc(t) for t in (quest.created_at, quest.completed_at) if t is not None)
+        days = max(0.0, (now - seen).total_seconds() / 86_400)
+        # A board dealt in another town, never finished, is no reason to rest it here.
+        here = haversine_m(latitude, longitude, quest.latitude, quest.longitude) <= REST_NEARBY_M
+        if days < TEMPLATE_REST_DAYS and (here or quest.status == "COMPLETED"):
+            kinds[quest.template_id] = min(days, kinds.get(quest.template_id, days))
+        for o in quest.objectives:
+            if o.objective_type == "RETURN_TO_START":
+                continue
+            tiles.update(o.target_cells or [])
+            if o.latitude is not None and o.longitude is not None:
+                places.append((o.latitude, o.longitude))
+            to = (o.extra or {}).get("to")
+            if isinstance(to, dict):
+                places.append((float(to["latitude"]), float(to["longitude"])))
+    return kinds, places, tiles
+
+
+def _among(latitude: float, longitude: float, places: list[tuple[float, float]]) -> bool:
+    # The cheap test first: this runs for every place within 30 km.
+    return any(
+        abs(latitude - lat) < 0.002 and haversine_m(latitude, longitude, lat, lon) <= SAME_PLACE_M
+        for lat, lon in places
+    )
+
+
 async def build_context(
     db: AsyncSession,
     settings: Settings,
@@ -213,6 +284,7 @@ async def build_context(
     from app.districts.service import most_visited
 
     home = await most_visited(db, user.id)
+    resting_kinds, resting_places, resting_cells = await _resting(db, user.id, latitude, longitude)
     completed = [
         r
         for (r,) in (
@@ -238,8 +310,20 @@ async def build_context(
         visited_cells=visited,
         completed_template_ids=completed,
         pois=[
-            POICandidate(str(p.id), p.name, p.category, p.latitude, p.longitude, p.tags or {}, p.h3_index) for p in pois
+            POICandidate(
+                str(p.id),
+                p.name,
+                p.category,
+                p.latitude,
+                p.longitude,
+                p.tags or {},
+                p.h3_index,
+                rested=_among(p.latitude, p.longitude, resting_places),
+            )
+            for p in pois
         ],
+        resting_templates=resting_kinds,
+        resting_cells=resting_cells,
         unlocked_templates=catalog.unlocked_templates(abilities),
         resolution=settings.h3_resolution,
         seed=f"{user.id}:{utcnow().date().isoformat()}",
@@ -256,6 +340,7 @@ async def build_context(
                 o.longitude,
                 o.expires_at,
                 bounty=bool(o.bounty),
+                rested=_among(o.latitude, o.longitude, resting_places),
             )
             for o in placed
         ],
@@ -339,6 +424,7 @@ async def generate_quests(
     request: str | None = None,
     activity: str | None = None,
     only_any: bool = False,
+    at_least: int = 0,
 ) -> list[QuestInstance]:
     requested_km = None
     if request:
@@ -367,6 +453,7 @@ async def generate_quests(
             exclude_template_ids=open_templates,
             only_any=only_any,
             board_classes={character_class for (_, character_class, _story) in existing},
+            at_least=at_least,
         )
     except Exception as exc:  # noqa: BLE001
         log.error(EVENT_QUEST_GENERATION_FAILED, error=str(exc))
@@ -573,9 +660,20 @@ async def ensure_available(
 
     minimum += int((await sheet_for(db, character)).rules.get("BOARD_EXTRA", 0))
     available = await list_quests(db, user, "AVAILABLE", latitude, longitude, 20)
-    if len(available) < minimum:
+    # A story step waits beside the board, not in one of its places.
+    dealt = sum(1 for q in available if q.story_quest_id is None)
+    if dealt < minimum:
         await generate_quests(
-            db, settings, llm, user, character, latitude, longitude, minimum - len(available), activity=activity
+            db,
+            settings,
+            llm,
+            user,
+            character,
+            latitude,
+            longitude,
+            minimum - dealt,
+            activity=activity,
+            at_least=max(0, BOARD_FLOOR - dealt),
         )
         available = await list_quests(db, user, "AVAILABLE", latitude, longitude, 20)
     # A board with nothing for anyone on it gets one open quest, whatever the class.
@@ -757,11 +855,16 @@ async def on_object_claimed(db: AsyncSession, settings: Settings, user: User, ob
         await complete_quest_without_ride(db, settings, user, quest)
         # The ride that would have paid the quest's purse never happened.
         await economy.credit(
-            db, user.id, quest_ac(quest.difficulty), "QUEST_COMPLETED", quest_id=quest.id, payload={"method": "TAP"}
+            db, user.id, coins_for(quest), "QUEST_COMPLETED", quest_id=quest.id, payload={"method": "TAP"}
         )
         finished = finished or quest
     await db.flush()
     return finished
+
+
+def coins_for(quest: QuestInstance) -> int:
+    """What the quest said it pays; by difficulty for one from before it said."""
+    return int((quest.rewards or {}).get("ac") or quest_ac(quest.difficulty))
 
 
 def all_required_complete(quest: QuestInstance) -> bool:

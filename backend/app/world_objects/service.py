@@ -492,6 +492,21 @@ async def ensure_spawned(
         )
 
 
+async def _resting_places(db: AsyncSession, user_id: uuid.UUID, kind: str, days: float) -> list[tuple[float, float]]:
+    """Where this player opened or picked up one of these lately (0.11.0). Such a place
+    rests: opening a chest used to free its spot at once, and the next one landed
+    there again (docs/BUGS.md, Q1). Better fewer chests than the same one."""
+    rows = await db.execute(
+        select(WorldObject.latitude, WorldObject.longitude).where(
+            WorldObject.user_id == user_id,
+            WorldObject.kind == kind,
+            WorldObject.status == "CLAIMED",
+            WorldObject.claimed_at >= utcnow() - timedelta(days=days),
+        )
+    )
+    return [(float(lat), float(lon)) for lat, lon in rows]
+
+
 async def _ensure_spawned(
     db: AsyncSession,
     settings: Any,
@@ -609,13 +624,15 @@ async def _ensure_spawned(
             free_slots = [i for i in range(2 * int(cfg["quota"][kind])) if f"{seed}:{kind}:{i}" not in used_seeds]
             if not free_slots:
                 continue
+            rest_days = float(cfg.get("restDays", {}).get(kind, 0))
+            resting = await _resting_places(db, user_id, kind, rest_days) if rest_days else []
             batch = plan_spawns(
                 seed=seed,
                 kind=kind,
                 indices=free_slots[:deficit],
                 anchors=anchors,
                 taken_anchor_ids=taken | {p.anchor.discovery_id for p in plans},
-                occupied=occupied + [(p.anchor.latitude, p.anchor.longitude) for p in plans],
+                occupied=occupied + [(p.anchor.latitude, p.anchor.longitude) for p in plans] + resting,
                 cfg=cfg,
                 ac_rules=load_ac_rules(),
                 frontier=frontier,

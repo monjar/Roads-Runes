@@ -124,6 +124,7 @@ async def play(args: argparse.Namespace, folder: Path) -> dict[str, Any]:
 
     chests: list[str] = []
     offered: list[tuple[int, str, str]] = []  # (day, template, place)
+    story: list[tuple[int, str]] = []  # the campaign's own steps: authored, and in order
     done: list[tuple[int, str]] = []
     problems: Counter[str] = Counter()
     chestless = 0
@@ -174,7 +175,10 @@ async def play(args: argparse.Namespace, folder: Path) -> dict[str, Any]:
                         o for o in q["objectives"] if o.get("latitude") and o["objectiveType"] != "RETURN_TO_START"
                     ]
                     place = f"{spots[0]['latitude']:.4f},{spots[0]['longitude']:.4f}" if spots else ""
-                    offered.append((day, q["templateId"], place))
+                    if q.get("storyQuestId"):
+                        story.append((day, q["templateId"]))
+                    else:
+                        offered.append((day, q["templateId"], place))
             if not page["items"]:
                 problems["a day with an empty board"] += 1
                 continue
@@ -226,6 +230,8 @@ async def play(args: argparse.Namespace, folder: Path) -> dict[str, Any]:
         "mostOpened": boxes.most_common(3),
         "daysWithNoChest": chestless,
         "questsOffered": len(offered),
+        "storySteps": len(story),
+        "boardKindSoonAfterStory": sum(any(t == s and 0 <= day - d < 14 for d, s in story) for day, t, _ in offered),
         "differentTemplates": len({t for _, t, _ in offered}),
         "templateBackWithin14Days": sum(g < 14 for g in templates),
         "placeBackWithin30Days": sum(g < 30 for g in places),
