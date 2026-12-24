@@ -52,6 +52,11 @@ every request (below). Four bike profiles used to do part of that work, and each
 own landmarks, three quarters of the graph: too much memory for all of England, and still
 nothing for feet.
 
+There are no landmarks at all now. On all of England, with two CPUs, plans of 20 km rides
+took 0.7 to 2.9 s without them and 0.8 to 6.6 s with twelve for bikes, and came back with
+the same rides. They cost another nine minutes to build and half as much disk again.
+Landmarks help on journeys across a country; a ride's legs are a few kilometres long.
+
 A request can lower a road's priority and never raise it, so nothing a rider asks for can
 open a road these profiles shut (spec §75).
 
@@ -106,9 +111,8 @@ profiles: the API logs `graphhopper_graph_out_of_date` and uses Valhalla until i
   `alternative_route.max_paths=3`.
 * The request-time `custom_model` is generated from the rider's wishes
   (`app/routing/custom_models.py`, which says what each is worth).
-* With LM, GraphHopper only accepts a request-time `distance_influence` at or above the
-  profile's own (25), and priorities of at most 1. The backend sends 30 for a strong wish,
-  worth a long way round, up to 100 for none.
+* A request-time `distance_influence` is 30 for a strong wish, worth a long way round, up
+  to 100 for none. Priorities stay at 1 or below, so a graph with landmarks would take them.
 * Enum values in custom models must exist in GraphHopper 10 (e.g. there is no
   `surface == MUD`); an unknown value stops the server at startup.
 
