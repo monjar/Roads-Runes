@@ -1,12 +1,14 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.12.0 (20261225.0923)**, from commit `f46c81e`, on TestFlight since 25 December 2026. App Store Connect shows its number as 20261225.923. It has everything Apple asks for, and is the build picked for the store page.
+The newest build is **0.14.0 (20261225.1810)**, from commit `18a0b09`, on TestFlight since 25 December 2026. It is a trial of three looks (`docs/SKINS.md`) and is **not** for the store: App Review would see the switch for testers.
+
+The build picked for the store page is still **0.12.0 (20261225.0923)**, from commit `f46c81e`, shown in App Store Connect as 20261225.923. It has everything Apple asks for.
 
 "Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
 
 ## 1. Merge what is built
 
-- [x] #20 to #30, merged on 25 December 2026. The live server runs 0.13.0. The build on TestFlight is still 0.12.0 and works with it. The app's own 0.13.0 changes need a new build.
+- [x] #20 to #35, merged on 25 December 2026. The live server runs 0.14.0, and so does the build on TestFlight. The 0.12.0 build works with it too.
 - [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
@@ -34,11 +36,12 @@ It runs with development settings today: anyone with its address can make an acc
 ## 4. The store build
 
 - [x] **Claude:** 0.12.0 is on TestFlight. If section 2 settles on another version, a new build is needed.
+- [ ] To ship the new design instead: pick one look, then **Claude** takes out the switch, brings the widgets and the Watch to it, makes a new build and retakes the store pictures.
 - [ ] Install it and open it as a new player would: sign in with Apple, choose a class, allow location, see quests.
 - [ ] Plan a ride, then ask for two cafés.
 - [ ] Ride one quest with the phone locked in a pocket: the whole route is recorded and Journey's end appears.
 - [ ] The same with the Watch, if you wear it.
-- [ ] On a spare Apple Account, not your own: Character → Settings → **Delete account**. You are signed out, and signing in again starts from nothing.
+- [ ] On a spare Apple Account, not your own: Character → Settings → **Delete my account**. You are signed out, and signing in again starts from nothing.
 - [ ] Settings → Privacy policy and Help both open.
 
 ## 5. Fill in the store page
