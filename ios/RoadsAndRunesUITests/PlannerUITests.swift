@@ -234,9 +234,7 @@ final class PlannerUITests: RiderUITestCase {
 
     private func type(_ words: String) {
         let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
-        tapOffCentre(waitFor(box, 30), dx: 0.3)
-        // A tap while the planner is still sliding in can be lost.
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { tapOffCentre(box, dx: 0.3) }
+        writeIn(box)
         box.typeText(words)
     }
 

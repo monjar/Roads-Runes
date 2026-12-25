@@ -280,6 +280,8 @@ def _why_none(wish: StopWish, note: Note, where: str, elsewhere: Discovery | Non
     one = STOP_NAMES[wish.kind][0]
     if note.failed:
         return f"I couldn't look up {STOP_NAMES[wish.kind][1]} just now, so try again in a minute"
+    if note.untried:
+        return f"I couldn't work out a way past the {STOP_NAMES[wish.kind][1]} there, so try again in a minute"
     if note.nearest is None:
         return f"The map shows no {one} there" if where else f"The map shows no {one} around here"
     if elsewhere is not None and note.nearest.id == elsewhere.id:

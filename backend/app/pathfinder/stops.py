@@ -56,6 +56,8 @@ class Note:
     unsure: bool = False
     # The map could not be asked.
     failed: bool = False
+    # There are some, and no ride past them could be worked out.
+    untried: bool = False
 
 
 @dataclass(frozen=True)

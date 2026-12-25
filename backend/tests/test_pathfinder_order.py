@@ -255,6 +255,28 @@ async def test_a_place_no_road_reaches_is_left_out_with_the_reason(explorer_clie
     assert [p["id"] for p in made["state"]["checkpoints"]] == ["mill", "isle"], "it is still what they asked for"
 
 
+class Public(SyntheticRouter):
+    """The backup: it may be asked ten times for a whole plan, and holds a ride loosely."""
+
+    name = "valhalla"
+
+    async def details(self, route, request):
+        return route
+
+
+async def test_stops_added_to_a_ride_are_reached_on_the_backup_router_too(explorer_client, app, heard):  # noqa: F811
+    """The ten asks went on keeping to the ride, and the cafés beside it were called missing."""
+    app.state.router = Public()
+    made = await plan(explorer_client, distanceKm=20, loop=True)
+    line = made["options"][0]["route"]["coordinates"]
+    for i, name in ((len(line) // 3, "First Café"), (2 * len(line) // 3, "Second Café")):
+        lat, lon = destination_point(line[i][1], line[i][0], 45, 60)
+        await put((name, "CAFE", {"latitude": lat, "longitude": lon}))
+    heard([says("set_stops", kind="CAFE", number=2)])
+    after = await say(explorer_client, made, "Make it go through 2 nice cafes")
+    assert set(met_at(after["options"][0])) == {"First Café", "Second Café"}, after["messages"]
+
+
 async def test_silent_maps_are_not_said_to_be_missing_roads(explorer_client, app):
     app.state.router = Island()
     app.state.router.silent = True

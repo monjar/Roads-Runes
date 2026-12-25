@@ -70,6 +70,9 @@ from app.routing.preferences import RoutePreferences
 log = get_logger(__name__)
 
 MAX_OPTIONS = 4
+# Of the few asks a plan has on the public router, those kept for rides past the stops: two
+# rides, each tried a second way.
+STOP_CALLS = 4
 # Two rides that share more of the road than this are one ride.
 SAME_RIDE = 0.65
 # How much worse than the best a ride may be and still be offered.
@@ -212,6 +215,8 @@ class Roads:
         )
         self.cap = 72 if self.ours else budget.PLAN_CALLS
         self.asked = 0
+        # Asks put by for what is only looked for once there are rides: the stops on them.
+        self.put_by = 0
         self.unanswered = False
         self._turns = asyncio.Semaphore(8 if self.ours else 3)
         self.began = time.monotonic()
@@ -223,7 +228,7 @@ class Roads:
 
     @property
     def left(self) -> int:
-        return max(0, self.cap - self.asked)
+        return max(0, self.cap - self.put_by - self.asked)
 
     async def ride(self, nodes: list[Node], prefs: RoutePreferences, off: Sequence[Point] = ()) -> Found | None:
         """`off`: points of a line this ride should not go back along."""
@@ -847,6 +852,8 @@ async def search(
         roads.cap += 60  # laps and tasks are tried on the roads before the ride is
         if any(way.kind == goals.FORM for task in tasks for way in task.ways):
             roads.cap += 200  # few outlines land on streets that make them: many are tried
+    elif not roads.ours and state.stops and find_places is not None:
+        roads.put_by = STOP_CALLS
     target = state.distanceKm * 1000 if state.distanceKm else None
     prefs = preferences(state, rider)
 
@@ -898,6 +905,7 @@ async def search(
             found = await _do_tasks(roads, scales, fixed, found)
 
         notes: dict[int, stops.Note] = {}
+        roads.put_by = 0
         if state.stops and find_places is not None and found:
             found, notes = await _add_stops(roads, scales, found, find_places)
 
@@ -1275,6 +1283,9 @@ async def _add_stops(
             out.append(ride)
     if target and roads.ours:
         out = await settle(roads, out, target, scales.floor, rounds=2)
+    if not out:
+        for i in {p.wish for picks in chosen for p in picks}:
+            notes[i].untried = True
     for ride in out or found:
         scales.weigh(ride, stops=True)
         ride.cost -= 0.0002 * sum(appeal(s) for s in ride.stops) / max(1, len(ride.stops))
