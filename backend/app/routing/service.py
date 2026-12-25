@@ -65,6 +65,7 @@ from app.routing.schemas import (
     RoutePackageOut,
 )
 from app.routing.scoring import RiderLimits, RouteMetrics, score_route, scoring_config
+from app.routing.stops import tell_stops
 from app.users.models import User
 
 log = get_logger(__name__)
@@ -94,6 +95,18 @@ def _quest_targets(quest: QuestInstance | None, done: set[uuid.UUID] | None = No
         elif o.latitude is not None and o.longitude is not None:
             points.append((o.latitude, o.longitude, o.radius_meters or 60.0))
     return QuestTargets(points, rts)
+
+
+def _told_places(quest: QuestInstance | None, pois: list[dict[str, Any]]) -> list[tuple[float, float, str]]:
+    """The places a rider is told of on the way: the quest's, in its own words, and stops asked for."""
+    goals = [
+        (o.latitude, o.longitude, o.title)
+        for o in (quest.objectives if quest else [])
+        if o.status != "COMPLETED" and o.latitude is not None and o.longitude is not None
+    ]
+    return goals + [
+        (float(p["latitude"]), float(p["longitude"]), f"Stop at {p['name']}") for p in pois if p.get("requested")
+    ]
 
 
 def _coverage(coords: list[list[float]], targets: QuestTargets) -> float:
@@ -1236,6 +1249,7 @@ def _keep(
         new_fraction=new_fraction,
         coverage=coverage,
     )
+    route.instructions = tell_stops(er.instructions, _told_places(plan.quest, route.pois))
     metrics = RouteMetrics(
         distance_m=er.distance_m,
         elevation_gain_m=route.elevation_gain_meters,
@@ -3012,6 +3026,7 @@ async def reroute(
         new_fraction=original.new_territory_fraction,
         coverage=original.quest_objective_coverage,
     )
+    route.instructions = tell_stops(er.instructions, _told_places(quest, pois))
     route.score = original.score
     db.add(route)
     await db.flush()

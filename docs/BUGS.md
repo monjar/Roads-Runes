@@ -44,6 +44,7 @@ quests and chests. *Open* has no release yet. "Test" names what fails if it come
 | R15 | Major | With location turned off for the app, a ride starts, records nothing, and the app never says so | It says so, with a way to turn it on | Picture: "0 m · 0 s" after a ride | Fixed |
 | R16 | Minor | "You have an unfinished…" is cut short | Whole | Picture | Fixed |
 | R17 | Major | After a crash, new ground starts again from 0.0, and an explore quest with it | It goes on from where it was | Picture; test `testCrashRecoveryKeepsWhatTheRideHadClaimed` | Fixed |
+| R18 | Minor | On a quest's route the directions say "Waypoint 1, then 0 m", at the quest's place and at points that are only there to shape the route | The place by name, and nothing at the others | Store pictures; `test_told_stops.py` | Fixed in 0.11.1 |
 
 ## Watch
 

@@ -11,7 +11,7 @@ final class StoreCaptureUITests: RiderUITestCase {
     private let subject = "store-\(UUID().uuidString.prefix(8).lowercased())"
     private let api = URL(string: "http://localhost:8000/api/v1")!
 
-    func testStorePictures() async throws {
+    @MainActor func testStorePictures() async throws {
         signInAsNewRider(at: Self.southBank, as: subject)
         pause(10)
         snap("world")
@@ -47,16 +47,16 @@ final class StoreCaptureUITests: RiderUITestCase {
         waitFor(app.buttons["ride.pause"], 60)
         let route = try await routeBeingRidden()
         let length = zip(route, route.dropFirst()).reduce(0) { $0 + $1.0.distance(from: $1.1) }
-        let speed = min(16, max(6, length / 260))
+        // A real pace until the picture is taken, then the rest without the wait.
         var ridden = 0.0
         var photographed = false
         while ridden < length {
-            ridden += speed
+            ridden += photographed ? 20 : 6.5
             #if targetEnvironment(simulator)
             XCUIDevice.shared.location = XCUILocation(location: place(ridden, along: route))
             #endif
             pause(1)
-            if !photographed, ridden > length * 0.2 { photographed = true; snap("riding") }
+            if !photographed, ridden > min(2600, length * 0.3) { photographed = true; snap("riding") }
             if app.buttons["claimQuestComplete"].exists { break }
         }
         snap("arrived")
@@ -69,13 +69,27 @@ final class StoreCaptureUITests: RiderUITestCase {
             app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "ride.save", "Save")).firstMatch.tap()
         }
         waitFor(app.buttons["summary.collect"], 90)
-        pause(3)
+        pause(8)
         snap("journey's end")
+
+        // The map once it has been ridden: what is out there now has something around it.
+        app.buttons["summary.collect"].tap()
+        pause(3)
+        for _ in 0..<4 where app.buttons["Done"].exists { app.buttons["Done"].tap(); pause(2) }
+        tapTab("World")
+        pause(12)
+        snap("world explored")
+        app.pinch(withScale: 0.5, velocity: -1)
+        pause(5)
+        snap("world explored, wider")
+        tapTab("Journal")
+        pause(6)
+        snap("journal")
     }
 
     // MARK: - The route
 
-    private func routeBeingRidden() async throws -> [CLLocation] {
+    @MainActor private func routeBeingRidden() async throws -> [CLLocation] {
         struct Tokens: Decodable { let accessToken: String }
         struct Rides: Decodable { struct Ride: Decodable { let routeId: UUID? }; let items: [Ride] }
         struct Route: Decodable { let coordinates: [[Double]] }

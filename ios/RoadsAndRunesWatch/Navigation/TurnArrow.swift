@@ -43,7 +43,7 @@ struct TurnArrow: View {
         case .uTurn: return "U-TURN"
         case .roundabout: return "ROUNDABOUT"
         case .finish: return "FINISH"
-        case .waypoint: return "WAYPOINT"
+        case .waypoint: return "STOP"
         case .unknown: return "CONTINUE"
         }
     }

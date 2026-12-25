@@ -29,21 +29,42 @@ not implemented in MVP.
 
 ## User content
 
-Notes, photos and custom discoveries stay private (`PUBLIC` is downgraded to
+Notes and custom discoveries stay private (`PUBLIC` is downgraded to
 `PRIVATE` server-side) until moderation infrastructure exists. Custom
 discoveries are `PENDING` moderation and visible only to their creator.
 
 ## Analytics
 
-Product events only (`docs/PRODUCT_SPEC.md` §79). No precise location in
-analytics; exploration metrics are aggregated counts.
+Product events only (`docs/PRODUCT_SPEC.md` §79), written to the phone's own log and sent
+nowhere. No precise location in them.
 
 ## Data retention
 
-Rides, points and cells persist for the account's life. Account deletion
-(`deleted_at`) revokes tokens and is followed by a purge job (to add before
-beta). Strava tokens are stored server-side, encrypted at rest by the database
-provider, and deleted on disconnect.
+Rides, points and cells persist for the account's life. `DELETE /users/me` (the app's
+Settings → Delete account, 0.11.1) removes the user's row and everything of theirs with
+it, at once: the database's foreign keys cascade, and the places they made themselves are
+deleted first. Nothing is kept for a purge job. The phone then clears what it holds:
+rides waiting to be sent, plans, stored routes, photographs. Fly's daily volume snapshots
+keep a copy for up to 5 days. Strava tokens go on disconnect and with the account.
+
+Photographs taken for a quest never leave the phone; there is no upload for them.
+
+## The public pages
+
+`/privacy` and `/support` on the API's host (`backend/app/web/`) are what the App Store
+page links to. `SUPPORT_EMAIL` puts an address on both. **If a change alters what is
+stored, who can see it or which service is sent something, change the privacy page, the
+App Privacy table in `docs/STORE_PAGE.md` and the two `PrivacyInfo.xcprivacy` files with
+it.**
+
+| Outside service | What it is sent | Where in the code |
+|---|---|---|
+| Anthropic | What is typed to the Pathfinder, with place names; a quest's facts | `app/core/llm.py`; asked from `app/pathfinder/talk.py`, `app/routing/preferences.py`, `app/quests/narrative.py` |
+| Overpass, Nominatim, Photon | A point or a place's name | `app/discoveries/`, `app/routing/geocode.py`, `app/pathfinder/places.py` |
+| Public Valhalla | A route's points, outside England | `app/routing/` |
+| OpenFreeMap | The map tiles a phone is looking at | the app's map |
+| Apple | Sign-in; place searches | the app |
+| Strava | Journeys, only if connected | `app/integrations/` |
 
 ## Permissions
 
