@@ -1,12 +1,12 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFlight since 25 December 2026. It is **not** the store build: it has no way to delete an account, which Apple requires. That came in 0.11.1. The next build is 0.12.0 (pull request #27), not built yet.
+The newest build is **0.12.0 (20261225.0923)**, from commit `f46c81e`, on TestFlight since 25 December 2026. App Store Connect shows its number as 20261225.923. It has everything Apple asks for, and can be the store build once section 2 is decided.
 
 "Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
 
 ## 1. Merge what is built
 
-- [x] #20 to #25, merged on 25 December 2026. The live server runs 0.11.1.
+- [x] #20 to #27, merged on 25 December 2026. The live server runs 0.12.0.
 - [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
@@ -31,7 +31,7 @@ It runs with development settings today: anyone with its address can make an acc
 
 ## 4. The store build
 
-- [ ] Say yes to a new TestFlight build with the version from section 2. **Claude** makes and uploads it.
+- [x] **Claude:** 0.12.0 is on TestFlight. If section 2 settles on another version, a new build is needed.
 - [ ] Install it and open it as a new player would: sign in with Apple, choose a class, allow location, see quests.
 - [ ] Plan a ride, then ask for two cafés.
 - [ ] Ride one quest with the phone locked in a pocket: the whole route is recorded and Journey's end appears.
