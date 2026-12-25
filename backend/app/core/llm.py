@@ -109,7 +109,9 @@ class AnthropicLLM:
         if "effort" in sent and "effort" in message:
             self._effort = None
             return True
-        if "format" in sent and ("output_config" in message or "format" in message or "json_schema" in message):
+        # "Schema is too complex": Haiku 5.5 takes fewer optional fields than Opus does.
+        refused = ("output_config", "format", "json_schema", "Schema is too complex")
+        if "format" in sent and any(word in message for word in refused):
             self._structured = False
             return True
         return False
@@ -119,7 +121,9 @@ class AnthropicLLM:
         described = system
         for _ in range(3):
             if not self._structured:
-                described = system + "\n\nRespond with a single JSON object only, matching this JSON Schema:\n"
+                described = (
+                    system + "\n\nRespond with a single JSON object only, written once, matching this JSON Schema:\n"
+                )
                 described += json.dumps(schema)
             sent = self._output_config(schema)
             try:
@@ -129,7 +133,7 @@ class AnthropicLLM:
                     continue
                 log.warning("llm_call_failed", model=self._model, error=str(exc))
                 return None
-            return _first_object(text, model=self._model)
+            return _object(text, model=self._model)
         return None
 
     async def write(self, system: str, user: str, *, max_tokens: int = 200, timeout: float = 8.0) -> str | None:
@@ -165,24 +169,27 @@ class AnthropicLLM:
                     continue
                 log.warning("llm_call_failed", model=self._model, error=str(exc))
                 return None
-            return _first_object(text, model=self._model)
+            return _object(text, model=self._model)
         return None
 
 
-def _first_object(text: str | None, model: str) -> dict[str, Any] | None:
-    """The JSON object in a reply. Schema-enforced replies are already one; a
-    prompt-described reply may carry a sentence around it."""
-    if not text:
-        return None
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1:
-        return None
-    try:
-        parsed = json.loads(text[start : end + 1])
-    except ValueError as exc:
-        log.warning("llm_reply_unreadable", model=model, error=str(exc))
-        return None
-    return parsed if isinstance(parsed, dict) else None
+def _object(text: str | None, model: str) -> dict[str, Any] | None:
+    """The JSON object in a reply. Schema-enforced replies are already one. A
+    prompt-described reply may carry a sentence around it, or think better of it and
+    write it again underneath: the last whole one of the same shape is the answer."""
+    found: dict[str, Any] | None = None
+    decoder, at = json.JSONDecoder(), (text or "").find("{")
+    while text and at != -1:
+        try:
+            parsed, end = decoder.raw_decode(text, at)
+        except ValueError:
+            break  # what is inside a broken object is not an answer
+        if found is None or parsed.keys() == found.keys():
+            found = parsed
+        at = text.find("{", end)
+    if found is None and text:
+        log.warning("llm_reply_unreadable", model=model)
+    return found
 
 
 def build_llm(settings: Settings, model: str | None = None) -> LLMClient:

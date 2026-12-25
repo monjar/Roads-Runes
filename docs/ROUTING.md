@@ -122,8 +122,8 @@ project's Mac):
 There is little gravel within 20 km of Greenwich, so there the best a gravel ride finds is 5 to 20%.
 From Richmond it is about a third, from Epping half and from Keswick three quarters. Seven of the
 requests were also asked of the public server alone: all kept their musts and their distance, in
-about 10 s. `backend/scripts/eval_chat.py` checks the reading: 83 of 84
-in 0.13.
+about 10 s. The prompt suite, [backend/evals](../backend/evals/README.md),
+checks the reading; it is run by hand.
 
 ## Reading a request
 
