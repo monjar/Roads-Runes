@@ -162,13 +162,13 @@ class RiderUITestCase: XCTestCase {
 
     // MARK: - The planner
 
-    /// Tells the Pathfinder something and sends it.
     /// Puts the cursor in the planner's box; a tap while the planner is still sliding in can be lost.
     func writeIn(_ box: XCUIElement) {
         tapOffCentre(waitFor(box, 30), dx: 0.3)
         if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { tapOffCentre(box, dx: 0.3) }
     }
 
+    /// Tells the Pathfinder something and sends it.
     func say(_ words: String, withReturn: Bool = false) {
         let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
         writeIn(box)
