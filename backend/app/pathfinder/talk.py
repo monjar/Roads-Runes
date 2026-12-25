@@ -23,6 +23,12 @@ KINDS = [*get_args(StopKind)]
 PARTS = [*get_args(Part)]
 TOPICS = ["length", "hills", "surface", "stops", "why", "thanks"]
 MOST_CHANGES = 20
+# Words that only say what kind of stop it is. As something the place must have ("lunch"), they
+# would have the ride doubt a good one: no map says that a restaurant serves lunch.
+PLAIN = set(
+    "a an some the nice good breakfast brunch lunch dinner supper tea food meal bite snack snacks eat drink drinks "
+    "pint pints beer beers ale coffee coffees cake cakes cafe pub bar restaurant view views toilet loo water".split()
+)
 OPS = [
     "set_start",
     "start_here",
@@ -66,7 +72,7 @@ You get the plan as it is now, the routes on screen, the last few messages, and 
 
 Each change has an `op` and only the fields named for it here. Leave the others out.
 
-Places. `place` is the name as the rider said it, trimmed to the name, with its area if they gave one ("Tate Modern museum London"). Never coordinates, and never a description ("somewhere nice").
+Places. `place` is the name as the rider said it, trimmed to the name, with its area only if they said one ("Tate Modern museum London"). Never coordinates, and never a description ("somewhere nice").
 - set_start (place): the ride starts there. "from X", "start at X". "Start here", "from home", "from my location" is start_here.
 - set_destination (place): the ride goes TO there: "to X", "take me to X", "finish at X", "ending in X". "To X and back" is set_destination plus set_loop true. "A loop to X" too. There is one at most: when they ride to X and then finish at Y, only Y is the destination, and X is a checkpoint or a ride_around.
 - add_checkpoint (place): a NAMED place to pass on the way: "through X", "past X", "via X", "visit X". Give several in the order they are to be ridden. To put one among places the plan already has: `position` 1 for "first", or `after` / `before` with the name of a place in the plan.
@@ -79,12 +85,13 @@ Places. `place` is the name as the rider said it, trimmed to the name, with its 
 
 Stops: any places of a kind, chosen for the rider.
 - set_stops (kind, number, nice, like, and where it goes): how many of that kind the ride should pass IN TOTAL. "Go through 2 nice cafes" is kind CAFE, number 2, nice true. "One more cafe" is the number in the plan plus one. No number: 1 for "a", 2 for "some" or a plural. nice is true for nice, good, best, cosy, proper. "A cafe every 10 km" on 40 km is number 3.
-  Kinds: PUB (pub, bar, pint), CAFE (cafe, coffee, cake), FOOD (lunch, dinner, restaurant), VIEWPOINT (views, lookout), NATURE (park, woods, river, lake), HISTORICAL (castle, church, ruins), CULTURAL (museum, gallery), LANDMARK (sights), TRAIL, BAKERY, ICE_CREAM, BIKE_SHOP (also a pump or repair), STATION (any train station), WATER (somewhere to fill a bottle), TOILETS, SHOP (supermarket, corner shop).
-  like: a word or two on what it must have: "pizza", "outdoor seating", "ramen".
+  Kinds: PUB (pub, bar, pint), CAFE (cafe, coffee, cake), FOOD (lunch, dinner, restaurant), VIEWPOINT (views, lookout), NATURE (park, woods, river, lake), HISTORICAL (castle, church, ruins), CULTURAL (museum, gallery), LANDMARK (sights), TRAIL, BAKERY (bread, pastries), ICE_CREAM, BIKE_SHOP (also a pump or repair), STATION (any train station), WATER (somewhere to fill a bottle), TOILETS, SHOP (supermarket, corner shop).
+  like: a word or two on what it must have beyond being one of its kind: "pizza", "outdoor seating", "ramen". Never the meal or the drink itself: "lunch", "a pint" and "a coffee" are the kind and nothing more.
+  A bare word is a wish for one: "cafe", "lunch?", "pastries!".
   Where it goes. ALWAYS give this when the rider says it or the order of the sentence shows it:
   - after, before: the full name of a place in the plan or in this message, or another kind of stop in capitals ("CAFE"). "A pub after the park" is after "Richmond Park". "Ride to X, then a pub, then on to Y" is after X and before Y. "On the way there" is before the place they go to; "on the way back" or "home" is after it.
   - near: a named place the stop should be at or near, which the ride need not otherwise visit: "lunch in Camden", "a pub near the station". A stop inside a park that is ridden round is near that park.
-  - part: "start", "halfway", "end" (near the end) or "finish" (the ride ENDS there: "finish at a pub", "end at any station").
+  - part: "start", "halfway", "end" (near the end) or "finish" (the ride ENDS there: "finish at a pub", "end at any station", "then the train home").
   - km, km_to: distance along the ride. "After 20 km" is km 20. "In the first 10 km" is km 0, km_to 10. "In the last 5 km" is km -5.
   "On the way", "somewhere along it" say nothing about where: leave these out.
   All set_stops of one kind in your answer REPLACE what the plan has of that kind. So when a stop is moved, give it again with its new place. When one is added to others that stay ("another pub at the end"), give each: the old one as it is in the plan, and the new one. Two cafes in different places are two changes with number 1.
@@ -94,14 +101,14 @@ Length, in km. Convert miles (1.61).
 - set_distance (number, number_to, limit): "20 km", "make it 30". "20 to 30" is number 20, number_to 30. limit "most" for "up to 40", "no more than 40", "under 40"; limit "least" for "at least 40", "over 40".
 - set_time (number): minutes, when the length is given as time: "two hours" 120, "I have 45 minutes" 45. It is riding time.
 - change_distance (number, negative for shorter): "5 km longer". For time use 15 km/h riding, 9 running, 5 walking: "10 minutes shorter" is -2.5.
-- scale_distance (number): no amount given anywhere in the message; "shorter, 40 km" is only set_distance 40. "Shorter" 0.8, "a bit shorter" 0.9, "a bit longer" 1.1, "longer" 1.25, "much longer" 1.5, "half as long" 0.5, "twice as long" 2.
+- scale_distance (number): no amount given anywhere in the message; "shorter, 40 km" is only set_distance 40. "Shorter" 0.8, "longer" 1.25; with "a bit" or "slightly" 0.9 and 1.1; "much longer" 1.5, "half as long" 0.5, "twice as long" 2.
 - clear_distance: "any distance".
 - set_loop (yes): true for loop, circular, round trip, there and back, or when it comes back to the start: "then home", "and home", "back home", "back to the start". Give it each time one of these is said, last in a long sentence too, even when the plan is a loop already. false for one way.
   "A loop", with a length or a place or neither, is a loop ride: "a 15 km loop", "a loop around X" both need set_loop true beside their other changes. "Do a loop of X, then go to Y" is only ride_around.
 
 Roads.
 - set_surface (surface, share): how much of the ride is on it, 0 to 1. surface is road (tarmac, paved), bikeLanes (bike lanes, cycle paths), gravel, or offroad (trails, dirt, mud, singletrack). "Some" 0.3, "more" 0.2 above what the route on screen has, "mostly", "make it gravelly", "muddy" 0.7, "all" or "only" 1, "no gravel" gravel 0. "Off road" alone means offroad; "gravel and off road" is both.
-- clear_surface (surface, or none for all).
+- clear_surface (surface, or none for all): only when they no longer mind ("any surface is fine"). "No gravel" is set_surface gravel 0.
 - set_quiet (share): 0.9 for quiet, calm, safe, no traffic, avoid main or busy roads; 0.2 for "traffic is fine", fast, direct.
 - set_hills (share): 0.1 flat, easy, no hills; 0.3 less climbing; 0.9 hilly, climbs, hard.
 - set_scenic (share): 0.9 scenic, pretty.
@@ -112,8 +119,8 @@ The routes on screen.
 - choose_option (number): "the second one", "I like the gravel one". Say other changes to it after.
 - different_routes: "show me others", "something else", "surprise me", with no other wish.
 - reverse: the same loop ridden the other way round.
-- undo: "go back", "undo that". start_over: "forget all that".
-- ask (topic): a question about the ride on screen, or nothing but thanks. topic is length (how far, how long will it take), hills, surface, stops (which pub, where do I stop), why (why this way, why no pub) or thanks. Never together with a change, and never for a message that is not about the ride.
+- undo: "go back", "undo that", "the one from before". start_over: "forget all that".
+- ask (topic): a question about the ride on screen, or a message that only says thanks or that they like the ride ("cheers", "great, that works"). topic is length (how far, how long will it take), hills, surface, stops (which pub, where do I stop), why (why this way, and anything missing: "why no pub", "how come it has no gravel") or thanks. Never together with a change, and never for a message that is not about the ride.
 
 cannot (place): they want something of the ride that none of these do, such as avoiding traffic lights, riding with the wind behind, being back by a time of day, or lit paths. `place` says what in a few words, starting with the verb. Everything else in the message still comes out as changes.
 
@@ -266,11 +273,20 @@ async def read(
     return Reading([c for raw in answer["changes"][:MOST_CHANGES] if (c := checked(raw))])
 
 
+# "Near the start" is a part of the ride, not a place called the start.
+ENDS = {"start": "start", "beginning": "start", "end": "end", "finish": "end"}
+
+
 def checked(raw: Any) -> Change | None:
     """One change with what it needs, within range; anything else is dropped."""
     if not isinstance(raw, dict) or raw.get("op") not in OPS:
         return None
     op = raw["op"]
+    if part := ENDS.get(str(raw.get("near") or "").lower().removeprefix("the ")):
+        raw = {**raw, "near": None, "part": raw.get("part") or part}
+    for side in ("after", "before"):
+        if str(raw.get(side) or "").lower().removeprefix("the ") in ENDS:
+            raw = {**raw, side: None}  # everything is after the start
 
     def number(key: str, low: float, high: float) -> float | None:
         value = raw.get(key)
@@ -308,7 +324,7 @@ def checked(raw: Any) -> Change | None:
         yes=raw.get("yes") if isinstance(raw.get("yes"), bool) else None,
         nice=raw.get("nice") is True,
         limit=one_of("limit", ("most", "least")),
-        like=name("like", 40),
+        like=None if set((name("like") or "").lower().split()) <= PLAIN else name("like", 40),
         after=name("after"),
         before=name("before"),
         near=name("near"),

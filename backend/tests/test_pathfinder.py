@@ -187,6 +187,55 @@ async def test_shorter_is_shorter_and_undo_brings_it_back(explorer_client, heard
     assert r.status_code == 200 and "nothing to undo" in r.json()["messages"][-1]["text"]
 
 
+async def test_undo_said_with_something_else_does_both(explorer_client, heard, cafes):
+    """ "Never mind that, a cafe instead": the café was thrown away with the undo."""
+    heard(
+        [says("set_distance", number=30)],
+        [says("undo"), says("set_stops", kind="CAFE", number=1)],
+        [says("undo")],
+        [says("undo"), says("cannot", place="avoid traffic lights")],
+        [says("undo"), says("set_distance", number=12)],
+    )
+    first = await plan(explorer_client, distanceKm=18, loop=True)
+    longer = await say(explorer_client, first, "30 km")
+    both = await say(explorer_client, longer, "undo that and add a cafe")
+    assert both["state"]["distanceKm"] == 18 and km(both["options"][0]) == pytest.approx(18, rel=0.1)
+    assert [s["kind"] for s in both["state"]["stops"]] == ["CAFE"]
+    back = await say(explorer_client, both, "undo")
+    assert back["state"] == first["state"] and back["messages"][-1]["text"] == "Back to how it was."
+    assert not back["canUndo"]
+    # With nothing to go back to, the rest is still done or answered.
+    told = await say(explorer_client, back, "undo that, and no traffic lights")
+    assert told["messages"][-1]["text"] == "I can't avoid traffic lights."
+    shorter = await say(explorer_client, told, "undo that, 12 km")
+    assert km(shorter["options"][0]) == pytest.approx(12, rel=0.1)
+
+
+async def test_asking_about_a_stop_that_was_not_found_gives_the_reason(explorer_client, heard):
+    heard([says("ask", topic="stops")])
+    first = await plan(explorer_client, distanceKm=12, loop=True, stops=[{"kind": "PUB"}])
+    told = await say(explorer_client, first, "where is my pub?")
+    assert "No pub" in told["messages"][-1]["text"] and "Ask me for one" not in told["messages"][-1]["text"]
+
+
+@pytest.mark.parametrize(
+    ("like", "kept"),
+    [("lunch", None), ("a pint", None), ("Coffee", None), ("pizza", "pizza"), ("vegan lunch", "vegan lunch"), (None, None)],
+)  # fmt: skip
+def test_the_meal_itself_is_nothing_a_place_must_have(like, kept):
+    read = checked({"op": "set_stops", "kind": "FOOD", "number": 1, **({"like": like} if like else {})})
+    assert read is not None and read.like == kept
+
+
+def test_near_the_start_is_not_a_place():
+    read = checked({"op": "set_stops", "kind": "BAKERY", "near": "the start"})
+    assert read is not None and (read.near, read.part) == (None, "start")
+    read = checked({"op": "set_stops", "kind": "PUB", "after": "start", "before": "the end"})
+    assert read is not None and (read.after, read.before) == (None, None)
+    kept = checked({"op": "set_stops", "kind": "BAKERY", "near": "Mile End"})
+    assert kept is not None and (kept.near, kept.part) == ("Mile End", None)
+
+
 async def test_thanks_changes_nothing(explorer_client, heard):
     heard([])
     first = await plan(explorer_client, distanceKm=10)

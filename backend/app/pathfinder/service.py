@@ -192,16 +192,22 @@ async def message(d: Deps, plan: RidePlan, payload: PlanMessage) -> RidePlan:
     if reading.source != "read":
         _say(plan, "pathfinder", words.NO_READER if reading.source == "unavailable" else words.NOT_READ)
         return plan
-    changes = reading.changes
+    # "Undo that and add a cafe": first back, and then the rest of it said to the plan of before.
+    changes = [c for c in reading.changes if c.op != "undo"]
+    back = len(changes) < len(reading.changes) and _back(plan)
+    if back:
+        before, options = stops.tidied(_state(plan)), await _routes(d, plan)
+    elif reading.changes and not changes:
+        return await undo(d, plan)
     picked = next((c for c in changes if c.op == "choose_option"), None)
     if picked is not None and 1 <= int(picked.number or 0) <= len(options):
         plan.selected_route_id = options[int(picked.number or 1) - 1].id
     shown = next((r for r in options if r.id == plan.selected_route_id), None)
     outcome = await _applied(d, before, changes, _on_screen(shown))
-    if outcome.undo:
-        return await undo(d, plan)
     if outcome.state == before and not outcome.questions and not (outcome.different or outcome.reverse):
         said = [words.cannot_say(c) for c in outcome.cannot]
+        if back:
+            said.insert(0, words.UNDONE)
         if picked is not None and shown is not None:
             said.insert(0, f"{shown.label} it is: {words.km(shown.distance_meters)}.")
         said += [_told(topic, shown) for topic in outcome.asked if shown is not None or topic == "thanks"]
@@ -255,17 +261,21 @@ async def answer(d: Deps, plan: RidePlan, payload: PlanAnswer) -> RidePlan:
 
 
 async def undo(d: Deps, plan: RidePlan) -> RidePlan:
+    _say(plan, "pathfinder", words.UNDONE if _back(plan) else "There is nothing to undo.")
+    await d.db.flush()
+    return plan
+
+
+def _back(plan: RidePlan) -> bool:
+    """The plan as it was before the last change, if there was one."""
     if not plan.undo:
-        _say(plan, "pathfinder", "There is nothing to undo.")
-        return plan
+        return False
     *earlier, last = plan.undo
     plan.undo = earlier
     plan.state, plan.route_ids = last["state"], last["routeIds"]
     plan.selected_route_id = uuid.UUID(last["selected"]) if last["selected"] else None
     plan.questions = []
-    _say(plan, "pathfinder", "Back to how it was.")
-    await d.db.flush()
-    return plan
+    return True
 
 
 def choose(plan: RidePlan, route_id: uuid.UUID) -> RidePlan:

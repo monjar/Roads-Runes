@@ -514,6 +514,11 @@ def tell(
     if topic == "surface":
         parts = [f"{percent(shares.get(k, 0.0))} {SURFACE_NAMES[k]}" for k in ("road", "gravel", "offroad")]
         return f"{name} is {listed(parts)}, with {percent(shares.get('bikeLanes', 0.0))} on bike lanes."
+    if topic == "stops" and not stops:
+        # One asked for and not found is not one nobody asked for.
+        missing = [told_with_why(c) for c in listed_checks if c["kind"] == "stop" and not c["met"]]
+        if missing:
+            return " ".join(missing)
     if topic == "stops":
         return f"{name} stops at {listed(stops)}." if stops else f"{name} has no stops yet. Ask me for one."
     short = [told_with_why(c) for c in listed_checks if not c["met"]]
@@ -523,6 +528,7 @@ def tell(
     return f"{name} does all you asked: {'; '.join(done)}." if done else f"{name} suits how you usually ride."
 
 
+UNDONE = "Back to how it was."
 NOTHING_TO_CHANGE = "Tell me what to change, like “shorter”, “a pub after the park” or “avoid main roads”."
 NO_READER = "I can't read messages right now. The buttons above still work."
 NOT_READ = "I couldn't read that just now. Try again, or use the buttons above."

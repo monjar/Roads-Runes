@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -593,3 +594,21 @@ async def test_a_place_taken_out_and_ridden_round_in_one_message_stays():
         out = await applied(state, *said)
         assert [(p.id, p.around.laps) for p in out.state.checkpoints] == [("park", 2)]
         assert out.state.stops[0].at.after == "park" and not out.cannot
+
+
+async def test_out_to_a_park_round_it_and_home_goes_there_once():
+    async def find(said: str) -> places.Answer:
+        return places.Answer(place=Pin(name=said, **at(10, 2000)))
+
+    out_and_home = [
+        Change("set_destination", place="Elm Park"),
+        Change("laps_around", place="Elm Park", number=1),
+        Change("set_stops", kind="PUB", number=1, after="Elm Park"),
+        Change("set_loop", yes=True),
+    ]
+    out = await edits.apply(BLANK, out_and_home, find, None)
+    assert out.state.destination is None and [p.name for p in out.state.checkpoints] == ["Elm Park"]
+    assert out.state.is_loop and out.state.stops[0].says == "after Elm Park"
+    # One that ends somewhere else still does.
+    on = [replace(out_and_home[0], place="Elm Halt"), out_and_home[1]]
+    assert (await edits.apply(BLANK, on, find, None)).state.destination.name == "Elm Halt"

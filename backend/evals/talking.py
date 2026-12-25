@@ -113,17 +113,23 @@ async def conversation(claude: Claude, talk: Talk) -> str | None:
         at = f"turn {number}, {turn.said!r}: "
         if reading.source != "read":
             return at + reading.source
+        # As the app does: back first, and then whatever else was said.
+        changes = [ch for ch in reading.changes if ch.op != "undo"]
+        undone = len(changes) < len(reading.changes)
+        if undone and before:
+            state = before.pop()
+            shown = [] if state.empty else _shown(state)
         screen = None
         if shown:
             stops = {w.kind: [f"{w.kind}-{n}" for n in range(w.count)] for w in state.stops}
             screen = edits.OnScreen(shown[0]["km"] * 1000, stops)
-        out = await edits.apply(state, reading.changes, _find, screen)
+        out = await edits.apply(state, changes, _find, screen)
         wants = dict(turn.now)
         did = {
             "cannot": bool(out.cannot),
             "asked": out.asked[0] if out.asked else None,
             "choose": out.choose,
-            "undo": out.undo,
+            "undo": undone,
             "different": out.different or out.state.refusedStops != state.refusedStops,
             "reverse": out.reverse,
             "question": bool(out.questions),
@@ -132,15 +138,12 @@ async def conversation(claude: Claude, talk: Talk) -> str | None:
             want = wants.pop(what, type(have)() if isinstance(have, bool) else None)
             if want is not ANY and have != want:
                 return at + f"{what} is {have!r}, not {want!r} ({out.cannot or [c.op for c in reading.changes]})"
-        after = before.pop() if out.undo and before else out.state
-        if out.undo:
-            want_now = picture(after)
-        else:
-            unknown = wants.keys() - picture(state).keys()
-            assert not unknown, f"no such thing in a plan: {unknown}"
-            want_now = {**picture(state), **wants}
-            if out.state != state:
-                before.append(state)
+        after = out.state
+        unknown = wants.keys() - picture(state).keys()
+        assert not unknown, f"no such thing in a plan: {unknown}"
+        want_now = {**picture(state), **wants}
+        if after != state:
+            before.append(state)
         have_now = picture(after)
         wrong = [f"{k} is {have_now[k]!r}, not {want_now[k]!r}" for k in have_now if not same(have_now[k], want_now[k])]
         if wrong:

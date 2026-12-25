@@ -53,7 +53,6 @@ class Outcome:
     choose: int | None = None
     different: bool = False
     reverse: bool = False
-    undo: bool = False
     # What the rider asked about the ride on screen, rather than of it.
     asked: list[str] = field(default_factory=list)
     # The pins that names said in this message became.
@@ -119,6 +118,10 @@ def _kept(state: PlanState, changes: list[Change]) -> list[Change]:
     """ "Two laps of the park instead" may come as the park taken out and ridden round. It
     stays, as the pin it is: a pub after the park is placed by that pin."""
     ridden = [c.place for c in changes if c.place and c.op in ("ride_around", "laps_around")]
+    if any(c.op == "set_loop" and c.yes for c in changes):
+        # "Out to the park, once round it and home" goes to the park once, not twice.
+        named = {" ".join(words(said)) for said in ridden}
+        changes = [c for c in changes if c.op != "set_destination" or " ".join(words(c.place or "")) not in named]
     stay = [p for p in state.checkpoints if any(_names(p, said) for said in ridden)]
     return [c for c in changes if c.op != "remove_checkpoint" or not any(_names(p, c.place or "") for p in stay)]
 
@@ -142,8 +145,6 @@ async def _one(
 ) -> None:
     s = out.state
     match change.op:
-        case "undo":
-            out.undo = True
         case "start_over":
             quest = [p for p in s.checkpoints if p.quest]
             out.state = PlanState(here=s.here, activity=s.activity, bikeId=s.bikeId, checkpoints=quest)

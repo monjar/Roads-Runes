@@ -23,9 +23,9 @@ what it cost.
 
 | Part | Cases | What it asks |
 |---|---|---|
-| `test_messages.py` | about 400 | One sentence, and the changes it should be read as. In groups: typing in a hurry, other languages, lengths, where a stop goes, roads, changes of mind, wishes nobody can grant, tricks and so on |
+| `test_messages.py` | about 410 | One sentence, and the changes it should be read as. In groups: typing in a hurry, other languages, lengths, where a stop goes, roads, changes of mind, wishes nobody can grant, tricks and so on |
 | `test_talks.py` | 30 | A conversation of three to seven messages. After each one the whole plan is compared, so what a message did not mention has to be as it was |
-| `test_rides.py` | 29 | What is typed, through the whole planner: is the pub after the park, is the length kept, is there a reason when something is missing |
+| `test_rides.py` | 31 | What is typed, through the whole planner: is the pub after the park, is the length kept, is there a reason when something is missing |
 
 The rides use the test router and a made-up map, so they do not say whether real roads are any
 good. `scripts/pathfinder_benchmark.py` does that.

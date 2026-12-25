@@ -232,6 +232,15 @@ def grows_turn_by_turn(made: list[Made]) -> None:
     assert last["state"]["quiet"] and last["canUndo"]
 
 
+def undone_and_more(made: list[Made]) -> None:
+    ride = every(made[-1])[0]
+    assert close(km(ride), 20) and len(kinds(ride)["CAFE"]) == 1, (km(ride), kinds(ride))
+
+
+def lunch_is_not_doubted(made: list[Made]) -> None:
+    assert not unmet(every(made[-1])[0]), made[-1]["options"][0]["checks"]
+
+
 SCENES = [
     Scene("a loop in the park, then a pub", ["Ride a loop in Richmond Park and then stop at a pub after the park"], pub_after_the_park),
     Scene("the park, a pub and the station", ["A ride to Richmond Park, a loop round the park, then a pub and end at Richmond station"], to_the_station_by_way_of_the_park),
@@ -239,6 +248,8 @@ SCENES = [
     Scene("a cafe and then a pub", ["30 km loop, a cafe on the way out and a pub after it"], cafe_then_pub),
     Scene("two nice cafes, same length", ["a 20 km loop", "Make it go through 2 nice cafes"], two_cafes_kept_to_length),
     Scene("shorter, and undone", ["a 25 km loop", "shorter", "undo that"], shorter_and_back),
+    Scene("undone, and something else instead", ["a 20 km loop", "make it 35 km", "undo that and add a cafe"], undone_and_more),
+    Scene("lunch and a pint", ["30 km loop, lunch halfway and a pint near the end"], lunch_is_not_doubted),
     Scene("there and back", ["to Tower Bridge and back"], there_and_back),
     Scene("one way", ["take me to Tower Bridge"], one_way),
     Scene("three places in order", ["through Greenwich Park, then Victoria Park, then Hyde Park"], places_in_order),
