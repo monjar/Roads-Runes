@@ -79,6 +79,11 @@ class EngineRequest:
     location_types: list[str] | None = None
     # Places the route should not pass (a way back that must not retrace the way out).
     exclude_points: list[tuple[float, float]] = field(default_factory=list)
+    # Ground to go round: (lat, lon, metres). Only our own router can.
+    exclude_areas: list[tuple[float, float, float]] = field(default_factory=list)
+    # One guess of many, by way of points nobody asked for (the Pathfinder's). When the
+    # engine says there is no such ride, that is the answer: nobody else is asked.
+    guess: bool = False
     # Per point, how far from it the engine may look for a road; None is its default.
     search_cutoff_m: list[float | None] | None = None
 
@@ -233,7 +238,8 @@ class GraphHopperClient:
         would refuse every request, so the other engine takes them all.
         """
         try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
+            # Long enough for a suspended machine to resume (up to 4 s), not for a cold start (27 s).
+            async with httpx.AsyncClient(timeout=6.0) as client:
                 r = await client.get(f"{self.base_url}/info")
             info = r.json() if r.status_code == 200 else {}
         except (httpx.HTTPError, ValueError):
@@ -264,13 +270,18 @@ class GraphHopperClient:
                 "bike_network",
                 "average_slope",
                 CYCLE_LANE_FIELD,
+                "street_name",
+                "street_ref",
             ],
             "ch.disable": True,
         }
         if request.custom_model:
             body["custom_model"] = request.custom_model
-        if request.exclude_points:
-            body["custom_model"] = _avoiding(body.get("custom_model"), request.exclude_points)
+        if request.exclude_points or request.exclude_areas:
+            body["custom_model"] = _avoiding(
+                body.get("custom_model"),
+                [(lat, lon, AVOID_HALF_SIDE_M) for lat, lon in request.exclude_points] + request.exclude_areas,
+            )
         # GraphHopper has one switch for "no turning back at the points between".
         if THROUGH_TYPES & set(request.types()):
             body["pass_through"] = True
@@ -293,7 +304,8 @@ class GraphHopperClient:
             log.error(EVENT_ROUTE_GENERATION_FAILED, engine="graphhopper", error=str(exc))
             raise RoutingUnavailable(str(exc)) from exc
         if response.status_code != 200:
-            log.error(
+            # A guess at a point on a fell or an island is refused every day.
+            (log.debug if request.guess and response.status_code == 400 else log.error)(
                 EVENT_ROUTE_GENERATION_FAILED,
                 engine="graphhopper",
                 status=response.status_code,
@@ -351,13 +363,13 @@ def _with_cycle_lanes(details: dict[str, Any]) -> dict[str, Any]:
 AVOID_HALF_SIDE_M = 25.0
 
 
-def _avoiding(model: dict[str, Any] | None, points: list[tuple[float, float]]) -> dict[str, Any]:
-    """A custom model that all but forbids small squares around each point."""
+def _avoiding(model: dict[str, Any] | None, squares: list[tuple[float, float, float]]) -> dict[str, Any]:
+    """A custom model that all but forbids a square around each point: (lat, lon, half its side)."""
     model = dict(model or {})
     features = []
-    for index, (lat, lon) in enumerate(points):
-        dlat = AVOID_HALF_SIDE_M / 111_320
-        dlon = AVOID_HALF_SIDE_M / (111_320 * max(0.2, math.cos(math.radians(lat))))
+    for index, (lat, lon, half) in enumerate(squares):
+        dlat = half / 111_320
+        dlon = half / (111_320 * max(0.2, math.cos(math.radians(lat))))
         ring = [
             [lon - dlon, lat - dlat],
             [lon + dlon, lat - dlat],
@@ -374,7 +386,7 @@ def _avoiding(model: dict[str, Any] | None, points: list[tuple[float, float]]) -
             }
         )
     model["areas"] = {"type": "FeatureCollection", "features": features}
-    condition = " || ".join(f"in_avoid{index}" for index in range(len(points)))
+    condition = " || ".join(f"in_avoid{index}" for index in range(len(squares)))
     model["priority"] = [*model.get("priority", []), {"if": condition, "multiply_by": "0.05"}]
     return model
 
@@ -573,12 +585,15 @@ class RegionalRouter:
     when every point, and for a loop the circle it may sweep, lies inside the graph; if
     GraphHopper fails anyway the fallback answers.
 
-    A GraphHopper that is down, at boot or later, is left alone for `REST_S` and then
+    A GraphHopper that is down is left alone for `REST_S` and then
     asked again, so one restart costs a plan a moment and never the machine its router.
+    One not heard from for `QUIET_S` may have gone to sleep: it is asked first, and plans
+    go to the fallback if it does not answer soon.
     """
 
     name = "regional"
     REST_S = 30.0
+    QUIET_S = 120.0
 
     def __init__(
         self, local: RoutingEngine, bbox: tuple[float, float, float, float] | None, fallback: RoutingEngine
@@ -586,7 +601,8 @@ class RegionalRouter:
         self.local = local
         self.bbox = bbox  # (min_lon, min_lat, max_lon, max_lat); None until GraphHopper says
         self.fallback = fallback
-        self._resting_until = 0.0 if bbox else time.monotonic() + self.REST_S
+        self._resting_until = 0.0
+        self._heard_at = time.monotonic()
 
     async def healthy(self) -> bool:
         return await self.local.healthy() or await self.fallback.healthy()
@@ -604,26 +620,33 @@ class RegionalRouter:
         return True
 
     async def route(self, request: EngineRequest) -> list[EngineRoute]:
-        if await self._awake() and self.covers(request):
+        if await self.awake() and self.covers(request):
             try:
-                return await self.local.route(request)
+                routes = await self.local.route(request)
+                self._heard_at = time.monotonic()
+                return routes
             except RoutingUnavailable as exc:
+                if exc.no_path and request.guess:
+                    raise
                 if not exc.no_path:
                     self._resting_until = time.monotonic() + self.REST_S
                 log.warning("local_routing_failed_using_fallback", engine=self.local.name, error=str(exc)[:300])
         return await self.fallback.route(request)
 
-    async def _awake(self) -> bool:
-        if time.monotonic() < self._resting_until:
+    async def awake(self) -> bool:
+        """Whether GraphHopper is there to be asked. Asking is also what wakes it."""
+        now = time.monotonic()
+        if now < self._resting_until:
             return False
-        if self.bbox is None:
+        if self.bbox is None or now - self._heard_at > self.QUIET_S:
             # Set first, so that plans arriving together do not all go and ask.
-            self._resting_until = time.monotonic() + self.REST_S
-            self.bbox = await self.local.bbox()
-            if self.bbox:
-                self._resting_until = 0.0
-                log.info("local_routing_found", engine=self.local.name, bbox=self.bbox)
-        return self.bbox is not None
+            self._resting_until = now + self.REST_S
+            box = await self.local.bbox()
+            if box is None:
+                return False
+            self.bbox, self._resting_until, self._heard_at = box, 0.0, time.monotonic()
+            log.info("local_routing_found", engine=self.local.name, bbox=box)
+        return True
 
     async def details(self, route: EngineRoute, request: EngineRequest) -> EngineRoute:
         engine = self.local if route.engine == self.local.name else self.fallback

@@ -212,9 +212,16 @@ public actor APIClient: RoadsAndRunesAPI {
             let tokens = AuthTokens(response: response)
             tokenStore.save(tokens)
             return tokens
-        } catch {
-            tokenStore.clear()
-            throw APIError.unauthenticated
+        } catch let error as APIError {
+            // Only the server's own refusal ends the session. No signal, a server being
+            // restarted or a café's login page says nothing about the rider's token.
+            switch error {
+            case .unauthenticated, .server(_, _, 400), .server(_, _, 403), .server(_, _, 422):
+                tokenStore.clear()
+                throw APIError.unauthenticated
+            default:
+                throw error
+            }
         }
     }
 
@@ -373,6 +380,16 @@ public actor APIClient: RoadsAndRunesAPI {
     public func downloadRouteExport(id: UUID, format: RouteExportFormat) async throws -> URL {
         try await download(Endpoints.routeExport(id: id, format: format), fallbackName: "route.\(format.rawValue)")
     }
+
+    // MARK: Plans
+
+    public func createPlan(_ request: PlanCreateRequest) async throws -> RidePlan { try await self.request(try Endpoints.createPlan(request)) }
+    public func plan(id: UUID) async throws -> RidePlan { try await request(Endpoints.plan(id: id)) }
+    public func changePlan(id: UUID, _ request: PlanChangeRequest) async throws -> RidePlan { try await self.request(try Endpoints.changePlan(id: id, request)) }
+    public func tellPlan(id: UUID, _ request: PlanMessageRequest) async throws -> RidePlan { try await self.request(try Endpoints.tellPlan(id: id, request)) }
+    public func answerPlan(id: UUID, _ request: PlanAnswerRequest) async throws -> RidePlan { try await self.request(try Endpoints.answerPlan(id: id, request)) }
+    public func undoPlan(id: UUID) async throws -> RidePlan { try await request(Endpoints.undoPlan(id: id)) }
+    public func selectPlanRoute(id: UUID, routeId: UUID) async throws -> RidePlan { try await request(try Endpoints.selectPlanRoute(id: id, PlanSelectRequest(routeId: routeId))) }
 
     // MARK: Rides
 

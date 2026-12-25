@@ -28,6 +28,7 @@ async def build_state(app: FastAPI, settings: Settings) -> None:
     app.state.settings = settings
     await flag_overrides.refresh(force=True)
     app.state.llm = build_llm(settings)
+    app.state.pathfinder_llm = build_llm(settings, settings.pathfinder_model)
     redis_client = None
     if settings.job_queue == "redis" or settings.environment in ("staging", "production"):
         import redis.asyncio as redis

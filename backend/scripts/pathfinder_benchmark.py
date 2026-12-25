@@ -2,6 +2,7 @@
 
 Usage (against a running API with developer sign-in, never production):
     python scripts/pathfinder_benchmark.py [--api http://127.0.0.1:8000/api/v1] [--only loop] [--json out.json]
+    python scripts/pathfinder_benchmark.py --old     (the planner before 0.10.0, POST /routes/generate)
 
 Each case sets some inputs and leaves the rest out: every one is optional. What is
 scored is the line that came back, not what the planner says of it:
@@ -119,6 +120,28 @@ def body(c: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def plan_body(c: dict[str, Any]) -> dict[str, Any]:
+    """The same wishes as a plan: `POST /plans`."""
+    old = body(c)
+    prefs = old.get("preferences", {})
+    here = {"latitude": CUTTY[0], "longitude": CUTTY[1]}
+    state: dict[str, Any] = {
+        "here": here,
+        "activity": "RIDE",
+        "start": old["origin"] if "start" in c else None,
+        "destination": old.get("destination"),
+        "checkpoints": old.get("waypoints", []),
+        "distanceKm": old.get("distanceTargetKm"),
+        "loop": old.get("loop"),
+        "surface": {
+            "gravel": 0.7 if "gravelPreference" in prefs else None,
+            "bikeLanes": 0.7 if "cyclewayPreference" in prefs else None,
+        },
+        "quiet": 1.0 if "trafficAversion" in prefs else None,
+    }
+    return {"state": state, "text": c.get("say")}
+
+
 def closest(route: dict[str, Any], place: tuple[float, float]) -> float:
     return min(haversine_m(place[0], place[1], p[1], p[0]) for p in route["coordinates"])
 
@@ -173,6 +196,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--api", default="http://127.0.0.1:8000/api/v1")
     parser.add_argument("--only", default="")
+    parser.add_argument("--old", action="store_true", help="ask the planner before 0.10.0")
     parser.add_argument("--together", type=int, default=3, help="requests at once (1 for honest timings)")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
@@ -189,20 +213,28 @@ async def main() -> None:
         async def ask(payload: dict[str, Any]) -> tuple[float, httpx.Response]:
             async with limit:
                 began = time.monotonic()
-                answer = await http.post("/routes/generate", json=payload)
+                answer = await http.post("/routes/generate" if args.old else "/plans", json=payload)
                 return time.monotonic() - began, answer
 
         async def run(c: dict[str, Any]) -> dict[str, Any]:
             row: dict[str, Any] = {"case": c["name"], "wantsKm": c.get("km")}
-            row["seconds"], answer = await ask(body(c))
+            wishes = body if args.old else plan_body
+            row["seconds"], answer = await ask(wishes(c))
             row["seconds"] = round(row["seconds"], 1)
             row["status"] = answer.status_code
-            if answer.status_code != 200:
+            if answer.status_code not in (200, 201):
                 row["musts"] = [] if c.get("unclear") else [f"HTTP {answer.status_code} {answer.text[:80]}"]
                 return row
             data = answer.json()
-            routes = data["alternatives"]
-            row["options"], row["engine"] = len(routes), data["engine"]
+            routes = data["alternatives"] if args.old else [o["route"] for o in data["options"]]
+            row["options"], row["engine"] = len(routes), routes[0]["engine"] if routes else None
+            if not args.old:
+                row["said"] = data["messages"][-1]["text"] if data["messages"] else ""
+                row["unmet"] = [k["text"] for k in data["options"][0]["checks"] if not k["met"]] if routes else []
+            if not routes:
+                asked = "; ".join(q["text"] for q in data["questions"]) or row["said"]
+                row["musts"] = [] if c.get("unclear") else [f"no ride: {asked}"]
+                return row
             row["km"] = [round(r["distanceMeters"] / 1000, 1) for r in routes]
             row["musts"] = misses(c, routes[0])
             if c.get("unclear"):
@@ -210,11 +242,10 @@ async def main() -> None:
             if c.get("km"):
                 row["offBy"] = round(abs(row["km"][0] - c["km"]) / c["km"], 2)
             if "more" in c:
-                plain = {k: v for k, v in body(c).items() if k not in ("preferences", "request")}
-                if "say" in c:
-                    plain |= {"distanceTargetKm": c["km"], "loop": True}
-                _, other = await ask(plain)
-                before = share(other.json()["alternatives"][0], c["more"]) if other.status_code == 200 else 0.0
+                _, other = await ask(wishes({k: v for k, v in c.items() if k not in ("say", "prefs")}))
+                found = other.json()
+                first = found["alternatives"][0] if args.old else found["options"][0]["route"]
+                before = share(first, c["more"])
                 row["surface"] = [c["more"], round(before, 2), round(share(routes[0], c["more"]), 2)]
             return row
 

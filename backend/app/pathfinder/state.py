@@ -1,0 +1,126 @@
+"""What a rider wants from a ride, with everything optional.
+
+A `PlanState` is the whole of a plan. Unset means unset: nothing here is filled in with a
+default on the way, because "25 km" nobody asked for is how a ride to a pub came back as a
+tour. What the rider left open, the rider's profile and the roads decide, and the answer
+says so.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Literal
+
+from pydantic import Field
+
+from app.core.activity import Activity
+from app.core.schemas import APIModel, Coordinate
+
+StopKind = Literal["PUB", "CAFE", "FOOD", "VIEWPOINT", "NATURE", "HISTORICAL", "CULTURAL", "LANDMARK", "TRAIL"]
+SurfaceKind = Literal["road", "bikeLanes", "gravel", "offroad"]
+SURFACES: tuple[SurfaceKind, ...] = ("road", "bikeLanes", "gravel", "offroad")
+MAX_CHECKPOINTS = 10
+MAX_STOPS = 8
+
+
+def _pin_id() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+class Pin(APIModel):
+    """A place on the map: tapped, found by name, or an objective of a quest."""
+
+    id: str = Field(default_factory=_pin_id, max_length=40)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    name: str | None = Field(default=None, max_length=120)
+    # A quest's objective: it stays whatever the rider says, or the quest cannot be done.
+    quest: bool = False
+    radiusMeters: float | None = None
+
+    @property
+    def point(self) -> tuple[float, float]:
+        return self.latitude, self.longitude
+
+
+class StopWish(APIModel):
+    """Some places of a kind, whichever suit the ride ("2 nice cafes")."""
+
+    kind: StopKind
+    count: int = Field(default=1, ge=1, le=MAX_STOPS)
+    nice: bool = False
+
+
+class SurfaceWish(APIModel):
+    """How much of the ride should be each, as a share of it; None is "any"."""
+
+    road: float | None = Field(default=None, ge=0, le=1)
+    bikeLanes: float | None = Field(default=None, ge=0, le=1)
+    gravel: float | None = Field(default=None, ge=0, le=1)
+    offroad: float | None = Field(default=None, ge=0, le=1)
+
+    def asked(self) -> dict[str, float]:
+        return {kind: share for kind in SURFACES if (share := getattr(self, kind)) is not None}
+
+
+class Avoided(APIModel):
+    """A road or place to stay off: points on it that a route must miss, or a middle and
+    how far around it. A road known only by its number has neither until a route takes it."""
+
+    name: str = Field(max_length=120)
+    points: list[Coordinate] = Field(default_factory=list, max_length=40)
+    around: Pin | None = None
+    radiusMeters: float | None = Field(default=None, ge=50, le=3000)
+
+
+class PlanState(APIModel):
+    # Where the rider is. Not a wish: it is where the ride starts when nothing says otherwise.
+    here: Coordinate
+    activity: Activity | None = None
+    bikeId: uuid.UUID | None = None
+
+    start: Pin | None = None
+    destination: Pin | None = None
+    checkpoints: list[Pin] = Field(default_factory=list, max_length=MAX_CHECKPOINTS)
+    distanceKm: float | None = Field(default=None, ge=1, le=300)
+    loop: bool | None = None
+    surface: SurfaceWish = Field(default_factory=SurfaceWish)
+
+    stops: list[StopWish] = Field(default_factory=list, max_length=4)
+    # Places offered as stops and turned down ("a different cafe").
+    refusedStops: list[str] = Field(default_factory=list, max_length=60)
+    # 0 to 1, None when nothing was said.
+    quiet: float | None = Field(default=None, ge=0, le=1)
+    hills: float | None = Field(default=None, ge=0, le=1)
+    scenic: float | None = Field(default=None, ge=0, le=1)
+    avoid: list[Avoided] = Field(default_factory=list, max_length=8)
+
+    @property
+    def is_loop(self) -> bool:
+        """Said, or else a ride with somewhere to go goes there and any other comes home."""
+        return self.loop if self.loop is not None else self.destination is None
+
+    @property
+    def begins(self) -> Pin:
+        return self.start or Pin(id="here", latitude=self.here.latitude, longitude=self.here.longitude)
+
+    @property
+    def empty(self) -> bool:
+        """Nothing asked at all: a ride from here, whatever suits this rider."""
+        return self == PlanState(here=self.here, activity=self.activity, bikeId=self.bikeId)
+
+
+class Question(APIModel):
+    """A place the rider named that could be several, or none we can find.
+
+    The plan waits for the answer: a route to somewhere else is not an answer to
+    "take me to the Red Lion".
+    """
+
+    id: str = Field(default_factory=_pin_id)
+    slot: Literal["start", "destination", "checkpoint"]
+    said: str
+    text: str
+    options: list[Pin] = Field(default_factory=list)
+    # Where among the checkpoints it goes; None is last.
+    position: int | None = None

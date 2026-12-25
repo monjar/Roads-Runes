@@ -179,6 +179,24 @@ final class ExportFileTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requests.count, 3, "export, refresh, export again")
     }
 
+    /// Poor signal, or a server being restarted, while the token is renewed: still signed in.
+    func testOnlyARefusalEndsTheSession() async throws {
+        let expired = StubURLProtocol.Reply(status: 401, headers: [:], body: Data(#"{"error":{"code":"UNAUTHENTICATED","message":"Expired"}}"#.utf8))
+        for (status, body, staysIn) in [(502, "Bad gateway", true), (200, "<html>Sign in to the café's Wi-Fi</html>", true), (401, "", false)] {
+            StubURLProtocol.reply { request in
+                request.url?.path.hasSuffix("/auth/refresh") == true ? StubURLProtocol.Reply(status: status, headers: [:], body: Data(body.utf8)) : expired
+            }
+            let (api, store) = client()
+            do {
+                _ = try await api.me()
+                XCTFail("nothing was answered")
+            } catch let error as APIError {
+                if case .unauthenticated = error { XCTAssertFalse(staysIn, "\(status) signed the rider out") } else { XCTAssertTrue(staysIn) }
+            }
+            XCTAssertEqual(store.load() != nil, staysIn, "\(status)")
+        }
+    }
+
     func testWithoutASessionNothingIsAsked() async throws {
         let (api, _) = client(tokens: nil)
         do {

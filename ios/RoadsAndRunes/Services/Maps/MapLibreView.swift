@@ -13,6 +13,8 @@ struct MapMarker: Identifiable, Hashable {
         case chest, collectable, monster, bounty
         /// A legend (0.8.0), drawn larger than anything else, and a lair's middle.
         case legend, lair
+        /// A plan's own places (0.10.0): where it starts, goes through and ends.
+        case planStart, planVia, planEnd
     }
 
     let id: String
@@ -24,6 +26,15 @@ struct MapMarker: Identifiable, Hashable {
     /// What the marker shows (RoadsAndRunesArt): a creature, a chest, a stop's
     /// kind of place. Without one, a marker of its kind shows a plain face.
     var mark: Mark?
+    /// A plan's pin: its number, and whether a finger may move it.
+    var number: Int?
+    var draggable = false
+}
+
+/// Another way to go, drawn quietly beside the chosen route until it is tapped (0.10.0).
+struct MapOption: Identifiable, Hashable {
+    let id: String
+    let path: [Coordinate]
 }
 
 /// A quiet name on the map (0.9.0): a district's, shown only zoomed out.
@@ -78,6 +89,8 @@ struct MapLibreView: UIViewRepresentable {
     /// holes. Drawn instead of `cells` when given; never on the ride screen.
     var inkWash: [[Coordinate]] = []
     var route: [Coordinate] = []
+    /// The rides not chosen, under the one that is.
+    var options: [MapOption] = []
     /// A dashed line that is not a route: the way back to one, or the crow's flight
     /// to where a route will go once it has been drawn.
     var guide: [Coordinate] = []
@@ -102,6 +115,9 @@ struct MapLibreView: UIViewRepresentable {
     var interactive = true
     var onRegionChanged: ((Coordinate, Double) -> Void)?
     var onMarkerTap: ((MapMarker) -> Void)?
+    var onOptionTap: ((String) -> Void)?
+    /// A draggable marker let go somewhere else.
+    var onMarkerMoved: ((MapMarker, Coordinate) -> Void)?
     var camera: MapCamera?
     /// Tap on the map away from markers, with the base-map POI there if any.
     var onMapTap: ((Coordinate, MapFeature?) -> Void)?
@@ -173,6 +189,7 @@ struct MapLibreView: UIViewRepresentable {
         private var lastInkHash = 0
         private var lastRouteHash: Int?
         private var lastGuideHash: Int?
+        private var lastOptionsHash: Int?
         private var lastReachHash: Int?
         private var lastLairHash: Int?
         private var appliedFollowZoom = false
@@ -194,6 +211,7 @@ struct MapLibreView: UIViewRepresentable {
             lastInkHash = 0
             lastRouteHash = nil
             lastGuideHash = nil
+            lastOptionsHash = nil
             lastReachHash = nil
             lastLairHash = nil
             lastRouteColor = nil
@@ -228,6 +246,7 @@ struct MapLibreView: UIViewRepresentable {
             applyFog(style)
             applyInk(style)
             applyRoute(style)
+            applyOptions(style)
             applyGuide(style)
             applyReach(style)
             applyLair(style)
@@ -299,8 +318,10 @@ struct MapLibreView: UIViewRepresentable {
             userMovedMap = true  // the command owns the camera now; don't snap back to `center`
             if camera.fit.count >= 2 {
                 var coords = camera.fit.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                let shape = MLNPolyline(coordinates: &coords, count: UInt(coords.count))
-                mapView.setCamera(mapView.cameraThatFitsShape(shape, direction: 0, edgePadding: camera.padding), animated: true)
+                // Not `cameraThatFitsShape`: it zooms out for the padding but still centres
+                // on the whole map, which puts half a wide ride under a panel.
+                mapView.setVisibleCoordinates(&coords, count: UInt(coords.count), edgePadding: camera.padding, direction: 0, duration: 0.4,
+                                              animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut), completionHandler: nil)
             } else if let center = camera.center {
                 let target = CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude)
                 mapView.setCenter(target, zoomLevel: camera.zoom ?? max(mapView.zoomLevel, 15), animated: true)
@@ -455,6 +476,44 @@ struct MapLibreView: UIViewRepresentable {
                 line.lineCap = NSExpression(forConstantValue: "round")
                 line.lineJoin = NSExpression(forConstantValue: "round")
                 style.addLayer(line)
+            }
+        }
+
+        // MARK: The rides not chosen
+
+        private func applyOptions(_ style: MLNStyle) {
+            guard !parent.options.isEmpty || style.source(withIdentifier: "rr-options") != nil else { return }
+            var hasher = Hasher()
+            for option in parent.options {
+                hasher.combine(option.id)
+                hasher.combine(option.path.count)
+            }
+            let hash = hasher.finalize()
+            guard hash != lastOptionsHash else { return }
+            lastOptionsHash = hash
+            let source = ensureSource(style, id: "rr-options")
+            source.shape = MLNShapeCollectionFeature(shapes: parent.options.compactMap { option -> MLNPolylineFeature? in
+                guard option.path.count >= 2 else { return nil }
+                var coords = option.path.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+                let line = MLNPolylineFeature(coordinates: &coords, count: UInt(coords.count))
+                line.attributes = ["option": option.id]
+                return line
+            })
+            guard style.layer(withIdentifier: "rr-options-line") == nil else { return }
+            let casing = MLNLineStyleLayer(identifier: "rr-options-casing", source: source)
+            casing.lineColor = NSExpression(forConstantValue: UIColor.white.withAlphaComponent(0.9))
+            casing.lineWidth = NSExpression(forConstantValue: 8)
+            let line = MLNLineStyleLayer(identifier: "rr-options-line", source: source)
+            line.lineColor = NSExpression(forConstantValue: UIColor(hex: 0x82796A))
+            line.lineWidth = NSExpression(forConstantValue: 4.5)
+            for layer in [casing, line] {
+                layer.lineCap = NSExpression(forConstantValue: "round")
+                layer.lineJoin = NSExpression(forConstantValue: "round")
+                if let chosen = style.layer(withIdentifier: "rr-route-glow") {
+                    style.insertLayer(layer, below: chosen)
+                } else {
+                    style.addLayer(layer)
+                }
             }
         }
 
@@ -681,6 +740,14 @@ struct MapLibreView: UIViewRepresentable {
                 return rider
             }
             guard let marker = marker(for: annotation) else { return nil }
+            if marker.kind.isPlanPin {
+                let pin = PlanPinView(kind: marker.kind, number: marker.number, movable: marker.draggable)
+                pin.onMoved = { [weak self, weak annotation] in
+                    guard let self, let to = annotation?.coordinate else { return }
+                    self.parent.onMarkerMoved?(marker, Coordinate(latitude: to.latitude, longitude: to.longitude))
+                }
+                return pin
+            }
             let identifier = "marker-\(marker.kind.rawValue)-\(marker.mark?.id ?? "none")\(marker.inReach ? "-reach" : "")"
             return mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
                 ?? MarkerAnnotationView(reuseIdentifier: identifier, kind: marker.kind, inReach: marker.inReach, mark: marker.mark)
@@ -704,19 +771,31 @@ struct MapLibreView: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard gesture.state == .ended, let mapView = gesture.view as? MLNMapView, let onMapTap = parent.onMapTap else { return }
+            guard gesture.state == .ended, let mapView = gesture.view as? MLNMapView else { return }
             let point = gesture.location(in: mapView)
             // A tap on a marker is handled by didSelect; don't also treat it as a map tap.
             for entry in markers.values {
                 let at = mapView.convert(entry.annotation.coordinate, toPointTo: mapView)
                 if hypot(at.x - point.x, at.y - point.y) < 22 { return }
             }
+            if let onOptionTap = parent.onOptionTap, !parent.options.isEmpty {
+                let finger = CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32)
+                let hit = mapView.visibleFeatures(in: finger, styleLayerIdentifiers: ["rr-options-line"]).first
+                if let id = hit?.attribute(forKey: "option") as? String { return onOptionTap(id) }
+            }
+            guard let onMapTap = parent.onMapTap else { return }
             let coordinate = mapView.convert(point, toCoordinateFrom: mapView)
             onMapTap(Coordinate(latitude: coordinate.latitude, longitude: coordinate.longitude), poi(at: point, in: mapView))
         }
 
         @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
             guard gesture.state == .began, let mapView = gesture.view as? MLNMapView else { return }
+            // A finger held on a pin is picking the pin up, not dropping another.
+            let point = gesture.location(in: mapView)
+            for entry in markers.values where entry.marker.draggable {
+                let at = mapView.convert(entry.annotation.coordinate, toPointTo: mapView)
+                if hypot(at.x - point.x, at.y - point.y) < 28 { return }
+            }
             let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
             parent.onLongPress?(Coordinate(latitude: coordinate.latitude, longitude: coordinate.longitude))
         }
@@ -776,6 +855,7 @@ final class MarkerAnnotationView: MLNAnnotationView {
     private static func size(_ kind: MapMarker.Kind) -> CGFloat {
         switch kind {
         case .legend: return 50
+        case .planStart, .planVia, .planEnd: return 36
         case .monster, .bounty, .chest, .questActive, .stopActive, .place: return 38
         case .lair: return 34
         case .collectable, .quest, .objective, .objectiveDone, .stop: return 32
@@ -798,7 +878,63 @@ final class MarkerAnnotationView: MLNAnnotationView {
         case .objectiveDone: return .token(.flag, ring: .sage)
         case .discovery: return .mystery
         case .stop, .stopActive, .poi, .result: return .place("PLACE")
-        case .place: return .token(.pin, ring: .terracotta)
+        case .place, .planStart, .planVia, .planEnd: return .token(.pin, ring: .terracotta)
+        }
+    }
+}
+
+extension MapMarker.Kind {
+    var isPlanPin: Bool { self == .planStart || self == .planVia || self == .planEnd }
+}
+
+/// One of a plan's own places (0.10.0): a flag where it starts and ends, a number for
+/// each place it goes through. Held, it lifts off the map and goes where the finger goes.
+final class PlanPinView: MLNAnnotationView {
+    var onMoved: (() -> Void)?
+    private let face = UILabel()
+
+    init(kind: MapMarker.Kind, number: Int?, movable: Bool) {
+        super.init(reuseIdentifier: nil)
+        frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        face.frame = bounds.insetBy(dx: 5, dy: 5)
+        face.textAlignment = .center
+        face.textColor = UIColor(hex: 0xF5EAD8)
+        face.font = UIFont(name: Theme.Fonts.figtreeBold, size: 16) ?? .boldSystemFont(ofSize: 16)
+        face.backgroundColor = kind == .planStart ? UIColor(hex: 0x56633F) : UIColor(hex: 0x201E1D)
+        face.layer.cornerRadius = 17
+        face.layer.borderColor = UIColor(hex: 0xF5EAD8).cgColor
+        face.layer.borderWidth = 2.5
+        face.layer.masksToBounds = true
+        switch kind {
+        case .planVia: face.text = number.map(String.init) ?? "•"
+        default:
+            let flag = NSTextAttachment()
+            let size = UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)
+            flag.image = UIImage(systemName: kind == .planStart ? "flag.fill" : "flag.checkered", withConfiguration: size)?
+                .withTintColor(UIColor(hex: 0xF5EAD8), renderingMode: .alwaysOriginal)
+            face.attributedText = NSAttributedString(attachment: flag)
+        }
+        addSubview(face)
+        layer.shadowColor = UIColor(hex: 0x201E1D).cgColor
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 3
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+        isDraggable = movable
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func setDragState(_ dragState: MLNAnnotationViewDragState, animated: Bool) {
+        super.setDragState(dragState, animated: animated)
+        switch dragState {
+        case .starting:
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            UIView.animate(withDuration: 0.15) { self.face.transform = CGAffineTransform(translationX: 0, y: -14).scaledBy(x: 1.25, y: 1.25) }
+        case .ending, .canceling:
+            UIView.animate(withDuration: 0.15) { self.face.transform = .identity }
+            // The annotation takes its new place as this returns.
+            if dragState == .ending { DispatchQueue.main.async { [weak self] in self?.onMoved?() } }
+        default: break
         }
     }
 }

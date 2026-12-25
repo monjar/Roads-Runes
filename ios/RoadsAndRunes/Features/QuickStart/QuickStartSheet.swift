@@ -11,6 +11,7 @@ struct QuickStartSheet: View {
     let coordinator: QuickStartCoordinator
     /// "Send to Garmin": the route as a FIT course, through the share sheet.
     @State private var export: ExportRequest?
+    @State private var changing = false
 
     private var units: Units { container.session.units }
 
@@ -20,7 +21,7 @@ struct QuickStartSheet: View {
             switch coordinator.phase {
             case .failed(let line):
                 // The plain error, then the planner to do it by hand.
-                RoutePlannerView(quest: nil)
+                PathfinderView()
                     .safeAreaInset(edge: .top, spacing: 0) {
                         ErrorLine(text: line)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,6 +43,13 @@ struct QuickStartSheet: View {
         .presentationDetents(coordinator.request?.isRoam == true ? [.height(300)] : [.large])
         .presentationDragIndicator(.visible)
         .sheet(item: $export) { ExportFileSheet(request: $0) }
+        .fullScreenCover(isPresented: $changing) {
+            if let plan = coordinator.plan, let ride = plan.ride { PathfinderView(.plan(ride, title: plan.title, quarry: plan.quarryId)) }
+        }
+        // A ride started from the planner: this card would stand in front of its screen.
+        .onChange(of: container.rideRecorder.isActive) { _, riding in
+            if riding { coordinator.dismiss() }
+        }
     }
 
     // MARK: Planning
@@ -130,6 +138,11 @@ struct QuickStartSheet: View {
                 RouteCard(route: shown, selected: true, units: units, badge: badge)
                     .accessibilityIdentifier("quickStart.route")
                 RouteDetailPanel(route: shown, units: units, camera: MapCamera(fit: shown.path, padding: UIEdgeInsets(top: 26, left: 22, bottom: 46, right: 22)))
+                if plan.ride != nil {
+                    Button { changing = true } label: { Label("Change route", systemImage: "slider.horizontal.3") }
+                        .buttonStyle(.surfacePill)
+                        .accessibilityIdentifier("quickStart.change")
+                }
                 // Never a sealed quest's route: it would give the goal away.
                 if !sealed, !container.rideRecorder.isActive {
                     Button { export = .garminCourse(routeId: plan.route.id) } label: {

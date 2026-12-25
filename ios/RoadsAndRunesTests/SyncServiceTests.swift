@@ -25,12 +25,12 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func refresh(_ request: RefreshRequest) async throws -> TokenResponse { try await inner.refresh(request) }
     func devSignIn(_ request: DevSignInRequest) async throws -> TokenResponse { try await inner.devSignIn(request) }
     func logout() async throws { try await inner.logout() }
-    func me() async throws -> User { try await inner.me() }
+    func me() async throws -> User { try reach(); return try await inner.me() }
     func updateMe(_ update: UserUpdate) async throws -> User { try await inner.updateMe(update) }
     func profile(userId: UUID) async throws -> PublicProfile { try await inner.profile(userId: userId) }
     func classes() async throws -> [ClassInfo] { try await inner.classes() }
     func createCharacter(_ request: CharacterCreate) async throws -> Character { try await inner.createCharacter(request) }
-    func character() async throws -> Character { try await inner.character() }
+    func character() async throws -> Character { try reach(); return try await inner.character() }
     func searchUsers(query: String) async throws -> [FriendSummary] { try await inner.searchUsers(query: query) }
     func storyArcs() async throws -> [StoryArc] { try await inner.storyArcs() }
     func changeClass(_ request: CharacterClassChange) async throws -> Character { try await inner.changeClass(request) }
@@ -97,6 +97,13 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func completeQuest(id: UUID, rideId: UUID?) async throws -> QuestCompletion { try await inner.completeQuest(id: id, rideId: rideId) }
     func abandonQuest(id: UUID) async throws -> Quest { try await inner.abandonQuest(id: id) }
     func generateRoutes(_ request: RouteGenerateRequest) async throws -> RouteGenerateResponse { try await inner.generateRoutes(request) }
+    func createPlan(_ request: PlanCreateRequest) async throws -> RidePlan { try await inner.createPlan(request) }
+    func plan(id: UUID) async throws -> RidePlan { try await inner.plan(id: id) }
+    func changePlan(id: UUID, _ request: PlanChangeRequest) async throws -> RidePlan { try await inner.changePlan(id: id, request) }
+    func tellPlan(id: UUID, _ request: PlanMessageRequest) async throws -> RidePlan { try await inner.tellPlan(id: id, request) }
+    func answerPlan(id: UUID, _ request: PlanAnswerRequest) async throws -> RidePlan { try await inner.answerPlan(id: id, request) }
+    func undoPlan(id: UUID) async throws -> RidePlan { try await inner.undoPlan(id: id) }
+    func selectPlanRoute(id: UUID, routeId: UUID) async throws -> RidePlan { try await inner.selectPlanRoute(id: id, routeId: routeId) }
     func route(id: UUID) async throws -> RouteOption { try await inner.route(id: id) }
     func routePackage(id: UUID) async throws -> RoutePackage { try await inner.routePackage(id: id) }
     func questRoute(id: UUID, from origin: Coordinate?) async throws -> RouteOption { try await inner.questRoute(id: id, from: origin) }

@@ -211,15 +211,35 @@ def _detail_fractions(coords: list[list[float]], detail: list[list[Any]], mapper
     return {k: round(v / total, 3) for k, v in acc.items()}
 
 
-def surface_composition(coords: list[list[float]], surface_detail: list[list[Any]] | None) -> dict[str, float]:
+OFF_ROAD_CLASSES = ("track", "bridleway", "path")
+
+
+def surface_kinds(
+    coords: list[list[float]], surface_detail: list[list[Any]] | None, roads: list[list[Any]] | None = None
+) -> list[str]:
+    """What each segment is ridden on. A track or path nobody has written a surface down
+    for is a trail: it is seldom tarmac, and the router's weights say the same."""
+    kinds = _spread(surface_detail, max(0, len(coords) - 1))
+    ways = _spread(roads, len(kinds))
+    out = []
+    for value, way in zip(kinds, ways, strict=True):
+        bucket = "unknown" if value is None else _bucket(value)
+        out.append("trail" if bucket == "unknown" and str(way).lower() in OFF_ROAD_CLASSES else bucket)
+    return out
+
+
+def surface_composition(
+    coords: list[list[float]], surface_detail: list[list[Any]] | None, roads: list[list[Any]] | None = None
+) -> dict[str, float]:
     base = {"paved": 0.0, "gravel": 0.0, "trail": 0.0, "unknown": 1.0}
     if not surface_detail or len(coords) < 2:
         return base
-    fractions = _detail_fractions(coords, surface_detail, _bucket)
-    base.update({k: 0.0 for k in base})
-    for k, v in fractions.items():
-        base[k] = base.get(k, 0.0) + v
-    return base
+    lengths = _segment_lengths(coords)
+    total = sum(lengths) or 1.0
+    base["unknown"] = 0.0
+    for kind, length in zip(surface_kinds(coords, surface_detail, roads), lengths, strict=True):
+        base[kind] = base.get(kind, 0.0) + length / total
+    return {k: round(v, 3) for k, v in base.items()}
 
 
 # `cycle_lane` in an engine's details: a painted lane, and a track with a kerb of its own.

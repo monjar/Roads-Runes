@@ -206,7 +206,7 @@ def compute_ride_xp(inp: RideRewardInput) -> list[XPLine]:
     if capped_cells:
         xp = capped_cells * rules["newCell"] + min(inp.new_cells_explored, capped_cells) * rules["newCellExploredBonus"]
         lines.append(XPLine("NEW_AREA_EXPLORED", xp, {"cells": capped_cells, "explored": inp.new_cells_explored}))
-        # Pathfinder: the first new cells of an outing pay twice.
+        # Trailblazer (explorer_pathfinder): the first new cells of an outing pay twice.
         first = min(capped_cells, int(inp.xp_mods.get("FIRST_CELLS", 0)))
         if first:
             lines.append(XPLine("PATHFINDER", first * rules["newCell"], {"cells": first}))

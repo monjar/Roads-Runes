@@ -5,8 +5,8 @@
 # Secrets (never in this file): DATABASE_URL, JWT_SECRET, DEV_AUTH_ENABLED, and
 # ADMIN_TOKEN for /admin (infra/README.md).
 # The database is a separate app with PostGIS and a volume (infra/fly/db).
-# GraphHopper is not deployed here, so routing goes through Valhalla; see
-# routing/README.md before pointing this at real riders.
+# England is routed by our own GraphHopper (infra/fly/router), which this wakes. Everywhere
+# else, and whenever that is down, goes to the public Valhalla server.
 app = "roadsandrunes"
 primary_region = "lhr"
 
@@ -20,7 +20,8 @@ primary_region = "lhr"
   ENVIRONMENT = "development"
   LOG_LEVEL = "INFO"
   JOB_QUEUE = "inline"          # rides are processed in-process; no Redis to run
-  ROUTING_ENGINE = "valhalla"   # no GraphHopper graph on Fly
+  ROUTING_ENGINE = "auto"       # "valhalla" goes back to the public server alone
+  GRAPHHOPPER_URL = "http://roadsandrunes-router.flycast"
   POI_IMPORT_ENABLED = "true"
   # party_quests: the party screens are built; strava still needs STRAVA_CLIENT_ID/SECRET set as secrets.
   FEATURE_FLAGS = "!fog_of_war,party_quests,llm_narrative,story_quests"

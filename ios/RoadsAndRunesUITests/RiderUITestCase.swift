@@ -54,8 +54,12 @@ class RiderUITestCase: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) never came into view", file: file, line: line)
     }
 
+    /// A tap made while a system dialog is still closing can be swallowed, so it is
+    /// made once more if the tab did not open.
     func tapTab(_ title: String) {
-        tapOffCentre(waitFor(app.buttons[title]), dx: 0.8)
+        let tab = waitFor(app.buttons[title])
+        tapOffCentre(tab, dx: 0.8)
+        if !tab.wait(for: \.isSelected, toEqual: true, timeout: 5) { tapOffCentre(tab, dx: 0.8) }
     }
 
     /// Taps inside the element but away from its centre, where a label's text is
@@ -96,6 +100,27 @@ class RiderUITestCase: XCTestCase {
     func waitFor(_ element: XCUIElement, _ timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "Timed out waiting for \(element)", file: file, line: line)
         return element
+    }
+
+    // MARK: - The planner
+
+    /// Tells the Pathfinder something and sends it.
+    func say(_ words: String, withReturn: Bool = false) {
+        let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
+        waitFor(box, 30).tap()
+        box.typeText(withReturn ? words + "\n" : words)
+        if !withReturn { tapOffCentre(app.buttons["planner.send"], dx: 0.5) }
+    }
+
+    /// Waits until the Pathfinder has finished and there is a ride to start. `find`: the
+    /// planner was opened with nothing in it, so it may be waiting to be asked.
+    func ridesCome(find: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        let ask = app.buttons["planner.find"]
+        if find, ask.waitForExistence(timeout: 2), ask.isEnabled { ask.tap() }
+        _ = app.descendants(matching: .any).matching(identifier: "planner.step").firstMatch.waitForExistence(timeout: 2)
+        let start = app.buttons["planner.start"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == true"), object: start)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 90), .completed, "No ride came back", file: file, line: line)
     }
 
     /// Location prompts are SpringBoard alerts, outside the app's hierarchy.

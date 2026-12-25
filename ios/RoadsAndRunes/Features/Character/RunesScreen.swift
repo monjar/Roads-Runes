@@ -51,8 +51,8 @@ struct RunesScreen: View {
         .navigationTitle("Runes")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .sheet(item: Binding(get: { cutting.map(RuneChoice.init) }, set: { cutting = $0?.id })) { choice in
-            RoutePlannerView(quest: nil, rune: choice.id)
+        .fullScreenCover(item: Binding(get: { cutting.map(RuneChoice.init) }, set: { cutting = $0?.id })) { choice in
+            PathfinderView(.rune(choice.id))
         }
     }
 

@@ -40,7 +40,7 @@ struct LegendPage: View {
             }
         }
         .task { await container.legends.loadPage(id: legendId) }
-        .sheet(item: $planning) { place in RoutePlannerView(quest: nil, destination: place) }
+        .fullScreenCover(item: $planning) { place in PathfinderView(.place(place)) }
         // A ride planned from here has begun: this page would stand in front of its screen.
         .onChange(of: container.rideRecorder.isActive) { _, riding in
             if riding { dismiss() }

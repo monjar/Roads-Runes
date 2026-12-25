@@ -30,6 +30,8 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     public var aroundRefusal: APIError?
     /// `/config` as a test wants it (a flag off); the sample otherwise.
     public var configOverride: AppConfig?
+    /// Every change made to a plan by hand, in order.
+    public var planChanges: [PlanChangeRequest] { lock.withLock { _planChanges } }
     /// Every ride asked to be created and every completion sent, in order, for a test to read back.
     public var rideCreates: [RideCreate] { lock.withLock { _rideCreates } }
     public var rideCompletions: [RideComplete] { lock.withLock { _rideCompletions } }
@@ -54,6 +56,10 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     /// The ways drawn for each quest (`questWays`), by quest id; drawn again when its route is.
     var storedWays: [UUID: [QuestWay]] = [:]
     var storedRides: [UUID: Ride]
+    /// Rides planned with the Pathfinder, and what each was before its last changes.
+    var storedPlans: [UUID: RidePlan] = [:]
+    var planUndo: [UUID: [RidePlan]] = [:]
+    var _planChanges: [PlanChangeRequest] = []
     var rideNotes: [UUID: String] = [:]
     var summaryPolls: [UUID: Int] = [:]
     var storedDiscoveries: [UUID: Discovery]

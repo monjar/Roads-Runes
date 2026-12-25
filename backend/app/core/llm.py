@@ -81,8 +81,10 @@ class AnthropicLLM:
             messages=[{"role": "user", "content": user}],
             **({"output_config": output_config} if output_config else {}),
         )
-        if getattr(response, "stop_reason", None) == "refusal":
-            log.warning("llm_refused", model=self._model)
+        stopped = getattr(response, "stop_reason", None)
+        if stopped in ("refusal", "schema_enforcement_failed", "max_tokens"):
+            # Whatever came back is not the whole of an answer.
+            log.warning("llm_no_answer", model=self._model, reason=stopped)
             return None
         return "".join(block.text for block in response.content if getattr(block, "type", "") == "text")
 
@@ -183,7 +185,7 @@ def _first_object(text: str | None, model: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def build_llm(settings: Settings) -> LLMClient:
+def build_llm(settings: Settings, model: str | None = None) -> LLMClient:
     if settings.llm_provider == "anthropic" and settings.anthropic_api_key:
-        return AnthropicLLM(settings.anthropic_api_key, settings.anthropic_model)
+        return AnthropicLLM(settings.anthropic_api_key, model or settings.anthropic_model)
     return NullLLM()

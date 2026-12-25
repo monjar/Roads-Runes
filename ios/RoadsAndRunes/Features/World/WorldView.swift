@@ -173,13 +173,13 @@ struct WorldView: View {
                 }
             )
         }
-        .sheet(item: $directionsTo) { place in RoutePlannerView(quest: nil, destination: place) }
+        .fullScreenCover(item: $directionsTo) { place in PathfinderView(.place(place)) }
         // A legend's page (0.8.0), from its mark on the map.
         .sheet(item: Binding(get: { model.openedLegend }, set: { model.openedLegend = $0 })) { legend in
             LegendPage(legendId: legend.id)
         }
         .sheet(isPresented: $showingLegend) { MapLegend() }
-        .sheet(isPresented: $planningFreeRide) { RoutePlannerView(quest: nil) }
+        .fullScreenCover(isPresented: $planningFreeRide) { PathfinderView() }
     }
 
     /// Everything that floats over the bottom of the map, as one stack above the tab

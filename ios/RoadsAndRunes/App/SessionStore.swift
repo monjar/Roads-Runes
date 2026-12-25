@@ -32,9 +32,36 @@ final class SessionStore {
     private(set) var isOnboarding = false
 
     private let api: any RoadsAndRunesAPI
+    private let memory: SessionMemory
+    /// What is shown is what was remembered: the server has not answered since the app opened.
+    private(set) var isRemembered = false
+    private var isAsking = false
 
-    init(api: any RoadsAndRunesAPI) {
+    init(api: any RoadsAndRunesAPI, memory: SessionMemory = SessionMemory(url: nil)) {
         self.api = api
+        self.memory = memory
+    }
+
+    /// Opens as whoever was signed in last, before the server is asked. A ride can be
+    /// started where there is no signal.
+    func openRemembered() {
+        guard state == .loading, let saved = memory.load() else { return }
+        user = saved.user
+        character = saved.character
+        riderProfile = saved.riderProfile
+        config = saved.config
+        isRemembered = true
+        state = .ready
+    }
+
+    /// The server can be reached again.
+    func refreshIfRemembered() async {
+        if isRemembered { await bootstrap() }
+    }
+
+    private func remember() {
+        guard state == .ready, let user, let character else { return }
+        memory.save(SavedSession(user: user, character: character, riderProfile: riderProfile, config: config))
     }
 
     var settings: UserSettings { user?.settings ?? UserSettings() }
@@ -54,6 +81,7 @@ final class SessionStore {
         profile.defaultActivity = activity
         do {
             riderProfile = try await api.updateRiderProfile(profile)
+            remember()
         } catch {
             lastError = error.localizedDescription
         }
@@ -61,43 +89,51 @@ final class SessionStore {
 
     func update(riderProfile: RiderProfile) {
         self.riderProfile = riderProfile
+        remember()
     }
 
     func bootstrap() async {
+        guard !isAsking else { return }
+        isAsking = true
+        defer { isAsking = false }
         do {
             let me = try await api.me()
             user = me
-            config = try? await api.config()
+            config = (try? await api.config()) ?? config
             await refreshCharacter()
         } catch let error as APIError {
             if case .unauthenticated = error {
-                state = .signedOut
+                forget()
             } else {
                 lastError = error.localizedDescription
                 state = user == nil ? .signedOut : state
             }
         } catch {
-            state = .signedOut
+            state = user == nil ? .signedOut : state
         }
     }
 
     func refreshCharacter() async {
         do {
             character = try await api.character()
-            riderProfile = try? await api.riderProfile()
+            riderProfile = (try? await api.riderProfile()) ?? riderProfile
             state = .ready
+            isRemembered = false
+            remember()
         } catch let error as APIError {
             if case .server(let code, _, _) = error, code == "NO_CHARACTER" || code == "NOT_FOUND" {
                 character = nil
+                memory.clear()
                 state = .needsCharacter
             } else if case .unauthenticated = error {
-                state = .signedOut
+                forget()
             } else {
+                // Not "make a character": they may well have one, and it could not be asked.
                 lastError = error.localizedDescription
-                state = character == nil ? .needsCharacter : .ready
+                state = character == nil ? .signedOut : .ready
             }
         } catch {
-            state = character == nil ? .needsCharacter : .ready
+            state = character == nil ? .signedOut : .ready
         }
     }
 
@@ -138,7 +174,7 @@ final class SessionStore {
         do {
             let response = try await sign()
             user = response.user
-            config = try? await api.config()
+            config = (try? await api.config()) ?? config
             await refreshCharacter()
         } catch {
             lastError = error.localizedDescription
@@ -148,9 +184,10 @@ final class SessionStore {
     func createCharacter(name: String, characterClass: CharacterClass) async -> Bool {
         do {
             character = try await api.createCharacter(CharacterCreate(name: name, characterClass: characterClass))
-            user = try? await api.me()
+            user = (try? await api.me()) ?? user
             isOnboarding = true
             state = .ready
+            remember()
             return true
         } catch {
             lastError = error.localizedDescription
@@ -165,6 +202,7 @@ final class SessionStore {
     func update(settings: UserSettings) async {
         do {
             user = try await api.updateMe(UserUpdate(settings: settings))
+            remember()
         } catch {
             lastError = error.localizedDescription
         }
@@ -172,6 +210,7 @@ final class SessionStore {
 
     func updateCharacter(_ character: Character) {
         self.character = character
+        remember()
     }
 
     /// Asks for the bag again. The first answer after 0.7.2 says what the levels
@@ -196,6 +235,7 @@ final class SessionStore {
     func changeClass(to characterClass: CharacterClass) async -> String? {
         do {
             character = try await api.changeClass(CharacterClassChange(characterClass: characterClass))
+            remember()
             return nil
         } catch let error as APIError {
             if case .server(_, let message, _) = error { return message }
@@ -212,9 +252,10 @@ final class SessionStore {
             try await api.resetCharacter()
             character = nil
             inventory = nil
-            user = try? await api.me()
+            user = (try? await api.me()) ?? user
             isOnboarding = false
             state = .needsCharacter
+            memory.clear()
             return true
         } catch {
             lastError = error.localizedDescription
@@ -224,11 +265,18 @@ final class SessionStore {
 
     func signOut() async {
         try? await api.logout()
+        forget()
+    }
+
+    private func forget() {
+        memory.clear()
         user = nil
         character = nil
+        riderProfile = nil
         inventory = nil
         levelRewardsToShow = []
         isOnboarding = false
+        isRemembered = false
         state = .signedOut
     }
 }

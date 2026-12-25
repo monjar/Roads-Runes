@@ -194,11 +194,62 @@ async def test_regional_router_leaves_a_graphhopper_that_is_down_alone_and_then_
     now[0] += RegionalRouter.REST_S + 1
     assert (await router.route(here))[0].engine == "graphhopper"
 
-    # Down when the API started: found once it is up, without a restart.
+    # Asleep when the API started, and woken by being asked: there for the first ride.
+    assert (await RegionalRouter(local, None, Named("valhalla")).route(here))[0].engine == "graphhopper"
+
+    # Still down by then: found once it is up, without a restart.
+    local.up = False
     late = RegionalRouter(local, None, Named("valhalla"))
+    assert (await late.route(here))[0].engine == "valhalla"
+    local.up = True
     assert (await late.route(here))[0].engine == "valhalla"
     now[0] += RegionalRouter.REST_S + 1
     assert (await late.route(here))[0].engine == "graphhopper"
+
+
+async def test_a_graphhopper_gone_quiet_is_woken_before_it_is_planned_on(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("app.routing.engine.time.monotonic", lambda: now[0])
+    asked: list[str] = []
+
+    class Sleeper(Named):
+        wakes = True
+
+        async def bbox(self):
+            asked.append("bbox")
+            return GREATER_LONDON if self.wakes else None
+
+    here = EngineRequest([(51.49, -0.03), (51.46, -0.02)], "gravel")
+    local = Sleeper("graphhopper")
+    router = RegionalRouter(local, GREATER_LONDON, Named("valhalla"))
+    await router.route(here)
+    assert asked == [], "heard from a moment ago"
+    now[0] += RegionalRouter.QUIET_S + 1
+    assert (await router.route(here))[0].engine == "graphhopper"
+    await router.route(here)
+    assert asked == ["bbox"]
+
+    # A cold start takes longer than anybody should wait.
+    local.wakes = False
+    now[0] += RegionalRouter.QUIET_S + 1
+    assert (await router.route(here))[0].engine == "valhalla"
+    local.wakes = True
+    now[0] += RegionalRouter.REST_S + 1
+    assert (await router.route(here))[0].engine == "graphhopper"
+
+
+async def test_a_guess_with_no_road_under_it_is_not_taken_to_the_public_router():
+    class Refuses(Named):
+        async def route(self, request: EngineRequest):
+            raise RoutingUnavailable("Cannot find point 1", no_path=True)
+
+    router = RegionalRouter(Refuses("graphhopper"), GREATER_LONDON, Named("valhalla"))
+    points = [(51.49, -0.03), (51.48, -0.06), (51.46, -0.02)]
+    with pytest.raises(RoutingUnavailable):
+        await router.route(EngineRequest(points, "gravel", guess=True))
+    # A ride somebody asked for is worth a second opinion.
+    [route] = await router.route(EngineRequest(points, "gravel"))
+    assert route.engine == "valhalla"
 
 
 @pytest.mark.parametrize(
@@ -316,9 +367,9 @@ async def test_valhalla_by_name_is_valhalla_even_when_it_was_slow_at_boot(monkey
         return False
 
     monkeypatch.setattr(ValhallaClient, "healthy", down)
-    monkeypatch.setattr(engine.GraphHopperClient, "healthy", down)
-    assert (await engine.build_engine(Settings(routing_engine="valhalla"))).name == "valhalla"
-    assert (await engine.build_engine(Settings(routing_engine="auto"))).name == "synthetic"
+    nowhere = {"graphhopper_url": "http://127.0.0.1:9"}  # a developer's own router may be up
+    assert (await engine.build_engine(Settings(routing_engine="valhalla", **nowhere))).name == "valhalla"
+    assert (await engine.build_engine(Settings(routing_engine="auto", **nowhere))).name == "synthetic"
 
 
 # --- 0.9.2: loops that come back another way, a budget, a pace ---------------------
