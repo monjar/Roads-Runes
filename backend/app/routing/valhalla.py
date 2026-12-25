@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import bisect
 import math
+from itertools import accumulate
 from time import monotonic
 from typing import Any
 
@@ -39,6 +40,9 @@ ELEVATION_INTERVAL_M = 30.0
 # Roads wander: a loop through points on a circle rides about this much further than the circle.
 LOOP_DETOUR = 1.25
 LOOP_TOLERANCE = 0.15
+# The public server takes this many places in one request (it was 20; on 2026-12-25 it
+# answered "Exceeded max locations: 10"). A ride through more is asked for in pieces.
+MAX_LOCATIONS = 10
 # Waits before the second and third try of a request the server did not answer.
 RETRY_DELAYS_S: tuple[float, ...] = (0.5, 1.5)
 RETRY_AFTER_CAP_S = 5.0
@@ -396,7 +400,6 @@ class ValhallaClient:
                 location["search_cutoff"] = int(cutoff)
             locations.append(location)
         body: dict[str, Any] = {
-            "locations": locations,
             "costing": costing_name,
             "costing_options": {costing_name: costing},
             "elevation_interval": ELEVATION_INTERVAL_M,
@@ -408,7 +411,12 @@ class ValhallaClient:
             body["exclude_locations"] = [{"lat": lat, "lon": lon, "radius": EXCLUDE_RADIUS_M} for lat, lon in exclude]
         if alternates > 0:
             body["alternates"] = alternates
-        payload = await self._post(client, "route", body)
+        pieces = _pieces(locations)
+        if len(pieces) > 1:
+            trips = [(await self._post(client, "route", {**body, "locations": piece}))["trip"] for piece in pieces]
+            joints = accumulate(len(piece) - 1 for piece in pieces[:-1])
+            return [_joined(trips, [types[at].startswith("break") for at in joints])]
+        payload = await self._post(client, "route", {**body, "locations": locations})
         return [payload["trip"], *(alt["trip"] for alt in payload.get("alternates", []) if "trip" in alt)]
 
     async def _build(
@@ -538,6 +546,49 @@ class ValhallaClient:
             log.warning("valhalla_retry", action=action, attempt=attempt + 1, error=failure[:200])
             await asyncio.sleep(wait)
         raise RoutingUnavailable(failure, no_path=no_path)
+
+
+def _pieces(locations: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The places of a ride in runs the server will take, each starting where the last one
+    ended: at a stop if there is one near enough, since a ride has a joint there anyway."""
+    pieces, start, last = [], 0, len(locations) - 1
+    while last - start >= MAX_LOCATIONS:
+        furthest = start + MAX_LOCATIONS - 1
+        stops = [i for i in range(start + MAX_LOCATIONS // 2, furthest + 1) if locations[i]["type"].startswith("break")]
+        end = stops[-1] if stops else furthest
+        pieces.append(locations[start : end + 1])
+        start = end
+    pieces.append(locations[start:])
+    # A request has to start and end at a "break"; what the joint really is, `_joined` knows.
+    return [[{**piece[0], "type": "break"}, *piece[1:-1], {**piece[-1], "type": "break"}] for piece in pieces]
+
+
+def _joined(trips: list[dict[str, Any]], stops: list[bool]) -> dict[str, Any]:
+    """Pieces of a ride as one. Where a joint is only a point on the way the two legs
+    become one, so nobody is told they have arrived in the middle of a street."""
+    legs: list[dict[str, Any]] = []
+    for index, trip in enumerate(trips):
+        own = list(trip.get("legs", []))
+        if index and not stops[index - 1] and legs and own:
+            own[0] = _one_leg(legs.pop(), own[0])
+        legs.extend(own)
+    summaries = [trip.get("summary", {}) for trip in trips]
+    return {"legs": legs, "summary": {key: sum(s.get(key, 0.0) for s in summaries) for key in ("length", "time")}}
+
+
+def _one_leg(first: dict[str, Any], second: dict[str, Any]) -> dict[str, Any]:
+    a, b = decode_polyline(first["shape"], precision=6), decode_polyline(second["shape"], precision=6)
+    offset = len(a) - 1
+    arrived = [m for m in first.get("maneuvers", []) if MANEUVER_SIGN.get(int(m.get("type", 0))) != "FINISH"]
+    onward = [
+        {**m, "begin_shape_index": int(m.get("begin_shape_index", 0)) + offset} for m in second.get("maneuvers", [])
+    ]
+    return {
+        **first,
+        "shape": encode_polyline([*a, *b[1:]], precision=6),
+        "elevation": [*(first.get("elevation") or []), *(second.get("elevation") or [])],
+        "maneuvers": arrived + onward,
+    }
 
 
 def _retry_after_s(response: httpx.Response) -> float:
