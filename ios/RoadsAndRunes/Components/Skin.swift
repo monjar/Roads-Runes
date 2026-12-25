@@ -190,7 +190,8 @@ struct SkinPalette {
     static let tabletop = SkinPalette(
         ground: .init(page: 0x2B63B8, card: 0xEAF1FC), surface: .init(0xFFFFFF), track: .init(page: 0x1D4A90, card: 0xD5E1F5), line: .init(page: 0x6E9CE0, card: 0xD5E1F5), hatch: .init(page: 0x9CC0F5, card: 0x8AA6D3),
         ink: .init(page: 0xFFFFFF, card: 0x1D3F80), inkSoft: .init(page: 0xEAF1FC, card: 0x2A4B8A), muted: .init(page: 0xE3EDFC, card: 0x3B5A96), mutedLight: .init(page: 0xC9DBF7, card: 0x56729F),
-        accent: .init(page: 0xFFC93C, card: 0xC5341F), accentDeep: .init(page: 0xFFE08A, card: 0xC5341F), accentLight: .init(page: 0xFFD96B, card: 0xF0523D), accentTint: .init(0xFFE4DE), accentText: .init(0xA82A17), onAccent: .init(page: 0x4A2A00, card: 0xFFFFFF),
+        accent: .init(page: 0xFFC93C, card: 0xC5341F), accentDeep: .init(page: 0xFFE08A, card: 0xC5341F), accentLight: .init(page: 0xFFD96B, card: 0xF0523D),
+        accentTint: .init(0xFFE4DE), accentText: .init(0xA82A17), onAccent: .init(page: 0x4A2A00, card: 0xFFFFFF),
         sage: .init(page: 0xBFE07A, card: 0x1F7F43), sageDeep: .init(page: 0xD3EFA0, card: 0x1F7F43), sageLight: .init(0xBFE07A), sageTint: .init(0xE2F5D0), sageText: .init(0x17602F),
         wizard: .init(page: 0xD9C8FF, card: 0x7A4FD0), wizardLight: .init(0xD9C8FF), scribe: .init(page: 0xA9E5E0, card: 0x0F7A86), scribeLight: .init(0xA9E5E0), gold: .init(page: 0xFFC93C, card: 0xB87400), heart: .init(0xF0523D),
         primary: .init(0xFFC93C), primaryEdge: .init(0xA86400), onPrimary: .init(0x4A2A00),
