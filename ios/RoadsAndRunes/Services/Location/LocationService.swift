@@ -41,6 +41,14 @@ final class LocationService: NSObject {
         updateAuthorization(manager.authorizationStatus)
     }
 
+    /// Where the player is, as far as anything here knows. The phone may have had a place for
+    /// some time before the first fix arrives: the dot on the map is that one.
+    var whereabouts: Coordinate? {
+        if let lastFix { return lastFix.coordinate }
+        guard live, let known = manager.location?.coordinate else { return nil }
+        return Coordinate(latitude: known.latitude, longitude: known.longitude)
+    }
+
     func requestWhenInUse() {
         guard live else { return }
         manager.requestWhenInUseAuthorization()

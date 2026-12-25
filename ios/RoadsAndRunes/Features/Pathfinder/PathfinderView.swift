@@ -216,15 +216,15 @@ private struct PathfinderScreen: View {
                 StopCallout(poi: stop, units: model.units) { withAnimation(.snappy) { model.focusedStop = nil } }
             }
             conversation
-            if let error = model.error { ErrorLine(text: error).accessibilityIdentifier("planner.error") }
+            if let error = model.error { ErrorLine(text: error).padding(.horizontal, 20).accessibilityIdentifier("planner.error") }
             if let question = model.question, !model.isWorking {
-                QuestionOptions(question: question, from: model.draft?.begins, units: model.units,
+                QuestionOptions(question: question, from: model.draft?.begins, units: model.units, isCompact: !model.options.isEmpty,
                                 onPick: { option in Task { await model.answer(question.id, option: option) } },
                                 onMap: { model.picking = .answer(question.id) },
                                 onSkip: { Task { await model.answer(question.id) } })
-            } else if !model.options.isEmpty, !writing {
-                rides
             }
+            // A question does not hold the rides back: they are the best guess meanwhile.
+            if !model.options.isEmpty, !writing { rides }
             if model.canPlan { box }
             // Up with the keyboard too while there are words to send.
             if !writing || !unsent.isEmpty { buttons }
@@ -374,12 +374,12 @@ private struct PathfinderScreen: View {
     @ViewBuilder
     private var buttons: some View {
         HStack(spacing: 10) {
-            if !unsent.isEmpty, model.question == nil, model.canPlan {
+            if !unsent.isEmpty, model.question == nil || !model.options.isEmpty, model.canPlan {
                 Button { say(text) } label: { Text(model.options.isEmpty ? "Find \(model.activity.noun)s" : "Change the \(model.activity.noun)") }
                     .buttonStyle(.primary)
                     .disabled(model.isWorking)
                     .accessibilityIdentifier(model.options.isEmpty ? "planner.find" : "planner.ask")
-            } else if let selected = model.selected, model.question == nil {
+            } else if let selected = model.selected {
                 Button { sheet = .details(selected) } label: { Text("Details") }
                     .buttonStyle(.secondary)
                     .accessibilityIdentifier("planner.details")
@@ -447,14 +447,15 @@ private struct PlanOptionCard: View {
             .font(Theme.Typography.text(14, .semibold))
             .foregroundStyle(Theme.Colors.ink)
             SurfaceBar(surface: option.route.surface).frame(height: 6)
-            ForEach(option.checks.prefix(3), id: \.self) { check in
+            ForEach(option.shortfallsFirst.prefix(3), id: \.self) { check in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: check.met ? "checkmark" : "exclamationmark")
                         .font(.system(size: 10, weight: .heavy))
                         .foregroundStyle(check.met ? Theme.Colors.sageDeep : Theme.Colors.terracottaDeep)
                         .frame(width: 12)
                         .accessibilityLabel(check.met ? "Yes" : "Not quite")
-                    Text(check.text).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft).lineLimit(2)
+                    Text(check.why.map { "\(check.text). \($0)" } ?? check.text)
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft).lineLimit(check.met ? 2 : 4)
                 }
             }
         }
@@ -471,11 +472,31 @@ private struct QuestionOptions: View {
     let question: PlanQuestion
     let from: Coordinate?
     let units: Units
+    /// With rides on screen as well the places go side by side, to leave the map its room.
+    let isCompact: Bool
     let onPick: (String) -> Void
     let onMap: () -> Void
     let onSkip: () -> Void
 
     var body: some View {
+        if isCompact { compact } else { list }
+    }
+
+    private var compact: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(question.options.prefix(4)) { option in
+                    Button(option.name ?? question.said) { onPick(option.id) }
+                        .buttonStyle(.surfacePill).accessibilityIdentifier("planner.answer")
+                }
+                Button("Pick on map", action: onMap).buttonStyle(.surfacePill).accessibilityIdentifier("planner.answerOnMap")
+                Button("Leave it out", action: onSkip).buttonStyle(.surfacePill).accessibilityIdentifier("planner.answerSkip")
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var list: some View {
         VStack(spacing: 8) {
             ForEach(question.options.prefix(4)) { option in
                 Button { onPick(option.id) } label: {

@@ -87,16 +87,27 @@ the roads allow and says how close (`words.checks`).
    that made a dead end is pulled back to where the ride turned off for it.
 4. For gravel or trails, new guesses go by way of the loose ground the first ones came across. A
    router takes gravel it passes; it does not go looking.
-5. Stops are picked near each line and spread along it, and it is ridden again through them.
+5. Stops are picked near each line and it is ridden again through them (`stops.py`). A stop asked for
+   at some place in the ride (after the park, halfway, near the station, at the end) is looked for on
+   that stretch only; the others are spread along the way. Where the stored places have none, they
+   are looked up on OpenStreetMap there and then (`live.py`: Overpass, then Nominatim when it is
+   busy), kept a day and never stored. "After the park" is first looked for within 5 km of it. Only when
+   the stretch has none is the whole ride searched, and the ride says so.
 6. `cost` weighs what was asked most and what the profile likes last. The best ride is offered, then
    the next best that is clearly another one, up to four.
+
+**Falling short** (`words.checks`). Nothing asked for is dropped in silence. Each thing that was not met
+says why: the places alone need more than the distance, the map shows no pub on that stretch, no road
+gets there. When there is no ride at all, the plan is tried again without the roads to avoid, then
+without the places no road reaches (`service._look_anyway`), and the rides say what they leave out.
 
 After 3.5 seconds no new round is started. A guess the router refuses (a fell, an island) is simply
 out: it is not taken to the public server.
 
 **Talking.** Claude reads a message into changes from a closed list (`talk.py`): names, numbers and
 kinds, never coordinates. The server applies them (`edits.py`), finds the places (`places.py`), asks
-if a name could be several or none, and plans again starting from the ride on screen. The reply is
+if a name could be several or none (planning with the likeliest meanwhile, or without it), and plans
+again starting from the ride on screen. The reply is
 written from the measured ride (`words.py`), so it cannot claim a café the ride does not pass.
 
 **How good it is** (`backend/scripts/pathfinder_benchmark.py`, 40 requests around Greenwich, on this
@@ -111,7 +122,8 @@ project's Mac):
 There is little gravel within 20 km of Greenwich, so there the best a gravel ride finds is 5 to 20%.
 From Richmond it is about a third, from Epping half and from Keswick three quarters. Seven of the
 requests were also asked of the public server alone: all kept their musts and their distance, in
-about 10 s. `backend/scripts/eval_chat.py` checks the reading: 48 of 48.
+about 10 s. `backend/scripts/eval_chat.py` checks the reading: 83 of 84
+in 0.13.
 
 ## Reading a request
 

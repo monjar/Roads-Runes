@@ -107,6 +107,45 @@ final class PathfinderModelTests: XCTestCase {
         XCTAssertFalse(model.options.isEmpty)
     }
 
+    /// It opened before the phone had a fix, and never looked again: every try said the same.
+    func testAFixThatComesLateIsUsed() async {
+        let model = PathfinderModel(subject: .open, container: container)
+        var asked = 0
+        model.locate = { [here] in
+            asked += 1
+            return asked > 2 ? here : nil
+        }
+        await model.say("20 km")
+        XCTAssertNil(model.error)
+        XCTAssertFalse(model.options.isEmpty)
+    }
+
+    func testAPlaceNobodyKnowsStillGivesRidesAndTheReason() async throws {
+        let model = await model()
+        await model.say("take me to Nowhere")
+        XCTAssertNotNil(model.question)
+        XCTAssertNotNil(model.selected, "a ride can be started before the question is answered")
+        XCTAssertEqual(model.options.first?.shortfallsFirst.first?.why, "I can't find it on the map")
+    }
+
+    func testTheDistanceChipSaysWhatWasAskedFor() {
+        var state = PlanState(here: Coordinate(latitude: 51.5, longitude: 0))
+        func said() -> String { PlanWords.length(state, units: .metric) }
+        XCTAssertEqual(said(), PlanWords.any)
+        (state.distanceKm, state.distanceMinKm, state.distanceMaxKm) = (25, 20, 30)
+        XCTAssertEqual(said(), "20 to 30 km")
+        state.distanceMinKm = nil
+        XCTAssertEqual(said(), "Up to 30 km")
+        (state.distanceMinKm, state.distanceMaxKm) = (40, nil)
+        XCTAssertEqual(said(), "40 km or more")
+        state.minutes = 90
+        XCTAssertEqual(said(), "1 h 30 min")
+        state.setDistance(12)
+        XCTAssertEqual(said(), "12 km")
+        XCTAssertEqual(PlanWords.stop(PlanStopWish(kind: "PUB", says: "after Richmond Park")), "A pub after Richmond Park")
+        XCTAssertEqual(PlanWords.stop(PlanStopWish(kind: "ICE_CREAM")), "An ice cream")
+    }
+
     func testAPlaceOpensWithTheWayThere() async {
         let place = Place(id: "p", name: "Kew Gardens", category: nil, address: nil, mark: .place("PARK"),
                           coordinate: Coordinate(latitude: 51.48, longitude: -0.29), source: .search)

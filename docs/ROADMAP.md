@@ -682,6 +682,22 @@ Contract: a checkpoint's `around` and `osm`, a plan's `quarryId`, an option's `n
 
 **Gate outing:** plan a ride to a creature, ride it as drawn, and see it fall.
 
+## 0.13.0 In the order you said
+
+The Pathfinder does what a sentence says, in the order it says it, and is honest about the rest. No migration.
+
+- **Stops have a place in the ride:** after the park, before the bridge, near the station, halfway, in the last 5 km, or where the ride ends. Moving one is a sentence: "put the pub before the park".
+- **More to ask for:** bakeries, ice cream, bike shops, stations, water, toilets and shops; what a stop should have ("a pub with a garden"); up to six kinds of stop in a ride.
+- **A river, a canal or a path to ride along**, for as far as you say.
+- **Distance as you would say it:** 20 to 30 km, at most 40, at least 25, or two hours.
+- **Places are looked up as they are asked for** when the stored ones are not enough.
+- **There are always rides to choose from.** What falls short comes first on the card, with the reason. An unknown place is asked about while the best rides without it are on screen. Only when that place was all you asked for is the question the whole answer.
+- **Questions get answers:** "how much of it is gravel?"
+
+Contract, all optional: a stop's `like`, `at` and `says`; a checkpoint's `follow`; a plan's `distanceMinKm`, `distanceMaxKm` and `minutes`; a check's `why`. `options` can now come with an open question.
+
+**Gate outing:** round the park, then the pub.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.

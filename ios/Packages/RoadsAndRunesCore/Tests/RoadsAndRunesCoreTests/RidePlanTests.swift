@@ -36,6 +36,37 @@ final class RidePlanTests: XCTestCase {
         XCTAssertEqual(Set(try after.changes(from: state).keys), ["loop"])
     }
 
+    /// Where a stop goes on the ride is the server's to read; the app carries it and says it.
+    func testWhereAStopGoesIsKept() throws {
+        let json = """
+        {"here":{"latitude":51.5,"longitude":-0.05},"checkpoints":[{"id":"c","latitude":51.5,"longitude":-0.1,"quest":false,
+          "follow":{"km":4,"line":null,"water":true}}],"surface":{},"refusedStops":[],"avoid":[],"distanceKm":25,"distanceMinKm":20,
+          "distanceMaxKm":30,"stops":[{"kind":"PUB","count":1,"nice":false,"like":"garden","at":{"after":"park","near":null},"says":"after Oak Park"}]}
+        """
+        let state = try JSONDecoder().decode(PlanState.self, from: Data(json.utf8))
+        XCTAssertEqual(state.stops[0].says, "after Oak Park")
+        XCTAssertEqual(state.stops[0].at?["after"], "park")
+        var after = state
+        after.stops.append(PlanStopWish(kind: "CAFE"))
+        let sent = try after.changes(from: state)
+        XCTAssertEqual(Set(sent.keys), ["stops"])
+        guard case .array(let stops)? = sent["stops"] else { return XCTFail("stops are a list") }
+        XCTAssertEqual(stops[0]["at"]?["after"], "park")
+        XCTAssertEqual(state.checkpoints[0].follow?["km"], .number(4))
+
+        after.setDistance(40)
+        XCTAssertEqual(after.distanceKm, 40)
+        XCTAssertNil(after.distanceMinKm ?? after.distanceMaxKm ?? after.minutes)
+    }
+
+    func testWhatFellShortComesFirstWithItsReason() throws {
+        let checks = [PlanCheck(kind: "distance", met: true, text: "20 km"), PlanCheck(kind: "stop", met: false, text: "No pub", why: "The map shows none")]
+        let old = try JSONDecoder().decode(PlanCheck.self, from: Data(#"{"kind":"stop","met":false,"text":"No pub"}"#.utf8))
+        XCTAssertNil(old.why, "a server from before reasons")
+        let option = PlanOption(route: SampleData.sampleRoute, name: "Quietest", checks: checks)
+        XCTAssertEqual(option.shortfallsFirst.map(\.kind), ["stop", "distance"])
+    }
+
     func testAPlanComesHomeUnlessItGoesSomewhere() {
         var state = PlanState(here: here)
         XCTAssertTrue(state.isLoop)

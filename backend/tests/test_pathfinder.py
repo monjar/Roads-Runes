@@ -29,8 +29,8 @@ def at(bearing: float, metres: float) -> dict[str, float]:
 
 
 def says(op: str, **fields) -> dict:
-    blank = dict.fromkeys(SCHEMA["properties"]["changes"]["items"]["required"])
-    return {**blank, "op": op, **fields}
+    assert set(fields) <= set(SCHEMA["properties"]["changes"]["items"]["properties"])
+    return {"op": op, **fields}
 
 
 @pytest.fixture
@@ -221,14 +221,17 @@ def finds(monkeypatch, answers: dict[str, places.Answer]) -> None:
     monkeypatch.setattr("app.pathfinder.service.places.find", find)
 
 
-async def test_an_unclear_place_is_asked_about_and_nothing_else_is_planned(explorer_client, heard, monkeypatch):
+async def test_an_unclear_place_is_asked_about_with_rides_to_the_likeliest_meanwhile(
+    explorer_client, heard, monkeypatch
+):
     north, south = at(0, 3000), at(180, 3000)
     options = [Pin(name="The Red Lion, North Road", **north), Pin(name="The Red Lion, South Road", **south)]
     finds(monkeypatch, {"Red Lion": places.Answer(options=options)})
     heard([says("set_destination", place="Red Lion")])
     made = await plan(explorer_client, "take me to the Red Lion")
     [question] = made["questions"]
-    assert made["options"] == [] and len(question["options"]) == 2
+    assert len(question["options"]) == 2 and "Red Lion, North Road" in made["messages"][-1]["text"]
+    assert haversine_m(*ends(made["options"][0])[1], *north.values()) < 100
 
     r = await explorer_client.post(
         f"/plans/{made['id']}/answers", json={"questionId": question["id"], "optionId": question["options"][1]["id"]}
@@ -291,6 +294,23 @@ def photon(*rows: tuple) -> httpx.MockTransport:
             ],
             "Red Lion",
         ),
+        (
+            "Oak Common",
+            [
+                ("Oak Common", "railway", "station", "High St", at(0, 4900)),
+                ("Oak Common", "leisure", "park", "The Drive", at(0, 5600)),
+                ("Oak Common Gardens", "leisure", "garden", "The Drive", at(0, 5000)),
+            ],
+            "Oak Common",
+        ),
+        (
+            "Isle of Elm",
+            [
+                ("Isle of Elm", "place", "locality", "Little Oak", at(270, 33_000)),
+                ("Isle of Elm", "place", "island", "", at(200, 120_000)),
+            ],
+            "35",
+        ),
         ("Zxqwv Castle", [("Quiet Cafe", "amenity", "cafe", "A St", at(0, 500))], None),
     ],
 )
@@ -300,6 +320,8 @@ async def test_which_place_a_name_means(settings, monkeypatch, said, rows, found
     answer = await places.find(settings, said, HOME, photon(*rows))
     if found == "35":
         assert answer.place and haversine_m(*HOME, *answer.place.point) > 30_000, "the castle, not the pub"
+        if said == "Isle of Elm":
+            assert haversine_m(*HOME, *answer.place.point) > 100_000, "the island, not a corner of a field"
     else:
         assert (answer.place.name if answer.place else None) == found
 

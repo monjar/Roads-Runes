@@ -26,8 +26,26 @@ enum PlanWords {
 
     static func distance(_ km: Double?, units: Units) -> String {
         guard let km else { return any }
-        let formatter = UnitFormatter(units: units)
-        return "\(Int(formatter.distanceValue(meters: km * 1000).rounded())) \(formatter.distanceUnitLabel)"
+        return "\(whole(km, units)) \(UnitFormatter(units: units).distanceUnitLabel)"
+    }
+
+    /// The length as it was asked for: a time, a range, a limit or one distance.
+    static func length(_ state: PlanState?, units: Units) -> String {
+        guard let state else { return any }
+        if let minutes = state.minutes.map({ Int($0.rounded()) }) {
+            let parts = [minutes >= 60 ? "\(minutes / 60) h" : nil, minutes % 60 > 0 ? "\(minutes % 60) min" : nil]
+            return parts.compactMap { $0 }.joined(separator: " ")
+        }
+        switch (state.distanceMinKm, state.distanceMaxKm) {
+        case (let low?, let high?): return "\(whole(low, units)) to \(distance(high, units: units))"
+        case (nil, let high?): return "Up to \(distance(high, units: units))"
+        case (let low?, nil): return "\(distance(low, units: units)) or more"
+        case (nil, nil): return distance(state.distanceKm, units: units)
+        }
+    }
+
+    private static func whole(_ km: Double, _ units: Units) -> Int {
+        Int(UnitFormatter(units: units).distanceValue(meters: km * 1000).rounded())
     }
 
     static func shape(_ loop: Bool?) -> String { loop.map { $0 ? "Loop" : "One way" } ?? any }
@@ -56,10 +74,14 @@ enum PlanWords {
         let names: [String: (String, String)] = [
             "PUB": ("pub", "pubs"), "CAFE": ("café", "cafés"), "FOOD": ("place to eat", "places to eat"), "VIEWPOINT": ("viewpoint", "viewpoints"),
             "NATURE": ("park", "parks"), "HISTORICAL": ("old place", "old places"), "CULTURAL": ("museum or gallery", "museums or galleries"),
-            "LANDMARK": ("landmark", "landmarks"), "TRAIL": ("trail", "trails"),
+            "LANDMARK": ("landmark", "landmarks"), "TRAIL": ("trail", "trails"), "BAKERY": ("bakery", "bakeries"),
+            "ICE_CREAM": ("ice cream", "ice creams"), "BIKE_SHOP": ("bike shop", "bike shops"), "STATION": ("station", "stations"),
+            "WATER": ("water tap", "water taps"), "TOILETS": ("toilet", "toilets"), "SHOP": ("shop", "shops"),
         ]
         let name = names[wish.kind] ?? ("stop", "stops")
-        return wish.count == 1 ? "A \(name.0)" : "\(wish.count) \(name.1)"
+        let one = "aeiou".contains(name.0.prefix(1)) ? "An" : "A"
+        let what = wish.count == 1 ? "\(one) \(name.0)" : "\(wish.count) \(name.1)"
+        return [what, wish.like.map { "(\($0))" }, wish.says].compactMap { $0 }.joined(separator: " ")
     }
 }
 
@@ -74,7 +96,7 @@ struct PlanChips: View {
             HStack(spacing: 8) {
                 chip("Start", state?.start.map { $0.name ?? "On the map" } ?? "Here", set: state?.start != nil, id: "start") { sheet = .start }
                 chip("To", state?.destination.map { $0.name ?? "On the map" } ?? PlanWords.any, set: state?.destination != nil, id: "to") { sheet = .destination }
-                chip("Distance", PlanWords.distance(state?.distanceKm, units: model.units), set: state?.distanceKm != nil, id: "distance") { sheet = .distance }
+                chip("Distance", PlanWords.length(state, units: model.units), set: state?.distanceKm != nil, id: "distance") { sheet = .distance }
                 Menu {
                     Button("Any") { model.edit { $0.loop = nil } }
                     Button("Loop") { model.edit { $0.loop = true } }
@@ -221,7 +243,7 @@ private struct DistanceSheet: View {
                 .tint(Theme.Colors.terracotta)
                 .accessibilityIdentifier("planner.distance.slider")
             Button("Any distance") {
-                model.edit { $0.distanceKm = nil }
+                model.edit { $0.setDistance(nil) }
                 dismiss()
             }
             .buttonStyle(.surfacePill)
@@ -230,7 +252,7 @@ private struct DistanceSheet: View {
 
     private func set(_ value: Double) {
         let km = value * (formatter.isImperial ? UnitFormatter.metersPerMile / 1000 : 1)
-        model.edit { $0.distanceKm = (km * 10).rounded() / 10 }
+        model.edit { $0.setDistance((km * 10).rounded() / 10) }
     }
 
     private func step(_ symbol: String, by: Double) -> some View {
@@ -399,10 +421,17 @@ private struct RideDetailsSheet: View {
         ScrollView(showsIndicators: false) {
             SheetFrame(title: option.name) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(option.checks, id: \.self) { check in
-                        Label(check.text, systemImage: check.met ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .font(Theme.Typography.text(14))
-                            .foregroundStyle(check.met ? Theme.Colors.sageText : Theme.Colors.terracottaDeep)
+                    ForEach(option.shortfallsFirst, id: \.self) { check in
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(check.text).foregroundStyle(check.met ? Theme.Colors.sageText : Theme.Colors.terracottaDeep)
+                                if let why = check.why { Text(why).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft) }
+                            }
+                        } icon: {
+                            Image(systemName: check.met ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                .foregroundStyle(check.met ? Theme.Colors.sageText : Theme.Colors.terracottaDeep)
+                        }
+                        .font(Theme.Typography.text(14))
                     }
                 }
                 RouteDetailPanel(

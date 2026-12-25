@@ -82,6 +82,13 @@ longer than 6.7 s.
 | P17 | Major | Type a wish and press Find rides without sending it: the words are ignored and any ride comes back | The words are obeyed | Reported from the phone; `testTypedWordsAreNeverIgnored` | Fixed in 0.12 |
 | P18 | Major | "20-30 km around the park, end at the station" is planned as 20 to 30 km in all, and never goes round the park | That distance inside the park, then the station | Reported from the phone; `test_pathfinder_tasks.py` | Fixed in 0.12 |
 | P19 | Major | "Plan a route here" on a creature leads past it and does nothing that defeats it | A ride that defeats it | Reported from the phone; the test rides the plan and the creature falls | Fixed in 0.12 |
+| P20 | Major | "A pub after the loop in the park" puts the pub before the park: a stop had no place in the ride | After the park, and the plan says so | Reported from the phone; `test_pathfinder_order.py`, `testAPubAfterTheParkIsAfterThePark` | Fixed in 0.13 |
+| P21 | Major | When a wish cannot be met, there are no rides, or rides that leave it out without a word | Rides all the same, each with what fell short and why | Reported from the phone; `testTooMuchToAskStillGivesRidesAndSaysWhy` | Fixed in 0.13 |
+| P22 | Major | A place nobody knows, or one that could be several, holds back every ride until the question is answered, whatever else was asked | The best rides meanwhile, with the question above them | `testAPlaceNobodyKnowsIsAskedAbout` | Fixed in 0.13 |
+| P23 | Minor | "2 laps of Battersea Park" is ridden as 13 to 17 km: the held points land on the wrong side of a divided road | About 10 km | Real roads | Fixed in 0.13 |
+| P24 | Major | The planner opens before the phone knows where it is: "Can't find your location yet… or try again", and trying again never works | It looks again, and uses the place the map already shows | `testAFixThatComesLateIsUsed` | Fixed in 0.13 |
+| P25 | Minor | "Hampton Court" is a cycle path in Islington, being nearer than the palace | The palace | `test_the_place_people_mean` | Fixed in 0.13 |
+| P26 | Major | When the public map server is busy, a ride has no pub and says "the map shows none" | A second place to ask, and the truth when neither answers | `test_when_the_map_is_busy_the_place_search_is_asked`, `test_a_map_that_did_not_answer_is_not_said_to_be_empty` | Fixed in 0.13 |
 
 ## Quests and chests
 
@@ -109,6 +116,8 @@ longer than 6.7 s.
 | Q20 | Major | A creature that wants a loop, a square or a triangle hardly ever falls: real streets do not make the shape strictly enough | Riding round a block counts | 10 places for each shape on real roads | Fixed in 0.12 |
 | Q21 | Major | A creature that wants "a photo and a note" cannot be defeated: the ride screen takes no photo for it | A note is enough | Code | Fixed in 0.12 |
 | Q22 | Minor | Quests say what to do but not how: "Pick up 3 pieces", "Ride 2.4 km of new roads", "in the fog" when there is no fog | A line under each step | `testEveryKindOfStepSaysHow` | Fixed in 0.12 |
+| Q23 | Major | "Pick up 3 pieces" is planned past one piece, with a tick beside it | A ride past three | Real roads; `test_three_pieces_are_passed_when_a_road_stays_clear_of_one` | Fixed in 0.13 |
+| Q24 | Minor | A creature can stand where no road comes near, 170 m off in one case, so no ride defeats it. The ride says so | Creatures within reach of a road | Seen where few places are stored yet | Open |
 
 ## The rest of the app
 
