@@ -10,6 +10,10 @@ enum Config {
         return URL(string: raw.isEmpty ? "http://localhost:8000" : raw) ?? URL(string: "http://localhost:8000")!
     }
 
+    /// The pages anyone can read, served by the API's own host.
+    static var privacyPolicyURL: URL { apiBaseURL.appendingPathComponent("privacy") }
+    static var supportURL: URL { apiBaseURL.appendingPathComponent("support") }
+
     /// Sign in with Apple needs the `com.apple.developer.applesignin` entitlement,
     /// which a free Personal Team cannot sign; those builds pass APPLE_SIGN_IN_ENABLED=NO
     /// so the button is not offered at all rather than failing when tapped.

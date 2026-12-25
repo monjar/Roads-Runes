@@ -20,6 +20,7 @@ from app.discoveries import osm_import
 from app.jobs.handlers import HANDLERS
 from app.jobs.queue import InlineJobQueue, RedisJobQueue
 from app.routing.engine import SyntheticRouter, build_engine
+from app.web.router import router as web_router
 
 log = get_logger(__name__)
 
@@ -75,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(flag_overrides.RefreshFlagsMiddleware)
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(admin_router)
+    app.include_router(web_router)
     return app
 
 

@@ -315,6 +315,13 @@ final class SyncService {
         clearPending()
     }
 
+    /// The account is gone: so is everything still waiting to be sent to it.
+    func forgetAll() {
+        persistence.removeAll()
+        pendingCount = 0
+        dismissReckoning()
+    }
+
     private func clearPending() {
         pending = nil
         holdingHidden = false

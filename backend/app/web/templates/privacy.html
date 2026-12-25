@@ -1,0 +1,47 @@
+{% extends "page.html" %}
+{% block title %}Privacy policy{% endblock %}
+{% block body %}
+<h1>Privacy policy</h1>
+<p class="small">Roads &amp; Runes, for iPhone and Apple Watch. Last changed 25 December 2026.</p>
+
+<p>Roads &amp; Runes turns real rides, runs and walks into a game. To do that it needs to know where you go. There are no ads, no tracking across other apps, and nothing is sold.</p>
+
+<h2>What is kept</h2>
+<ul>
+  <li><strong>Your account.</strong> You sign in with Apple. We keep the id Apple gives us and the name you share. We do not ask for your email address.</li>
+  <li><strong>Your journeys.</strong> The route you took with its times, speeds and heights, and how far you went. Location is recorded in the background only while a journey is running.</li>
+  <li><strong>Heart rate.</strong> Only if you allow it in Health. It is kept with the journey it belongs to and is used only to show it to you and in the game's fights.</li>
+  <li><strong>Your game.</strong> Your character, quests, coins, places found, areas explored, notes, friends, and the bikes and preferences you enter.</li>
+  <li><strong>What you ask the Pathfinder.</strong> The words you type and the routes made from them.</li>
+</ul>
+<p>Photographs you take for a quest stay on your phone. They are not sent to us.</p>
+<p>With your permission, journeys are also saved to Apple Health on your phone.</p>
+
+<h2>Who can see it</h2>
+<p>Journeys are private unless you choose otherwise. Other players can see your name, class, level, title, how many quests you have finished and how many places you have found. If you share a journey, they see its title, day and distance, never the route or where it began or ended. Nobody can see where you are.</p>
+
+<h2>Who helps run it</h2>
+<ul>
+  <li><strong>Fly.io</strong> hosts the server and database, in London.</li>
+  <li><strong>Anthropic</strong> (Claude) reads what you type to the Pathfinder, with the names of the places in your plan, and writes some quest stories from a quest's facts. It is not sent your name, your heart rate or the track of a journey.</li>
+  <li><strong>OpenStreetMap services</strong> (Overpass, Nominatim, Photon, and FOSSGIS's Valhalla) are asked by our server for places near a point and for some routes. They receive the points or the place names, not who asked.</li>
+  <li><strong>OpenFreeMap</strong> sends the map to your phone, so it can see which area you are looking at and your internet address.</li>
+  <li><strong>Apple</strong> handles signing in, and finds places you search for on the map.</li>
+  <li><strong>Strava</strong>, only if you connect it, receives the journeys you send there.</li>
+</ul>
+<p>Test versions from TestFlight also carry a reporting tool. When a tester sends a report, it includes a picture of the screen, up to 30 seconds of screen video if they leave that on, and technical logs. The App Store version does not have it switched on.</p>
+
+<h2>How long it is kept, and deleting it</h2>
+<p>Everything is kept until you delete it. In the app: <strong>Character → Settings → Delete account</strong>. Your account and everything in it are deleted at once. Copies in database backups are gone within about a week. Workouts already saved to Apple Health, and journeys sent to Strava, are yours to delete there.</p>
+<p>To stop using Apple's sign-in with the app: iPhone Settings → your name → Sign in with Apple → Roads &amp; Runes.</p>
+
+<h2>Your rights</h2>
+<p>You can ask for a copy of your data, for a mistake to be put right, or for it to be deleted. In the UK and the EU you can also complain to your data protection authority.{% if email %} Write to <a href="mailto:{{ email }}">{{ email }}</a>.{% endif %}</p>
+
+<h2>Children</h2>
+<p>The app is not meant for children under 13.</p>
+
+<h2>Changes</h2>
+<p>If this page changes in a way that matters, the app will say so before the change takes effect.</p>
+<p><a href="/support">Help and contact</a></p>
+{% endblock %}

@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.characters.models import Character
 from app.core.errors import NotFound
-from app.discoveries.models import UserDiscovery
+from app.core.logging import get_logger
+from app.discoveries.models import Discovery, UserDiscovery
 from app.quests.models import QuestInstance
 from app.rides.models import Ride
 from app.social.schemas import FriendSummary
@@ -20,6 +21,8 @@ from app.users.schemas import (
     UserSettings,
     UserUpdate,
 )
+
+log = get_logger(__name__)
 
 
 async def to_user_out(db: AsyncSession, user: User) -> UserOut:
@@ -59,6 +62,8 @@ async def public_profile(db: AsyncSession, viewer: User, user_id: uuid.UUID) -> 
     discoveries = await db.scalar(select(func.count(UserDiscovery.id)).where(UserDiscovery.user_id == user.id))
     friendship = await relationship_state(db, viewer.id, user.id)
     visible = ["PUBLIC"] if friendship != "FRIENDS" else ["PUBLIC", "FRIENDS"]
+    if friendship == "BLOCKED":
+        visible = []
     if viewer.id == user.id:
         visible = ["PUBLIC", "FRIENDS", "PRIVATE"]
     rides = (
@@ -134,3 +139,16 @@ async def search_users(db: AsyncSession, me: User, query: str, limit: int) -> li
         if len(found) >= limit:
             break
     return found
+
+
+async def delete_account(db: AsyncSession, user: User) -> None:
+    """Everything a rider has goes with their row, by the database's own rule (`ON DELETE
+    CASCADE`, checked for every table in tests/test_account_deletion.py): character,
+    journeys with their tracks and heart rate, quests, plans, friends, sign-ins. Places
+    they added are theirs alone and go too. Nothing is kept for later, so there is no
+    purge job, and the same Apple account signing in again starts from nothing.
+    """
+    await db.execute(delete(Discovery).where(Discovery.created_by_user_id == user.id))
+    await db.execute(delete(User).where(User.id == user.id))
+    db.expunge(user)
+    log.info("account_deleted")

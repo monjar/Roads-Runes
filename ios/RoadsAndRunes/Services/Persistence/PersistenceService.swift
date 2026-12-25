@@ -108,6 +108,17 @@ final class PersistenceService {
         save()
     }
 
+    /// Every ride, point, upload and quest kept on this phone.
+    func removeAll() {
+        do {
+            try context.delete(model: LocalActiveRide.self)
+            try context.delete(model: LocalRidePoint.self)
+            try context.delete(model: PendingUpload.self)
+            try context.delete(model: CachedQuest.self)
+        } catch { AppLog.sync.error("swiftdata_remove_all_failed \(error.localizedDescription, privacy: .public)") }
+        save()
+    }
+
     // MARK: Quest cache
 
     func cache(quests: [Quest]) {

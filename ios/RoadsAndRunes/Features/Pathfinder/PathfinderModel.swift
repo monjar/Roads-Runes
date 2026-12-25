@@ -46,6 +46,8 @@ enum PlanMemory {
         UserDefaults.standard.set(plans, forKey: key)
     }
 
+    static func forgetAll() { UserDefaults.standard.removeObject(forKey: key) }
+
     private static var all: [String: [String: String]] {
         UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]] ?? [:]
     }

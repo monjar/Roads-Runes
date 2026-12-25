@@ -268,6 +268,18 @@ final class SessionStore {
         forget()
     }
 
+    /// The account and everything in it, for good. False, and still signed in, when it did not go.
+    func deleteAccount() async -> Bool {
+        do {
+            try await api.deleteAccount()
+            forget()
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
     private func forget() {
         memory.clear()
         user = nil

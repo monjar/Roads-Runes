@@ -61,6 +61,8 @@ public enum Endpoints {
 
     // MARK: Users
     public static func me() -> Endpoint { Endpoint(method: .get, path: "/users/me") }
+    /// The account and everything in it, for good (0.11.1).
+    public static func deleteAccount() -> Endpoint { Endpoint(method: .delete, path: "/users/me") }
     public static func updateMe(_ update: UserUpdate) throws -> Endpoint { try .json(.patch, "/users/me", body: update) }
     public static func profile(userId: UUID) -> Endpoint { Endpoint(method: .get, path: "/users/\(userId.uuidString)") }
 

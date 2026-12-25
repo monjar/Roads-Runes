@@ -163,6 +163,8 @@ class Settings(BaseSettings):
     # HTTP Basic password for /admin (app/admin/router.py); empty turns the page off.
     # Separate from user sign-in, which developer sign-in makes anyone's to claim.
     admin_token: str = ""
+    # Shown on /privacy and /support (app/web). Empty shows no address.
+    support_email: str = ""
     job_queue: Literal["inline", "redis"] = "inline"
     rate_limit_per_minute: int = 240
     # A letter is shown again only on a journey this many days after it was written

@@ -44,3 +44,24 @@ async def test_someone_blocked_is_not_found(app, explorer_client):
     r = await explorer_client.get("/users/search", params={"q": "tamsin"})
     assert r.status_code == 200 and r.json() == [], r.json()
     assert me  # still exists; just not offered to the person they blocked
+
+
+@pytest.mark.anyio
+async def test_someone_blocked_sees_none_of_the_journeys(app, explorer_client):
+    """The app says so when it asks. Someone with the id could still read the public ones."""
+    from sqlalchemy import update
+
+    from app.db.session import get_session_factory
+    from app.rides.models import Ride
+    from tests.test_wallet import ride_out_and_back
+
+    await ride_out_and_back(explorer_client)
+    async with get_session_factory()() as db:
+        await db.execute(update(Ride).values(visibility="PUBLIC"))
+        await db.commit()
+    explorer = (await explorer_client.get("/users/me")).json()["id"]
+    client = await another(app, "tam", "Tamsin Rook")
+    tamsin = (await client.get("/users/me")).json()["id"]
+    assert len((await client.get(f"/users/{explorer}")).json()["recentAdventures"]) == 1
+    assert (await explorer_client.post(f"/friends/{tamsin}/block")).status_code == 204
+    assert (await client.get(f"/users/{explorer}")).json()["recentAdventures"] == []
