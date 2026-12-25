@@ -1,6 +1,6 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFlight since 25 December 2026. It is **not** the store build: it has no way to delete an account, which Apple requires. That is in 0.11.1, not built yet.
+The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFlight since 25 December 2026. It is **not** the store build: it has no way to delete an account, which Apple requires. That came in 0.11.1. The next build is 0.12.0 (pull request #27), not built yet.
 
 "Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
 
@@ -12,10 +12,10 @@ The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFl
 ## 2. Decisions only you can make
 
 - [ ] **Name.** The store record says "Rides and Runes"; the app says "Roads & Runes". Draft: use "Roads & Runes" everywhere.
-- [ ] **Version.** The store record says 1.0 and the builds say 0.11. They must match. Draft: change the record to **0.11.1** and keep 1.0 for the whole story, as the roadmap plans.
+- [ ] **Version.** The store record says 1.0 and the builds say 0.11. They must match. Draft: change the record to **0.12.0** and keep 1.0 for the whole story, as the roadmap plans.
 - [ ] **A public support email.** It goes on the support and privacy pages. Apple requires a way to reach you there, so the app cannot be submitted without it. Better a new address than your own.
 - [ ] **Price and countries.** Draft: free, United Kingdom only at first.
-- [ ] **Age rating.** Draft: 13+, with a reason for each answer in `docs/STORE_PAGE.md`, section 3.
+- [ ] **Age rating.** Filled in on 25 December 2026 as 13+. Read the answers and their reasons in `docs/STORE_PAGE.md`, section 3, and change any you disagree with.
 - [ ] **Selling in the EU?** Then answer Apple's trader question. A trader's address, phone and email are shown on the page there.
 - [ ] **Privacy policy.** Read `/privacy` once it is live. It is written from what the code does, and it is not legal advice.
 
@@ -44,9 +44,11 @@ It runs with development settings today: anyone with its address can make an acc
 Every field is in `docs/STORE_PAGE.md`, in order.
 
 - [x] **Claude:** pictures from the current app, at Apple's sizes: `ios/build/store/`.
-- [ ] Copy sections 1, 3, 4 and 5 into App Store Connect, then section 2. If you prefer, Claude can fill in the texts of sections 1 and 2; say so.
-- [ ] Drag in the pictures.
-- [ ] App Privacy answered and **published**.
+- [x] **Claude**, 25 December 2026: subtitle, categories, content rights, privacy policy link, age rating, promotional text, description, keywords, support link, review notes, manual release, and the 11 pictures.
+- [ ] Copyright: `2026` and your name or your company's.
+- [ ] App Review contact: your name, phone and email. Only Apple sees these.
+- [ ] Price and countries (section 5), once decided.
+- [ ] App Privacy (section 4) answered and **published**. Only you can: Apple has no way for Claude to do it.
 
 ## 6. Just before you submit
 
