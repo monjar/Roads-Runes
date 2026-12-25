@@ -15,7 +15,7 @@ class PlanCreate(APIModel):
     """A new plan. Only `state.here` is needed; the rest is whatever the rider set."""
 
     state: PlanState
-    text: str | None = Field(default=None, max_length=400)
+    text: str | None = Field(default=None, max_length=1000)
     questId: uuid.UUID | None = None
 
 
@@ -27,7 +27,7 @@ class PlanChange(APIModel):
 
 
 class PlanMessage(APIModel):
-    text: str = Field(min_length=1, max_length=400)
+    text: str = Field(min_length=1, max_length=1000)
     # The ride on screen: what "it" is in "make it shorter".
     selectedRouteId: uuid.UUID | None = None
     here: Coordinate | None = None
@@ -49,6 +49,8 @@ class Check(APIModel):
     kind: str
     met: bool
     text: str
+    # Why it is not as asked, when that is known.
+    why: str | None = None
 
 
 class PlanOption(APIModel):

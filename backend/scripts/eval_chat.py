@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.core.config import get_settings  # noqa: E402
 from app.core.llm import AnthropicLLM  # noqa: E402
 from app.core.schemas import Coordinate  # noqa: E402
-from app.pathfinder.state import Pin, PlanState, StopWish, SurfaceWish  # noqa: E402
+from app.pathfinder.state import Around, Pin, PlanState, Spot, StopWish, SurfaceWish  # noqa: E402
 from app.pathfinder.talk import Change, read  # noqa: E402
 
 HERE = Coordinate(latitude=51.48, longitude=-0.01)
@@ -37,6 +37,14 @@ TOWER = PlanState(
     checkpoints=[Pin(latitude=51.48, longitude=-0.08, name="Burgess Park")],
     surface=SurfaceWish(gravel=0.3),
 )
+PARK = PlanState(
+    here=HERE,
+    destination=Pin(latitude=51.463, longitude=-0.301, name="Richmond Station"),
+    checkpoints=[
+        Pin(id="park", latitude=51.44, longitude=-0.275, name="Richmond Park", around=Around(km=20, kmMax=30))
+    ],
+    stops=[StopWish(kind="PUB", at=Spot(after="park"))],
+)
 ROUTES = [
     {"number": 1, "name": "North loop", "km": 20.4, "road": 0.8, "bikeLanes": 0.4, "gravel": 0.1, "offroad": 0.05, "selected": True},
     {"number": 2, "name": "Most gravel", "km": 21.7, "road": 0.6, "bikeLanes": 0.2, "gravel": 0.3, "offroad": 0.1, "selected": False},
@@ -49,7 +57,7 @@ def c(op: str, **wants: Any) -> dict[str, Any]:
 
 CASES: list[tuple[PlanState, str, list[dict[str, Any]]]] = [
     (LOOP, "Make it go through 2 nice cafes", [c("set_stops", kind="CAFE", number=2, nice=True)]),
-    (LOOP, "add a pub near the end", [c("set_stops", kind="PUB", number=1)]),
+    (LOOP, "add a pub near the end", [c("set_stops", kind="PUB", number=1, part="end")]),
     (CAFES, "one more cafe please", [c("set_stops", kind="CAFE", number=2)]),
     (CAFES, "no cafes", [c("remove_stops", kind="CAFE")]),
     (CAFES, "take out the pub and make it shorter", [c("remove_stops", kind="PUB"), c("scale_distance", number=0.8)]),
@@ -58,7 +66,7 @@ CASES: list[tuple[PlanState, str, list[dict[str, Any]]]] = [
     (LOOP, "5 km longer", [c("change_distance", number=5)]),
     (LOOP, "actually make it 35k", [c("set_distance", number=35)]),
     (LOOP, "10 miles", [c("set_distance", number=16.1)]),
-    (EMPTY, "I've got about two hours", [c("set_distance", number=30)]),
+    (EMPTY, "I've got about two hours", [c("set_time", number=120)]),
     (LOOP, "avoid main roads", [c("set_quiet", share=0.9)]),
     (LOOP, "avoid the A2", [c("avoid", place="A2")]),
     (LOOP, "not through Peckham please", [c("avoid", place="Peckham")]),
@@ -82,8 +90,8 @@ CASES: list[tuple[PlanState, str, list[dict[str, Any]]]] = [
     (LOOP, "can I ride it the other way round", [c("reverse")]),
     (LOOP, "swap the direction round", [c("reverse")]),
     (TOWER, "forget all that, just a 15 km loop", [c("start_over"), c("set_distance", number=15), c("set_loop", yes=True)]),
-    (LOOP, "thanks, looks great", []),
-    (LOOP, "how long will it take?", []),
+    (LOOP, "thanks, looks great", [c("ask", topic="thanks")]),
+    (LOOP, "how long will it take?", [c("ask", topic="length")]),
     (LOOP, "avoid traffic lights", [c("cannot")]),
     (EMPTY, "take me to Tower Bridge", [c("set_destination", place="Tower Bridge")]),
     (EMPTY, "ride to the Tate Modern museum London and back", [c("set_destination", place="Tate Modern museum London"), c("set_loop", yes=True)]),
@@ -98,20 +106,60 @@ CASES: list[tuple[PlanState, str, list[dict[str, Any]]]] = [
     (EMPTY, "3 laps of Regent's Park", [c("laps_around", place="Regent's Park", number=3)]),
     (EMPTY, "40 km with a lap of Hyde Park on the way", [c("set_distance", number=40), c("laps_around", place="Hyde Park", number=1)]),
     (EMPTY, "go through Hyde Park and finish at Paddington", [c("add_checkpoint", place="Hyde Park"), c("set_destination", place="Paddington")]),
-    (EMPTY, "20 to 30 km, flat, home again", [c("set_distance", number=25), c("set_hills"), c("set_loop", yes=True)]),
+    (EMPTY, "20 to 30 km, flat, home again", [c("set_distance", number=20, number_to=30), c("set_hills"), c("set_loop", yes=True)]),
     (EMPTY, "ride to the Mayflower pub then the Cutty Sark", [c("add_checkpoint", place="Mayflower"), c("set_destination", place="Cutty Sark")]),
     (LOOP, "make it shorter but also 40 km", [c("set_distance", number=40)]),
     (LOOP, "asdf qwer", []),
+    # Where on the ride a stop goes, and the order things are said in.
+    (EMPTY, "A ride from here to Richmond park a nice 20-30 k around the park then a pub and end at the Richmond station",
+     [c("ride_around", place="Richmond Park", number=20, number_to=30), c("set_stops", kind="PUB", number=1, after="Richmond Park"), c("set_destination", place="Richmond station")]),
+    (EMPTY, "ride to Richmond Park, do a loop of the park, stop at a nice pub after the loop and finish at Richmond station",
+     [c("ride_around", place="Richmond Park"), c("set_stops", kind="PUB", number=1, nice=True, after="Richmond Park"), c("set_destination", place="Richmond station")]),
+    (PARK, "I asked for the pub to be after the park", [c("set_stops", kind="PUB", number=1, after="Richmond Park")]),
+    (PARK, "can the pub be right at the end instead", [c("set_stops", kind="PUB", number=1, part="end")]),
+    (PARK, "add another pub near the start", [c("set_stops", kind="PUB", number=1, after="Richmond Park"), c("set_stops", kind="PUB", number=1, part="start")]),
+    (PARK, "a coffee before the park too", [c("set_stops", kind="CAFE", number=1, before="Richmond Park")]),
+    (PARK, "make it two pubs", [c("set_stops", kind="PUB", number=2)]),
+    (EMPTY, "40 km loop, coffee halfway and a pint at the end", [c("set_distance", number=40), c("set_loop", yes=True), c("set_stops", kind="CAFE", part="halfway"), c("set_stops", kind="PUB", part="end")]),
+    (EMPTY, "loop to Greenwich Park with lunch in Deptford on the way back",
+     [c("set_destination", place="Greenwich Park"), c("set_loop", yes=True), c("set_stops", kind="FOOD", near="Deptford")]),
+    (EMPTY, "ride to Hampton Court and back, cafe on the way there and a pub on the way back",
+     [c("set_destination", place="Hampton Court"), c("set_loop", yes=True), c("set_stops", kind="CAFE", before="Hampton Court"), c("set_stops", kind="PUB", after="Hampton Court")]),
+    (LOOP, "coffee after about 10 km", [c("set_stops", kind="CAFE", km=10)]),
+    (LOOP, "a cafe in the first 5 km", [c("set_stops", kind="CAFE", km_to=5)]),
+    (LOOP, "bakery then a pub", [c("set_stops", kind="BAKERY"), c("set_stops", kind="PUB", after="BAKERY")]),
+    (LOOP, "I'd like pizza at the end", [c("set_stops", kind="FOOD", like="pizza", part="end")]),
+    (EMPTY, "pub crawl, 4 pubs, 15k", [c("set_stops", kind="PUB", number=4), c("set_distance", number=15)]),
+    (EMPTY, "ride out about 30 km and finish somewhere I can get the train home", [c("set_distance", number=30), c("set_stops", kind="STATION", part="finish")]),
+    (EMPTY, "20 km ending at a pub", [c("set_distance", number=20), c("set_stops", kind="PUB", part="finish")]),
+    (LOOP, "somewhere to fill my bottle halfway", [c("set_stops", kind="WATER", part="halfway")]),
+    (LOOP, "I need a bike shop early on", [c("set_stops", kind="BIKE_SHOP", part="start")]),
+    # Lengths, and paths to keep to.
+    (EMPTY, "no more than 40 km", [c("set_distance", number=40, limit="most")]),
+    (EMPTY, "at least 50k, hilly", [c("set_distance", number=50, limit="least"), c("set_hills", share=0.9)]),
+    (EMPTY, "an hour and a half on quiet roads", [c("set_time", number=90), c("set_quiet", share=0.9)]),
+    (EMPTY, "follow the Regent's Canal to Victoria Park", [c("ride_along", place="Regent's Canal"), c("set_destination", place="Victoria Park")]),
+    (EMPTY, "10 km along the Thames then home", [c("ride_along", place="Thames", number=10), c("set_loop", yes=True)]),
+    (EMPTY, "use Cycleway 4 into town and end at Tower Bridge", [c("ride_along", place="C4"), c("set_destination", place="Tower Bridge")]),
+    (PARK, "go past Ham House after the park", [c("add_checkpoint", place="Ham House", after="Richmond Park")]),
+    (EMPTY, "Start at Waterloo, over to Battersea Park, two laps, coffee, then Clapham Common, then a pub near Brixton station and home. Quiet roads please, not too hilly, no more than 35 km",
+     [c("set_start", place="Waterloo"), c("laps_around", place="Battersea Park", number=2), c("set_stops", kind="CAFE", after="Battersea Park"), c("add_checkpoint", place="Clapham Common"),
+      c("set_stops", kind="PUB", near="Brixton station"), c("set_loop", yes=True), c("set_quiet", share=0.9), c("set_hills", share=0.2), c("set_distance", number=35, limit="most")]),
+    # Wishes nobody can grant come out as such, and the rest still count.
+    (EMPTY, "20 km with a tailwind home", [c("set_distance", number=20), c("cannot")]),
+    (EMPTY, "loop, back by 6pm, past a cafe", [c("set_loop", yes=True), c("cannot"), c("set_stops", kind="CAFE")]),
+    (PARK, "why is there no gravel?", [c("ask")]),
+    (PARK, "which pub is it?", [c("ask", topic="stops")]),
 ]  # fmt: skip
 
 
 def matches(want: dict[str, Any], got: Change) -> bool:
     for key, value in want.items():
         have = getattr(got, key)
-        if key == "place":
+        if key in ("place", "after", "before", "near", "like"):
             if have is None or not (value.lower() in have.lower() or have.lower() in value.lower()):
                 return False
-        elif key in ("number", "share") and value:
+        elif key in ("number", "share", "number_to", "km", "km_to") and value:
             if have is None or abs(have - value) > max(0.26 if key == "share" else 0.0, abs(value) * 0.12):
                 return False
         elif have != value:
@@ -128,7 +176,7 @@ async def main() -> None:
     settings = get_settings()
     llm = AnthropicLLM(settings.anthropic_api_key, args.model or settings.pathfinder_model)
     llm._effort = None if args.effort == "none" else args.effort
-    turns = asyncio.Semaphore(4)
+    turns = asyncio.Semaphore(8)
     took: list[float] = []
 
     async def one(state: PlanState, said: str, wants: list[dict[str, Any]]) -> str | None:
@@ -144,12 +192,15 @@ async def main() -> None:
                 missed.append(want)
             else:
                 left.remove(hit)
+        if state.start is None:
+            left = [g for g in left if g.op != "start_here"]  # it does already
+        # What a change says beyond what was looked for is shown, for a person to judge.
         # A ride to a place is one way unless they say otherwise: saying so changes nothing.
-        if any(w["op"] == "set_destination" for w in wants):
+        if any(w["op"] == "set_destination" or w.get("part") == "finish" for w in wants):
             left = [g for g in left if not (g.op == "set_loop" and g.yes is False)]
         if not missed and not left and reading.source == "read":
             return None
-        extra = [{k: v for k, v in vars(g).items() if v not in (None, False)} for g in left]
+        extra = [{k: v for k, v in vars(g).items() if v is not None and v is not False} for g in left]
         return f"  {said!r}: {reading.source} missed {missed} extra {extra}"
 
     wrong = [w for w in await asyncio.gather(*(one(*case) for case in CASES if args.only in case[1])) if w]

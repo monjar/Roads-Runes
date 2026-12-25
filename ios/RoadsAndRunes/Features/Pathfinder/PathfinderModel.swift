@@ -97,7 +97,7 @@ final class PathfinderModel {
     init(subject: PathfinderSubject, container: AppContainer) {
         self.subject = subject
         self.container = container
-        locate = { container.location.lastFix?.coordinate }
+        locate = { container.location.whereabouts }
     }
 
     // MARK: What is on screen
@@ -200,6 +200,14 @@ final class PathfinderModel {
             try? await Task.sleep(for: .milliseconds(250))
         }
         return quest?.origin
+    }
+
+    /// Opened before the phone knew where it was: it may know by now.
+    private func findRider() async {
+        guard draft == nil else { return }
+        await work("Finding where you are…") {
+            if let here = await self.whereabouts(), self.draft == nil { self.draft = PlanState(here: here) }
+        }
     }
 
     /// The plan as it was before anything was set.
@@ -325,6 +333,7 @@ final class PathfinderModel {
     /// Finds rides for what is set, for the first time or again after something went wrong.
     func find() async {
         if plan != nil { return await send() }
+        await findRider()
         guard let state = draft else { error = Self.noLocation; return }
         await work("Finding rides…") {
             self.adopt(try await self.container.api.createPlan(PlanCreateRequest(state: state, questId: self.quest?.id)), sent: state)
@@ -332,8 +341,9 @@ final class PathfinderModel {
     }
 
     func say(_ text: String) async {
-        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
         guard !text.isEmpty, !isWorking else { return }
+        await findRider()
         guard let state = draft else { error = Self.noLocation; return }
         focusedStop = nil
         saying = text

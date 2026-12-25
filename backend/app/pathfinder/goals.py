@@ -14,6 +14,7 @@ import math
 import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 import h3
 
@@ -199,6 +200,20 @@ def spots(way: Way, known: dict[str, str], start: Point, roads: dict[str, Point]
         # Every third tile is enough to aim at: the way between them is new as well.
         wanted = _apart(wanted)
     return [roads.get(c) or cell_center(c) for c in wanted]
+
+
+def left_to_pass(way: Way, nodes: Sequence[Node]) -> tuple[list[Point], int]:
+    """The things to pass that these places are not already, and how many they are."""
+    left = [p for p in way.points if all(haversine_m(*p, *n.point) > way.within_m for n in nodes)]
+    return left, len(way.points) - len(left)
+
+
+def out_of_hand(way: Way, place: Point, rides: Sequence[Any]) -> bool:
+    """Whether rides sent to a place all stayed too far from it."""
+    sent = [r for r in rides if any(n.point == place for n in r.nodes)]
+    return bool(sent) and all(
+        claims.min_distance_to_path_m(*place, [(c[1], c[0]) for c in r.coords]) > way.within_m for r in sent
+    )
 
 
 def _apart(cells: list[str]) -> list[str]:

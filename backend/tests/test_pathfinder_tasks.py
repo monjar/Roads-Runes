@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -314,3 +315,22 @@ async def test_a_quests_own_route_defeats_its_creature(explorer_client, monkeypa
     made = (await c.post("/plans", json={"state": {"here": here}, "questId": quest_id})).json()
     assert made["selectedRouteId"] == r.json()["id"]
     assert next(k for k in made["options"][0]["checks"] if k["kind"] == "task")["met"]
+
+
+async def test_three_pieces_are_passed_when_a_road_stays_clear_of_one():
+    """The quest has a pin on one of them; one more is across a railway from any road."""
+    first, across, *others = [destination_point(*HOME, 30 + 12 * i, 2500 + 150 * i) for i in range(5)]
+
+    class Kept(SyntheticRouter):
+        async def route(self, request):
+            points = [destination_point(*p, 0, 90) if haversine_m(*p, *across) < 90 else p for p in request.points]
+            return await super().route(replace(request, points=points))
+
+    pieces = goals.Way(goals.PASS, 3, within_m=30, points=(first, across, *others))
+    task = goals.Task("Pick up 3 pieces on one journey", (pieces,))
+    pin = Pin(latitude=first[0], longitude=first[1], name="Pick up 3 pieces on one journey", quest=True)
+    state = PlanState(here=Coordinate(**HERE), checkpoints=[pin], loop=True)
+    best = (await search(Kept(), rider(), state, tasks=[task])).options[0]
+    assert best.done[0].met and best.done[0].got >= 3
+    told = words.checks(best, state, {pin.id: pin.name})
+    assert [c["text"] for c in told if "Pick up" in c["text"]] == ["Pick up 3 pieces on one journey: this way passes 3"]

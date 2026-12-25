@@ -164,6 +164,7 @@ riding, not building.
 | 0.11.0 Simpler quests and chests | Nothing comes back too soon, a quest is one sentence with one Start, a quieter map, one level |
 | 0.11.1 Ready for a stranger | Delete account, privacy and help pages, Block and Report; the App Store page and checklist |
 | 0.12.0 Routes that do it | A ride planned for a creature or a quest does what it asks; tiles on the map; every step says how |
+| 0.13.0 In the order you said | Stops go where you ask for them, many more things can be asked for, and rides say why when something falls short |
 | 1.0 The long way round | Next |
 
 TestFlight builds still leave out the widgets, the Live Activity and the

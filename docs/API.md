@@ -1110,8 +1110,22 @@ the way there. `quarryId` is the creature the ride is for: the rides defeat it, 
 how, as it does for a quest's steps. `newTiles` are the unexplored tiles a ride goes through; with a
 creature or quest that counts tiles, only those that count. All are optional both ways.
 
-While a question is open there are no new rides: the plan waits for the answer. When nothing keeps
-every must, `options` stays as it was and the last message says so. The words in `messages` and
+0.13.0, all optional both ways:
+
+- A stop's `at` is its place in the ride: `{"after", "before"}` (a checkpoint's id, `destination` or a
+  kind of stop), `near` (a place), `part` (`start|halfway|end|finish`), `fromKm` and `toKm` (negative
+  counts from the finish). `says` is the same in words ("after Richmond Park") and `like` is what the
+  stop should have. An app that sends a stop back without them keeps the ones it had.
+- `kind` can also be `BAKERY`, `ICE_CREAM`, `BIKE_SHOP`, `STATION`, `WATER`, `TOILETS` or `SHOP`.
+- A checkpoint's `follow` `{"km", "line", "water"}` is a path or river ridden along.
+- `distanceMinKm` and `distanceMaxKm` are the ends of a range or a limit, and `minutes` a length asked
+  for as time; `distanceKm` is what is aimed for. A `PATCH` of `distanceKm` clears all three.
+- A check's `why` is the reason it was not met, when that is known.
+
+A question no longer holds the rides back: `questions` and `options` can both be there, the rides being
+the best guess until it is answered. When the roads cannot give everything, the closest rides are
+offered, and their checks and the last message say what fell short and why. There are no
+options only when there is no road to ride, or when a place nobody can find was all that was asked. The words in `messages` and
 `checks` are in the rider's units. An option's `route.id` is ridden like any other: `POST /rides`,
 `GET /routes/{id}/export`.
 

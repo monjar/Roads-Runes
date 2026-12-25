@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.core.geo import destination_point, haversine_m
-from app.pathfinder.shape import HOLD, SHAPE, START, WINDING, Node, Point, nearest_index, travelled
+from app.pathfinder.shape import HOLD, SHAPE, START, WINDING, Node, Point, nearest_index, offset, travelled
 
 # A place the map has no edge for ("around Peckham") is a circle this wide.
 NO_EDGE_M = 1100.0
@@ -137,17 +137,29 @@ def rings(area: Area, wanted: Wanted, longest_m: float, many: bool) -> list[list
 
 
 def round_and_on(
-    lap: Sequence[Sequence[float]], wanted: Wanted, before: Point, after: Point, name: str, ref: str
+    lap: Sequence[Sequence[float]],
+    wanted: Wanted,
+    before: Point,
+    after: Point,
+    name: str,
+    ref: str,
+    further_m: float = 0.0,
 ) -> tuple[list[Node], float, int]:
     """The laps as points to keep: in where `before` is nearest, round, and out where
-    `after` is. Also the metres they come to and how many whole laps that is."""
+    `after` is. Also the metres they come to and how many whole laps that is. `further_m`
+    begins that much further round, which puts every point somewhere else on the lap."""
     line = [*lap[:-1]] if len(lap) > 2 and lap[0][:2] == lap[-1][:2] else [*lap]
     first, _ = nearest_index(line, before)
+    if further_m:
+        gone = travelled(line)
+        first = nearest_along(gone, (gone[first] + further_m) % (gone[-1] or 1.0))
     line = [*line[first:], *line[:first], line[first]]
     along = travelled(line)
     length = along[-1] or 1.0
     leave, _ = nearest_index(line, after)
     on = along[leave] if leave < len(line) - 1 else 0.0
+    if on > 0.8 * length:
+        on = 0.0  # out where it came in, rather than nearly all the way round again
     if wanted.laps:
         whole = wanted.laps
     elif wanted.aim is None:
@@ -169,3 +181,59 @@ def round_and_on(
 
 def nearest_along(along: Sequence[float], metres: float) -> int:
     return min(range(len(along)), key=lambda i: abs(along[i] - metres))
+
+
+def parts_of(
+    line: Sequence[Point], before: Point, after: Point | None, wanted: float | None, usual: float
+) -> list[list[Point]]:
+    """The stretches of a path worth riding between two places: from where it is nearest to
+    the one to where it is nearest to the other, or from there either way along it when that
+    comes to next to nothing (a loop leaves from where it comes back to)."""
+    coords = [[p[1], p[0]] for p in line]
+    along = travelled(coords)
+    on, _ = nearest_index(coords, before)
+    off = nearest_index(coords, after)[0] if after is not None else on
+    between = abs(along[off] - along[on])
+    if between >= max(1000.0, 0.5 * (wanted or 0.0)):
+        part = line[on : off + 1] if off > on else line[off : on + 1][::-1]
+        return [_cut(part, wanted) if wanted else [*part]]
+    length = min(wanted or usual, along[-1])
+    ways = [_cut(line[on:], length), _cut(line[: on + 1][::-1], length)]
+    longest = max(_long(way) for way in ways)
+    if longest < 0.8 * length:
+        # Joined in the middle of a short one: the whole of it, from the nearer end.
+        whole = [*line] if on < len(line) - 1 - on else [*line][::-1]
+        ways.append(_cut(whole, length))
+        longest = _long(ways[-1])
+    return [way for way in ways if len(way) > 1 and _long(way) >= 0.6 * longest][:2]
+
+
+def _long(points: Sequence[Point]) -> float:
+    return sum(haversine_m(*a, *b) for a, b in zip(points, points[1:], strict=False))
+
+
+def _cut(points: Sequence[Point], metres: float) -> list[Point]:
+    out, gone = [points[0]], 0.0
+    for a, b in zip(points, points[1:], strict=False):
+        gone += haversine_m(*a, *b)
+        out.append(b)
+        if gone >= metres:
+            break
+    return out
+
+
+def beside(points: Sequence[Point], side_m: float) -> list[Point]:
+    """Points of a line close enough together that the way between them is along it, moved
+    `side_m` to one side: a river is followed from its bank."""
+    length = _long(points)
+    every = max(500.0, length / 24)
+    out, gone, due = [], 0.0, 0.0
+    pairs = list(zip(points, points[1:], strict=False))
+    for a, b in pairs:
+        step = haversine_m(*a, *b)
+        while step > 0 and due <= gone + step:
+            out.append(offset(a, b, (due - gone) / step, side_m))
+            due += every
+        gone += step
+    a, b = pairs[-1]
+    return [*out, offset(a, b, 1.0, side_m)]

@@ -122,19 +122,43 @@ final class PlannerUITests: RiderUITestCase {
         photo("tiles on the World")
     }
 
-    /// A name that is no place is asked about, not planned around.
+    /// The stop goes where it was asked for, and the plan says so.
+    func testAPubAfterTheParkIsAfterThePark() throws {
+        openEmptyPlanner()
+        say("Ride a loop in Richmond Park and then stop at a pub after the park")
+        ridesCome()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'pub after'")).firstMatch.exists
+            || app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'pub after'")).firstMatch.exists, "The plan does not say where the pub goes")
+        photo("pub after the park")
+        app.buttons["planner.details"].firstMatch.tap()
+        pause(2)
+        photo("details")
+    }
+
+    /// More than the roads can give: rides all the same, with the reason on them.
+    func testTooMuchToAskStillGivesRidesAndSaysWhy() throws {
+        openEmptyPlanner()
+        say("Hampton Court and back in 10 km with a pub on the way")
+        ridesCome()
+        photo("too much to ask")
+        app.buttons["planner.details"].firstMatch.tap()
+        pause(2)
+        photo("too much, details")
+    }
+
+    /// A name that is no place is asked about, with rides without it meanwhile.
     func testAPlaceNobodyKnowsIsAskedAbout() throws {
         openEmptyPlanner()
-        say("take me to Zzyzxqua Towers")
+        say("A 15 km loop past Zzyzxqua Towers")
         let skip = waitFor(app.buttons["planner.answerSkip"], 60)
-        XCTAssertFalse(app.buttons["planner.start"].exists, "A ride to somewhere else was offered")
+        ridesCome()
         photo("which place")
-        tapOffCentre(app.buttons["planner.answerOnMap"], dx: 0.5)
+        app.buttons["planner.answerOnMap"].tap()
         pause(1)
         photo("picking on the map")
         map.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.35)).tap()
+        XCTAssertTrue(skip.waitForNonExistence(timeout: 120), "It still asks after being shown the place")
         ridesCome()
-        XCTAssertFalse(skip.exists)
         photo("picked")
     }
 

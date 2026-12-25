@@ -16,6 +16,8 @@ from dataclasses import dataclass, replace
 from app.core.geo import destination_point, haversine_m
 
 START, MUST, STOP, SHAPE, HOLD, END = "start", "must", "stop", "shape", "hold", "end"
+# A point of a path or river that is to be ridden along: kept, but moved onto the road there.
+ALONG = "along"
 # Roads wind: a ride through points is about this much longer than the lines between them.
 WINDING = 1.3
 
@@ -40,7 +42,7 @@ class Node:
     @property
     def quiet(self) -> bool:
         """A point of ours with nothing to say to the rider."""
-        return self.role == SHAPE or (self.role == HOLD and self.says is None)
+        return self.role in (SHAPE, ALONG) or (self.role == HOLD and self.says is None)
 
 
 def crow_m(nodes: Sequence[Node]) -> float:
@@ -49,7 +51,7 @@ def crow_m(nodes: Sequence[Node]) -> float:
 
 def held(a: Node, b: Node) -> bool:
     """A leg that is part of what was asked for: it is not ours to push about."""
-    return a.role == HOLD and b.role == HOLD
+    return a.role in (HOLD, ALONG) and b.role == a.role and a.ref == b.ref
 
 
 def offset(a: Point, b: Point, along: float, metres: float) -> Point:
@@ -222,13 +224,16 @@ def along_line(coords: Sequence[Sequence[float]], every_m: float, clear: Sequenc
     return out
 
 
-def insert_along(nodes: Sequence[Node], coords: Sequence[Sequence[float]], new: Sequence[Node]) -> list[Node]:
-    """`new` nodes put where the ridden line passes nearest to each, the rest kept in order."""
+def insert_along(
+    nodes: Sequence[Node], coords: Sequence[Sequence[float]], new: Sequence[Node], where: Sequence[int] | None = None
+) -> list[Node]:
+    """`new` nodes put where the ridden line passes nearest to each, or at the coordinates
+    `where` says, the rest kept in order."""
     at = positions(coords, nodes)
     keyed = [(position, 1, i, node) for i, (position, node) in enumerate(zip(at, nodes, strict=True))]
     keyed[0] = (-1, 0, 0, nodes[0])
     keyed[-1] = (len(coords), 2, len(nodes), nodes[-1])
     for i, node in enumerate(new):
-        index, _ = nearest_index(coords, node.point)
+        index = where[i] if where is not None else nearest_index(coords, node.point)[0]
         keyed.append((index, 1, len(nodes) + i, node))
     return [node for *_, node in sorted(keyed, key=lambda k: k[:3])]

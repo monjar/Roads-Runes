@@ -16,11 +16,18 @@ from pydantic import Field
 from app.core.activity import Activity
 from app.core.schemas import APIModel, Coordinate
 
-StopKind = Literal["PUB", "CAFE", "FOOD", "VIEWPOINT", "NATURE", "HISTORICAL", "CULTURAL", "LANDMARK", "TRAIL"]
+StopKind = Literal[
+    "PUB", "CAFE", "FOOD", "VIEWPOINT", "NATURE", "HISTORICAL", "CULTURAL", "LANDMARK", "TRAIL",
+    "BAKERY", "ICE_CREAM", "BIKE_SHOP", "STATION", "WATER", "TOILETS", "SHOP",
+]  # fmt: skip
+Part = Literal["start", "halfway", "end", "finish"]
 SurfaceKind = Literal["road", "bikeLanes", "gravel", "offroad"]
 SURFACES: tuple[SurfaceKind, ...] = ("road", "bikeLanes", "gravel", "offroad")
 MAX_CHECKPOINTS = 10
 MAX_STOPS = 8
+MAX_WISHES = 6
+# What a stop's place in the ride calls the end of it: it stays when another end is chosen.
+DESTINATION = "destination"
 
 
 def _pin_id() -> str:
@@ -42,6 +49,15 @@ class Around(APIModel):
     outline: list[Coordinate] | None = Field(default=None, max_length=80)
 
 
+class Follow(APIModel):
+    """A way to keep to for a while: "along the Thames Path", "down the canal"."""
+
+    km: float | None = Field(default=None, ge=0.5, le=200)
+    # Where it runs, found when the plan is searched; empty when the map has no such line.
+    line: list[Coordinate] | None = Field(default=None, max_length=200)
+    water: bool = False
+
+
 class Pin(APIModel):
     """A place on the map: tapped, found by name, or an objective of a quest."""
 
@@ -53,6 +69,7 @@ class Pin(APIModel):
     quest: bool = False
     radiusMeters: float | None = None
     around: Around | None = None
+    follow: Follow | None = None
     # What it is on OpenStreetMap ("W51260440"), which is how its edge is found.
     osm: str | None = Field(default=None, max_length=24)
 
@@ -61,12 +78,32 @@ class Pin(APIModel):
         return self.latitude, self.longitude
 
 
+class Spot(APIModel):
+    """Whereabouts on the ride a stop is wanted. All of it that is set has to hold.
+
+    `after` and `before` name a pin of the plan by its id, "destination", or another kind of
+    stop ("CAFE"). Kilometres count from the start, and from the finish when negative.
+    """
+
+    after: str | None = Field(default=None, max_length=40)
+    before: str | None = Field(default=None, max_length=40)
+    near: Pin | None = None
+    part: Part | None = None
+    fromKm: float | None = Field(default=None, ge=-300, le=300)
+    toKm: float | None = Field(default=None, ge=-300, le=300)
+
+
 class StopWish(APIModel):
     """Some places of a kind, whichever suit the ride ("2 nice cafes")."""
 
     kind: StopKind
     count: int = Field(default=1, ge=1, le=MAX_STOPS)
     nice: bool = False
+    # Something about them the map may know: "pizza", "outdoor seating".
+    like: str | None = Field(default=None, max_length=40)
+    at: Spot | None = None
+    # `at` in words ("after Richmond Park"), for the app to show. Written here, never read.
+    says: str | None = Field(default=None, max_length=160)
 
 
 class SurfaceWish(APIModel):
@@ -101,10 +138,15 @@ class PlanState(APIModel):
     destination: Pin | None = None
     checkpoints: list[Pin] = Field(default_factory=list, max_length=MAX_CHECKPOINTS)
     distanceKm: float | None = Field(default=None, ge=1, le=300)
+    # The ends of "20 to 30 km", "at most 40", "at least 25"; `distanceKm` is what is aimed for.
+    distanceMinKm: float | None = Field(default=None, ge=1, le=300)
+    distanceMaxKm: float | None = Field(default=None, ge=1, le=300)
+    # Asked for as a time ("two hours"): `distanceKm` is what this rider covers in it.
+    minutes: float | None = Field(default=None, ge=5, le=1440)
     loop: bool | None = None
     surface: SurfaceWish = Field(default_factory=SurfaceWish)
 
-    stops: list[StopWish] = Field(default_factory=list, max_length=4)
+    stops: list[StopWish] = Field(default_factory=list, max_length=MAX_WISHES)
     # Places offered as stops and turned down ("a different cafe").
     refusedStops: list[str] = Field(default_factory=list, max_length=60)
     # 0 to 1, None when nothing was said.
@@ -125,6 +167,16 @@ class PlanState(APIModel):
         return self.start or Pin(id="here", latitude=self.here.latitude, longitude=self.here.longitude)
 
     @property
+    def length_m(self) -> tuple[float, float] | None:
+        """The lengths that are what was asked for, in metres; None when none was."""
+        if self.distanceMinKm or self.distanceMaxKm:
+            high = self.distanceMaxKm * 1000 if self.distanceMaxKm else float("inf")
+            return (self.distanceMinKm or 0.0) * 1000, high
+        if self.distanceKm:
+            return self.distanceKm * 900, self.distanceKm * 1100
+        return None
+
+    @property
     def empty(self) -> bool:
         """Nothing asked at all: a ride from here, whatever suits this rider."""
         return self == PlanState(here=self.here, activity=self.activity, bikeId=self.bikeId)
@@ -133,8 +185,8 @@ class PlanState(APIModel):
 class Question(APIModel):
     """A place the rider named that could be several, or none we can find.
 
-    The plan waits for the answer: a route to somewhere else is not an answer to
-    "take me to the Red Lion".
+    Rides are found meanwhile wherever there is something to go on: to the likeliest of
+    several (`assumed`), or without the place when there is none.
     """
 
     id: str = Field(default_factory=_pin_id)
@@ -146,3 +198,5 @@ class Question(APIModel):
     position: int | None = None
     # It was to be ridden round, not only through.
     around: Around | None = None
+    # The pin that stands in for it until the rider says which.
+    assumed: str | None = None

@@ -4,6 +4,7 @@ tests); the per-candidate route position / detour maths is in-memory."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -72,13 +73,22 @@ def attach_pois(
     total = cumulative[-1] or 1.0
     results: list[POIOnRoute] = []
     required = required_ids or set()
+    looked = coords[::stride]
+    margin = corridor_m / 110_000
+    south, north = min(c[1] for c in coords) - margin, max(c[1] for c in coords) + margin
+    west, east = min(c[0] for c in coords), max(c[0] for c in coords)
     for poi in candidates:
         is_required = str(poi.id) in required
-        best_d, best_i = float("inf"), 0
-        for i in range(0, len(coords), stride):
-            d = haversine_m(poi.latitude, poi.longitude, coords[i][1], coords[i][0])
-            if d < best_d:
-                best_d, best_i = d, i
+        lat, lon, scale = poi.latitude, poi.longitude, math.cos(math.radians(poi.latitude))
+        if not is_required and not (
+            south <= lat <= north
+            and west - corridor_m / (111_000 * scale) <= lon <= east + corridor_m / (111_000 * scale)
+        ):
+            continue  # nowhere near any of it
+        # Flat arithmetic finds the nearest point; how far it is, is measured properly.
+        near = [((c[0] - lon) * scale) ** 2 + (c[1] - lat) ** 2 for c in looked]
+        best_i = near.index(min(near)) * stride
+        best_d = haversine_m(lat, lon, coords[best_i][1], coords[best_i][0])
         if best_d > corridor_m and not is_required:
             continue
         position = cumulative[best_i]

@@ -105,6 +105,16 @@ extension MockAPI {
             plan.messages.append(PlanMessage(role: "pathfinder", text: question.text))
             return
         }
+        // Not known, but no reason to go without a ride: it is planned without, and asked about.
+        if said.contains("nowhere") {
+            let question = PlanQuestion(id: "nowhere", slot: "destination", said: "Nowhere", text: "I can't find Nowhere. Where is it?", options: [])
+            findRides(&plan)
+            for index in plan.options.indices {
+                plan.options[index].checks.append(PlanCheck(kind: "destination", met: false, text: "Nowhere is left out", why: "I can't find it on the map"))
+            }
+            plan.questions = [question]
+            return
+        }
         if said.contains("caf") { plan.state.stops = [PlanStopWish(kind: "CAFE", count: said.contains("2") ? 2 : 1, nice: said.contains("nice"))] }
         if said.contains("shorter"), let shown = plan.selected { plan.state.distanceKm = (shown.route.distanceMeters / 1000 * 0.7).rounded() }
         if said.contains("gravel") { plan.state.surface.gravel = 0.6 }

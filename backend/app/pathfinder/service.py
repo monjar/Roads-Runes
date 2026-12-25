@@ -1,15 +1,18 @@
 """Plans a ride with the rider: makes a plan, changes it, and keeps what came before.
 
 One turn is: change the plan (by hand, or from a message), look for rides, measure them,
-say what came of it. A plan with an open question is not searched, because any ride it
-found would be to somewhere the rider did not mean.
+say what came of it. There are rides whenever there is anything to go on: what cannot be
+done is left out or come near to, and the answer says which and why.
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from time import monotonic
 from typing import Any
 
@@ -30,7 +33,7 @@ from app.discoveries import osm_import
 from app.discoveries.models import Discovery
 from app.discoveries.service import nearby
 from app.exploration.service import known_cells
-from app.pathfinder import edits, goals, places, talk, tasks, words
+from app.pathfinder import edits, goals, live, places, stops, talk, tasks, words
 from app.pathfinder.models import RidePlan
 from app.pathfinder.schemas import (
     PlanAnswer,
@@ -50,11 +53,12 @@ from app.pathfinder.search import (
     climb,
     new_ground,
     on_road,
+    out_of_reach,
     roads_on,
     search,
 )
 from app.pathfinder.shape import HOLD, STOP
-from app.pathfinder.state import Pin, PlanState, Question
+from app.pathfinder.state import Around, Pin, PlanState, Question
 from app.quests.models import QuestInstance
 from app.quests.service import quest_extra
 from app.routing.engine import RoutingEngine
@@ -89,7 +93,7 @@ class Deps:
 
 
 async def create(d: Deps, payload: PlanCreate) -> RidePlan:
-    state = payload.state
+    state = stops.tidied(payload.state)
     quest = await _quest(d, payload.questId)
     if quest is not None:
         state = _for_quest(state, quest)
@@ -107,15 +111,26 @@ async def create(d: Deps, payload: PlanCreate) -> RidePlan:
         return plan
     _say(plan, "rider", said)
     reading = await talk.read(d.llm, said, state, [], [])
-    if reading.source != "read" or (not reading.changes and state.empty):
+    unread = words.NO_READER if reading.source == "unavailable" else words.NOT_READ if not reading.changes else None
+    if unread and state.empty:
         # Nothing read and nothing set: a ride made up now would not be an answer.
         plan.state = state.model_dump(mode="json")
-        _say(plan, "pathfinder", words.NO_READER if reading.source == "unavailable" else words.NOT_READ)
+        _say(plan, "pathfinder", unread)
         await d.db.flush()
         return plan
-    outcome = await edits.apply(state, reading.changes, _finder(d, state), None)
-    await _turn(d, plan, None, outcome, None)
+    outcome = await _applied(d, state, reading.changes, None)
+    # What was set by hand still stands, whatever became of the sentence.
+    await _turn(d, plan, None, outcome, None, notes=[unread] if unread else [])
     return plan
+
+
+async def _applied(
+    d: Deps, state: PlanState, changes: list[talk.Change], screen: edits.OnScreen | None
+) -> edits.Outcome:
+    speed = 15.0
+    if any(c.op == "set_time" for c in changes):
+        speed = (await _rider(d, state))[0].speed_mps * 3.6
+    return await edits.apply(state, changes, _finder(d, state), screen, speed)
 
 
 async def change(d: Deps, plan: RidePlan, payload: PlanChange) -> RidePlan:
@@ -124,19 +139,36 @@ async def change(d: Deps, plan: RidePlan, payload: PlanChange) -> RidePlan:
     allowed = {k: v for k, v in payload.changes.items() if k in PlanState.model_fields}
     if "checkpoints" in allowed:
         # An app from before places could be ridden round sends them back without it.
-        round_it = {p.id: p.around for p in before.checkpoints if p.around is not None}
+        was = {p.id: p.model_dump(mode="json") for p in before.checkpoints}
         for p in allowed["checkpoints"] or []:
-            if p.get("id") in round_it and "around" not in p:
-                p["around"] = round_it[p["id"]].model_dump(mode="json")
+            for key in ("around", "follow"):
+                if (was.get(p.get("id")) or {}).get(key) is not None and key not in p:
+                    p[key] = was[p["id"]][key]
+            before_it = was.get(p.get("id"))
+            if before_it and any(abs(before_it[k] - (p.get(k) or 0)) > 1e-6 for k in ("latitude", "longitude")):
+                # Dragged somewhere else: the edge it had is of the place it was.
+                p["follow"] = None
+                p["around"] = {**p["around"], "outline": None} if p.get("around") else None
         # A quest's objectives cannot be dragged off the map.
         kept = [p.model_dump(mode="json") for p in before.checkpoints if p.quest]
         ids = {p["id"] for p in kept}
         sent = [p for p in allowed["checkpoints"] or [] if p.get("id") not in ids]
         allowed["checkpoints"] = kept + sent
+    if "stops" in allowed:
+        # The same for stops from before they had a place in the ride.
+        placed = [w.model_dump(mode="json") for w in before.stops]
+        for w in allowed["stops"] or []:
+            same = next((o for o in placed if (o["kind"], o["count"]) == (w.get("kind"), w.get("count"))), None)
+            if same is not None and "at" not in w:
+                w |= {"at": same["at"], "like": same["like"]}
+                placed.remove(same)
+    if "distanceKm" in allowed:
+        allowed = {"distanceMinKm": None, "distanceMaxKm": None, "minutes": None, **allowed}
     try:
         after = PlanState.model_validate({**before.model_dump(mode="json"), **allowed})
     except ValidationError as exc:
         raise AppError("That doesn't fit a plan. Check it and try again.", details={"errors": exc.errors()}) from exc
+    after = stops.tidied(after)
     if after == before and plan.route_ids:
         return plan
     _choose(plan, payload.selectedRouteId)
@@ -149,7 +181,7 @@ async def change(d: Deps, plan: RidePlan, payload: PlanChange) -> RidePlan:
 
 
 async def message(d: Deps, plan: RidePlan, payload: PlanMessage) -> RidePlan:
-    before = _state(plan)
+    before = stops.tidied(_state(plan))
     if payload.here is not None and before.start is None and not plan.route_ids:
         before.here = payload.here
     _choose(plan, payload.selectedRouteId)
@@ -165,21 +197,36 @@ async def message(d: Deps, plan: RidePlan, payload: PlanMessage) -> RidePlan:
     if picked is not None and 1 <= int(picked.number or 0) <= len(options):
         plan.selected_route_id = options[int(picked.number or 1) - 1].id
     shown = next((r for r in options if r.id == plan.selected_route_id), None)
-    outcome = await edits.apply(before, changes, _finder(d, before), _on_screen(shown))
+    outcome = await _applied(d, before, changes, _on_screen(shown))
     if outcome.undo:
         return await undo(d, plan)
     if outcome.state == before and not outcome.questions and not (outcome.different or outcome.reverse):
         said = [words.cannot_say(c) for c in outcome.cannot]
         if picked is not None and shown is not None:
             said.insert(0, f"{shown.label} it is: {words.km(shown.distance_meters)}.")
+        said += [_told(topic, shown) for topic in outcome.asked if shown is not None or topic == "thanks"]
         _say(plan, "pathfinder", " ".join(said) or words.NOTHING_TO_CHANGE)
         return plan
     await _turn(d, plan, before, outcome, shown)
     return plan
 
 
+def _told(topic: str, shown: Route | None) -> str:
+    kept = ((shown.request or {}) if shown else {}).get("pathfinder", {})
+    return words.tell(
+        topic,
+        str((shown.request or {}).get("label") or shown.label) if shown else "",
+        shown.distance_meters if shown else 0.0,
+        shown.estimated_duration_seconds if shown else 0.0,
+        shown.elevation_gain_meters if shown else 0.0,
+        kept.get("checks", []),
+        kept.get("shares", {}),
+        [p["name"] for p in shown.pois if p.get("requested")] if shown else [],
+    )
+
+
 async def answer(d: Deps, plan: RidePlan, payload: PlanAnswer) -> RidePlan:
-    """Which place was meant. The plan is searched once nothing is left to ask."""
+    """Which place was meant. It takes the place of the one that stood in for it."""
     asked = next((Question(**q) for q in plan.questions if q["id"] == payload.questionId), None)
     if asked is None:
         raise NotFound("That question is already answered.")
@@ -188,8 +235,21 @@ async def answer(d: Deps, plan: RidePlan, payload: PlanAnswer) -> RidePlan:
     pin = next((o for o in asked.options if o.id == payload.optionId), None)
     if pin is None and payload.place is not None:
         pin = Pin(latitude=payload.place.latitude, longitude=payload.place.longitude, name=asked.said[:120])
-    after = before if pin is None else edits.placed(before, asked.slot, pin, asked.position)
+    if pin is not None and asked.around is not None:
+        pin = pin.model_copy(update={"around": asked.around})
+    stood_in = edits.pin_of(before, asked.assumed)
+    if stood_in is not None:
+        after = edits.swapped(before, stood_in.id, pin)
+    else:
+        after = before if pin is None else edits.placed(before, asked.slot, pin, asked.position)
+    after = stops.tidied(after)
     shown = await _shown(d, plan)
+    if stood_in is not None and pin is not None and pin.point == stood_in.point and plan.route_ids:
+        # The one they meant is the one these rides already go to.
+        plan.questions = [q.model_dump(mode="json") for q in rest]
+        _say(plan, "pathfinder", f"{pin.name} it is.")
+        await d.db.flush()
+        return plan
     await _turn(d, plan, before, edits.Outcome(state=after, questions=rest), shown, remember=bool(plan.route_ids))
     return plan
 
@@ -261,27 +321,35 @@ async def _turn(
     shown: Route | None,
     *,
     remember: bool = True,
+    notes: Sequence[str] = (),
 ) -> None:
     after = outcome.state = _keep_quarry(before, outcome.state)
-    plan.questions = [q.model_dump(mode="json") for q in outcome.questions]
-    if outcome.questions:
+    lost = [q for q in outcome.questions if edits.pin_of(after, q.assumed) is None]
+    if lost and _nothing_else(after):
+        plan.questions = [q.model_dump(mode="json") for q in outcome.questions]
+        # The place was all they asked for. Rides to nowhere in particular are no answer to that.
         if before is not None and remember:
             _remember(plan, before)
         plan.state = after.model_dump(mode="json")
         _say(plan, "pathfinder", " ".join(q.text for q in outcome.questions))
         await d.db.flush()
         return
+    notes = [*notes, *_meanwhile(after, outcome.questions)]
+    plan.questions = [q.model_dump(mode="json") for q in outcome.questions]
     shown = shown or await _shown(d, plan)
     base = await _base(d, before, after, shown, outcome)
     began = monotonic()
     rider, bike = await _rider(d, after)
-    routes, result = await _look(d, plan, after, rider, bike, base)
+    routes, result, left_out = await _look_anyway(d, plan, after, rider, bike, base)
+    notes += left_out
     if not routes:
         # The plan keeps what was asked, so the rider can take one thing out of it.
         if before is not None and remember:
             _remember(plan, before)
         plan.state = after.model_dump(mode="json")
-        _say(plan, "pathfinder", words.NO_WAY)
+        why = [words.NO_ANSWER if result.unanswered else words.no_way(after)]
+        why += ["The rides shown are the ones from before."] if plan.route_ids else []
+        _say(plan, "pathfinder", " ".join([*notes, *why]))
         await d.db.flush()
         return
     if before is not None and remember:
@@ -298,10 +366,13 @@ async def _turn(
         len(routes),
         outcome.cannot,
         climb_change=climb(routes[0].coordinates) - climb(shown.coordinates) if shown is not None else None,
-        floor=result.floor_m,
+        notes=notes,
         turned=outcome.reverse,
     )
     _say(plan, "pathfinder", reply)
+    # Said in the reply already, and kept on the rides for whoever only reads the cards.
+    unknown = [f"Leaves out {q.said}" for q in lost if q.text.startswith("I can't find")]
+    _fell_short(routes, "place", unknown, "I can't find it on the map")
     await d.db.flush()
     log.info(
         "ride_planned",
@@ -315,23 +386,113 @@ async def _turn(
     )
 
 
+def _nothing_else(state: PlanState) -> bool:
+    """Whether a plan without the place that was asked for says anything about a ride."""
+    return state.model_copy(update={"loop": None, "start": None}).empty
+
+
+def _meanwhile(state: PlanState, questions: list[Question]) -> list[str]:
+    """What these rides do about the places nobody could tell, while the rider thinks."""
+    out = []
+    for q in questions:
+        pin = edits.pin_of(state, q.assumed)
+        if pin is not None:
+            q.text = f"I took {q.said} to be {pin.name}. If you meant another, pick it below."
+        elif not q.text.startswith("I can't find"):
+            continue
+        else:
+            home = q.slot == "destination" and state.is_loop
+            instead = "these come back here instead" if home else "these leave it out"
+            q.text = f"I can't find {q.said}, so {instead}. Tap it on the map, or try another name."
+        out.append(q.text)
+    return out
+
+
+async def _look_anyway(
+    d: Deps, plan: RidePlan, state: PlanState, rider: Rider, bike: Bike | None, base: Base | None
+) -> tuple[list[Route], Result, list[str]]:
+    """Rides for this plan or, when it has none, for as much of it as there are, and what
+    had to go. The plan itself keeps everything that was asked."""
+    notes = await _find_edges(d, state)
+    routes, result = await _look(d, plan, state, rider, bike, base)
+    if routes or result.unanswered:
+        return routes, result, notes
+    if state.avoid:
+        eased = state.model_copy(update={"avoid": []})
+        routes, result = await _look(d, plan, eased, rider, bike, None)
+        if routes:
+            names = words.listed([a.name for a in state.avoid])
+            _fell_short(
+                routes, "avoid", [f"May use {a.name}" for a in state.avoid], "There is no way that keeps off it"
+            )
+            return routes, result, [*notes, f"There is no way that keeps off {names}, so these don't."]
+    gone = await out_of_reach(d.engine, rider, state)
+    if gone is None:
+        result.unanswered = True
+        return [], result, notes
+    pins = [*state.checkpoints, *([state.destination] if state.destination else [])]
+    if not gone or len(gone) == len(pins) and not await _roads_here(d, rider, state):
+        return [], result, notes
+    left = state.model_copy(
+        update={
+            "checkpoints": [p for p in state.checkpoints if p.id not in gone],
+            "destination": None if state.destination and state.destination.id in gone else state.destination,
+            "loop": True if state.destination and state.destination.id in gone else state.loop,
+            "avoid": [],
+        }
+    )
+    routes, result = await _look(d, plan, stops.tidied(left), rider, bike, None)
+    names = words.listed([p.name or "your point" for p in pins if p.id in gone])
+    if routes:
+        notes = [
+            *notes,
+            f"I know no road that gets to {names}, so these leave {'it' if len(gone) == 1 else 'them'} out.",
+        ]
+        without = [f"Leaves out {p.name or 'your point'}" for p in pins if p.id in gone]
+        _fell_short(routes, "place", without, "I know no road that gets there")
+    return routes, result, notes
+
+
+def _fell_short(routes: list[Route], kind: str, texts: list[str], why: str) -> None:
+    """Put on every ride what had to go before there were any."""
+    for route in routes:
+        kept = dict(route.request["pathfinder"])
+        kept["checks"] = [*({"kind": kind, "met": False, "text": t, "why": why} for t in texts), *kept["checks"]]
+        route.request = {**route.request, "pathfinder": kept}
+
+
+async def _roads_here(d: Deps, rider: Rider, state: PlanState) -> bool:
+    """Whether there is anywhere at all to ride from where the plan starts."""
+    bare = PlanState(here=state.here, start=state.start, activity=state.activity, distanceKm=5, loop=True)
+    return bool((await search(d.engine, rider, bare)).options)
+
+
 async def _look(
     d: Deps, plan: RidePlan, state: PlanState, rider: Rider, bike: Bike | None, base: Base | None
 ) -> tuple[list[Route], Result]:
-    start = state.begins
-    await _find_edges(d, state)
     todo = await _tasks(d, plan, state, rider.activity)
 
-    async def find_places(kind: str, centre: tuple[float, float], radius_m: float) -> list[Discovery]:
-        return await nearby(d.db, *centre, radius_m, category=kind, limit=500)
+    async def find_places(
+        kind: str, centre: tuple[float, float], radius_m: float, closer: bool = False
+    ) -> list[Discovery] | None:
+        if kind in stops.LOOKED_UP:
+            return await live.places(d.settings, kind, centre, radius_m)
+        if closer:
+            return await live.places(d.settings, kind, centre, min(radius_m, 6000.0)) if kind in live.ASKED else []
+        filed = stops.FILED_UNDER.get(kind, kind)
+        return stops.of_kind(kind, await nearby(d.db, *centre, radius_m, category=filed, limit=500))
 
-    if state.stops:
-        # Stops are promised, so the ground they come from is waited for.
+    start = state.begins
+    if any(w.kind not in stops.LOOKED_UP for w in state.stops):
+        # Stops are promised, so the ground they come from is waited for: where the ride
+        # starts, and the way to each place in turn.
         await osm_import.ensure_pois(d.settings, start.latitude, start.longitude, wait=True)
-        if state.destination is not None:
-            to = state.destination
+        until = monotonic() + 12.0
+        wanted = [w.at.near for w in state.stops if w.at and w.at.near]
+        ends = [start, *state.checkpoints, *([state.destination] if state.destination else []), *wanted]
+        for a, b in pairwise(ends):
             await osm_import.ensure_pois_along(
-                d.settings, start.latitude, start.longitude, to.latitude, to.longitude, budget_s=12.0
+                d.settings, a.latitude, a.longitude, b.latitude, b.longitude, budget_s=max(0.0, until - monotonic())
             )
     else:
         await osm_import.ensure_pois(d.settings, start.latitude, start.longitude, wait=False)
@@ -345,18 +506,60 @@ async def _look(
         if again.options:
             result = again
             state.avoid = located.avoid
-    routes = await _stored(d, plan, state, rider, bike, result.options)
+    routes = await _stored(d, plan, state, rider, bike, result.options, result)
     return routes, result
 
 
-async def _find_edges(d: Deps, state: PlanState) -> None:
-    """The edge of every place to be ridden round, kept with the plan once it is known."""
-    for pin in state.checkpoints:
+async def _find_edges(d: Deps, state: PlanState) -> list[str]:
+    """The edge of every place to be ridden round and the line of every path to be ridden
+    along, kept with the plan once known. Says what could not be found."""
+    said = []
+    for pin in list(state.checkpoints):
         if pin.around is not None and pin.around.outline is None:
-            edge = await places.outline(d.settings, pin.osm)
-            pin.around = pin.around.model_copy(
-                update={"outline": [Coordinate(latitude=lat, longitude=lon) for lat, lon in edge]}
-            )
+            pin.around = pin.around.model_copy(update={"outline": await _edge(d, pin)})
+        if pin.follow is not None and not pin.follow.line:
+            said += await _find_line(d, state, pin)
+    for wish in state.stops:
+        near = wish.at.near if wish.at else None
+        if wish.at is None or near is None:
+            continue
+        in_plan = next((p for p in state.checkpoints if p.id == near.id), None)
+        if in_plan is not None:
+            wish.at.near = in_plan.model_copy(deep=True)
+        elif near.around is None:
+            near.around = Around(outline=await _edge(d, near))
+    return said
+
+
+async def _edge(d: Deps, pin: Pin) -> list[Coordinate]:
+    return [Coordinate(latitude=lat, longitude=lon) for lat, lon in await places.outline(d.settings, pin.osm)]
+
+
+async def _find_line(d: Deps, state: PlanState, pin: Pin) -> list[str]:
+    """Where a path or river runs near this ride. One nobody can find is passed if it is a
+    place at all, and left out if it is not."""
+    assert pin.follow is not None
+    begins, ends = state.begins.point, state.destination.point if state.destination else None
+    middle = ((begins[0] + ends[0]) / 2, (begins[1] + ends[1]) / 2) if ends else begins
+    reach = haversine_m(*begins, *ends) / 2 + 4000 if ends else max(8000.0, 500 * (state.distanceKm or 0))
+    name = pin.name or ""
+    found = await live.line(d.settings, name, middle, reach)
+    if found and found[0]:
+        line, water = found
+        every = math.ceil(len(line) / 200)
+        kept = [*line[:-1][::every], line[-1]][-200:]
+        pin.follow.line = [Coordinate(latitude=lat, longitude=lon) for lat, lon in kept]
+        pin.follow.water = water
+        nearest = min(line, key=lambda p: haversine_m(*begins, *p))
+        pin.latitude, pin.longitude = nearest
+        return []
+    why = "I couldn't look up where it runs just now" if found is None else "the map doesn't show me where it runs"
+    answer = await places.find(d.settings, name, begins)
+    if answer.place is None:
+        state.checkpoints = [p for p in state.checkpoints if p.id != pin.id]
+        return [f"I can't keep to {name}: {why}, so these leave it out."]
+    pin.latitude, pin.longitude, pin.osm = *answer.place.point, answer.place.osm
+    return [f"I can't keep to {name}: {why}, so these only go past it."]
 
 
 async def _tasks(d: Deps, plan: RidePlan, state: PlanState, activity: str) -> list[goals.Task]:
@@ -419,7 +622,13 @@ def _points_on(ride: Found, name: str, every: int = 12) -> list[tuple[float, flo
 
 
 async def _stored(
-    d: Deps, plan: RidePlan, state: PlanState, rider: Rider, bike: Bike | None, options: list[Found]
+    d: Deps,
+    plan: RidePlan,
+    state: PlanState,
+    rider: Rider,
+    bike: Bike | None,
+    options: list[Found],
+    result: Result | None = None,
 ) -> list[Route]:
     from app.routing.service import _coverage, _quest_targets, _route_row
 
@@ -461,7 +670,16 @@ async def _stored(
                 "selfOverlap": round(ride.twice, 3) if state.is_loop else None,
                 **({"detailsMissing": True} if not ride.route.details else {}),
                 "pathfinder": {
-                    "checks": words.checks(ride, state, pins),
+                    "checks": words.checks(
+                        ride,
+                        state,
+                        pins,
+                        notes=result.notes if result else None,
+                        # The rides were moved about after that was measured, some to less.
+                        floor=min([result.floor_m if result else 0.0, *(o.metres for o in options)]),
+                        others=[o for o in options if o is not ride],
+                        seconds=ride.metres / rider.speed_mps,
+                    ),
                     "shares": {k: round(v, 3) for k, v in ride.shares.items()},
                     "stops": [str(s.id) for s in ride.stops],
                     "newTiles": ride.new_tiles[:600],
@@ -558,6 +776,7 @@ async def _base(
     moved = before.begins.point != after.begins.point or before.loop != after.loop
     ids = [uuid.UUID(i) for i in (shown.request or {}).get("pathfinder", {}).get("stops", [])]
     stops = list((await d.db.execute(select(Discovery).where(Discovery.id.in_(ids)))).scalars()) if ids else []
+    stops += live.recalled(ids)
     return Base(
         shown.coordinates[::-1] if outcome.reverse else shown.coordinates,
         turned=outcome.reverse,

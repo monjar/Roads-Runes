@@ -27,6 +27,8 @@ public struct PlanPin: Codable, Hashable, Identifiable, Sendable {
     public var radiusMeters: Double?
     /// Set when the place is to be ridden round.
     public var around: PlanAround?
+    /// Set when it is a path or a river to ride along. Kept for the server, never read here.
+    public var follow: JSONValue?
     /// What it is on OpenStreetMap, which is how the server finds its edge.
     public var osm: String?
 
@@ -50,11 +52,21 @@ public struct PlanStopWish: Codable, Hashable, Sendable {
     public var kind: String
     public var count: Int
     public var nice: Bool
+    /// What it should have, as the rider put it ("pizza").
+    public var like: String?
+    /// Where on the ride it goes. The server's own, sent back as it came so that changing
+    /// something else does not lose it.
+    public var at: JSONValue?
+    /// `at` in words: "after Richmond Park".
+    public var says: String?
 
-    public init(kind: String, count: Int = 1, nice: Bool = false) {
+    public init(kind: String, count: Int = 1, nice: Bool = false, like: String? = nil, at: JSONValue? = nil, says: String? = nil) {
         self.kind = kind
         self.count = count
         self.nice = nice
+        self.like = like
+        self.at = at
+        self.says = says
     }
 }
 
@@ -101,6 +113,11 @@ public struct PlanState: Codable, Hashable, Sendable {
     public var destination: PlanPin?
     public var checkpoints: [PlanPin]
     public var distanceKm: Double?
+    /// The ends of "20 to 30 km", "at most 40", "at least 25"; `distanceKm` is what is aimed for.
+    public var distanceMinKm: Double?
+    public var distanceMaxKm: Double?
+    /// Set when the length was asked for as a time.
+    public var minutes: Double?
     public var loop: Bool?
     public var surface: PlanSurface
     public var stops: [PlanStopWish]
@@ -138,6 +155,11 @@ public struct PlanState: Codable, Hashable, Sendable {
 
     /// Said, or else a ride with somewhere to go goes there and any other comes home.
     public var isLoop: Bool { loop ?? (destination == nil) }
+
+    /// One distance, or any: whatever range, limit or time was asked for before is gone.
+    public mutating func setDistance(_ km: Double?) {
+        (distanceKm, distanceMinKm, distanceMaxKm, minutes) = (km, nil, nil, nil)
+    }
 
     public var begins: Coordinate { start?.coordinate ?? here }
 
@@ -187,11 +209,14 @@ public struct PlanCheck: Codable, Hashable, Sendable {
     public var kind: String
     public var met: Bool
     public var text: String
+    /// Why it is not as asked, when that is known.
+    public var why: String?
 
-    public init(kind: String, met: Bool, text: String) {
+    public init(kind: String, met: Bool, text: String, why: String? = nil) {
         self.kind = kind
         self.met = met
         self.text = text
+        self.why = why
     }
 }
 
@@ -205,6 +230,9 @@ public struct PlanOption: Codable, Hashable, Identifiable, Sendable {
     public var newTiles: [String]?
 
     public var id: UUID { route.id }
+
+    /// The checks with whatever fell short first: that is what a rider has to know.
+    public var shortfallsFirst: [PlanCheck] { checks.filter { !$0.met } + checks.filter(\.met) }
 
     /// Whether tiles are part of what this ride is for.
     public var isForTiles: Bool { newTiles?.isEmpty == false && checks.contains { $0.kind == "task" } }

@@ -2,11 +2,12 @@
 
 `app/routing/geocode.py` answers with one place or none, and a plan built on "none" went
 somewhere else without saying so. Here there are three answers: this place; one of these;
-or no such place. The last two are questions, and the plan waits for them.
+or no such place. The last two are questions, asked beside the best rides meanwhile.
 """
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import math
 import re
@@ -38,7 +39,7 @@ CLEARLY_NEARER = 2.5
 AT_HAND_M = 1500.0
 # What a place is called when its kind says more than its name: "Victoria station".
 KIND_WORDS = {
-    "station": {"station", "stop", "halt"},
+    "station": {"station", "stop", "halt", "train_station"},
     "pub": {"pub", "bar", "biergarten"},
     "cafe": {"cafe"},
     "park": {"park", "garden", "nature_reserve", "common"},
@@ -48,6 +49,19 @@ KIND_WORDS = {
     "school": {"school", "university", "college"},
 }
 SPELLED = {"café": "cafe", "gallery": "museum", "gardens": "park", "railway": "station", "tube": "station"}
+GREENS = {"common", "heath", "green", "field", "fields", "wood", "woods", "forest", "marsh", "marshes", "downs", "hill"}
+# Places known far beyond where they are, and ones hardly known where they are.
+WIDELY = {"city", "town", "island", "county", "borough", "administrative"}
+BARELY = {"locality", "hamlet", "isolated_dwelling", "farm", "neighbourhood", "square"}
+# What a road is called when it is the road that is meant: "Abbey Road", not "Hampton Court".
+ROAD_WORDS = set(
+    "road street lane way avenue hill path trail row walk close drive terrace towpath mall broadway parade crescent "
+    "route greenway cycleway superhighway bypass embankment circus gate place square mews grove rise".split()
+)
+# Kinds that are left off a name everybody knows.
+SEATS = {"palace", "castle", "abbey", "cathedral"}
+# A station takes its name from what it is by.
+NAMESAKE_M = 1500.0
 # A road is somewhere to ride to only when nothing else has the name.
 KEYS = POINT_KEYS | {"highway"}
 
@@ -110,13 +124,37 @@ def fit(said: str, place: _Place) -> float:
             explained += 0.95
     # "Greenwich" is less well answered by "Greenwich Kitchen & Bar" than by Greenwich.
     spare = sum(1 for o in own if not any(_same(o, w) for w in asked))
-    return explained / len(asked) - 0.08 * min(spare, 5) + (0.15 if _is_what_it_says(place, own) and not spare else 0.0)
+    if place.value == own[-1] in SEATS and spare == 1 and len(named) == len(asked) > 1:
+        spare = 0  # Hampton Court is the palace
+    whole = len(named) == len(asked) and not spare
+    # "Hyde Park" is Hyde Park before it is Hyde Park Gardens, and Epping Forest is not Epping.
+    exact = _plain(said) == _plain(place.name)
+    return (
+        explained / len(asked)
+        - 0.08 * min(spare, 5)
+        + (0.15 if whole and _is_what_it_says(place, own) else 0.0)
+        + (0.1 if exact else 0.0)
+        - (0.2 if place.key == "highway" and own[-1] not in ROAD_WORDS else 0.0)
+        - (0.1 if exact and _is_station(place) and "station" not in asked else 0.0)
+        # A fire station, a bus station or the station's car park is not the station.
+        - (0.3 if "station" in asked and place.key != "highway" and not _is_station(place) and not whole else 0.0)
+    )
+
+
+def _is_station(place: _Place) -> bool:
+    return place.key == "railway" or place.value in ("train_station", "station", "stop", "halt")
+
+
+def _plain(name: str) -> str:
+    return " ".join(re.findall(r"\w+", name.lower())).removeprefix("the ")
 
 
 def _is_what_it_says(place: _Place, own: list[str]) -> bool:
     """Brighton the city before the street, Windsor Castle the castle before the pub."""
     if (place.key, place.value) in {("place", "city"), ("place", "town"), ("place", "village")}:
         return True
+    if place.key == "leisure" and own[-1] in GREENS:
+        return True  # Clapham Common before the station named after it
     return any(place.value == w or place.value in KIND_WORDS.get(w, ()) for w in own)
 
 
@@ -139,8 +177,17 @@ async def find(settings: Settings, said: str, near: tuple[float, float], transpo
     if not distinct:
         return Answer()
     best, first = distinct[0]
-    rivals = [p for score, p in distinct[1:] if score >= best - 0.05]
+    rivals = [
+        p
+        for score, p in distinct[1:]
+        if score >= best - 0.05
+        and not (_is_station(p) and haversine_m(*first.pin().point, *p.pin().point) < NAMESAKE_M)
+    ]
     sure = best >= 0.85 and all(p.away_m > max(AT_HAND_M, CLEARLY_NEARER * first.away_m) for p in rivals)
+    if first.value in BARELY and any(p.value in WIDELY for p in rivals):
+        # "The Isle of Wight" is not a corner of Surrey that happens to be nearer.
+        first = next(p for p in rivals if p.value in WIDELY)
+        sure = True
     if sure or (best >= 0.85 and first.key == "place"):
         return Answer(place=first.pin())
     return Answer(options=[p.pin(told_apart=True) for _, p in distinct[:MAX_OPTIONS]])
@@ -165,6 +212,12 @@ async def _look_up(settings: Settings, phrase: str, near: tuple[float, float], t
                 continue
             if any(fit(phrase, p) >= 0.85 for p in out):
                 break
+        else:
+            # "Tate Modern museum London": the kind of place is no part of what it is searched by.
+            plain = " ".join(w for w in phrase.split() if w.lower() not in KIND_WORDS)
+            if answered and not out and plain and plain != phrase:
+                with contextlib.suppress(httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+                    out += await _nominatim(client, settings, plain, near)
     if answered:
         _cache[key] = (time.time(), out)
     return out
@@ -191,6 +244,10 @@ async def _nominatim(
     span = REACH_KM / 111.0
     box = f"{near[1] - span * 1.6},{near[0] + span},{near[1] + span * 1.6},{near[0] - span}"
     params = {"q": phrase, "format": "jsonv2", "limit": 10, "bounded": 1, "viewbox": box}
+    asked = [w for w in phrase.split() if SPELLED.get(w.lower(), w.lower()) != "station"]
+    if asked and len(asked) < len(phrase.split()):
+        # A station is called Richmond, not Richmond station, so it is asked for by its kind.
+        params["q"] = f"[railway station] {' '.join(asked)}"
     answer = await client.get(settings.nominatim_url, params=params)
     answer.raise_for_status()
     rows = answer.json()
