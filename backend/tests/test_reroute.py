@@ -66,6 +66,8 @@ async def test_a_quest_reroute_goes_on_to_what_is_left_and_not_back_to_what_is_d
 ):
     from app.quests import generator
     from app.routing.engine import SyntheticRouter
+    from app.routing.pois import cumulative_distances
+    from app.routing.service import _position_along
     from app.world_objects import service as world_objects
 
     asked: list[list[tuple[float, float]]] = []
@@ -95,8 +97,12 @@ async def test_a_quest_reroute_goes_on_to_what_is_left_and_not_back_to_what_is_d
     assert haversine_m(*ORIGIN, *asked[-1][-1]) < 150
     assert haversine_m(*ORIGIN, *ends(r.json())[1]) < 150
 
-    # The phone saw the monster fall before the server heard of it.
-    r = await c.post(f"/routes/{route['id']}/reroute", json={**body, "completedObjectiveIds": [target["id"]]})
+    # The phone saw the monster fall before the server heard of it. The rider is past it:
+    # the way home keeps to the rest of the loop, and must not count the monster's spot.
+    line = route["coordinates"]
+    past = _position_along(line, cumulative_distances(line), *monster) + 50
+    body = {**body, "progressMeters": past, "completedObjectiveIds": [target["id"]]}
+    r = await c.post(f"/routes/{route['id']}/reroute", json=body)
     assert r.status_code == 200, r.text
     assert monster not in asked[-1]
     # And the quest keeps the route it had: a reroute is the ride's, not the quest's.
