@@ -73,9 +73,22 @@ class RiderUITestCase: XCTestCase {
     /// A tap made while a system dialog is still closing can be swallowed, so it is
     /// made once more if the tab did not open.
     func tapTab(_ title: String) {
+        backToTabs(title)
         let tab = waitFor(app.buttons[title])
         tapOffCentre(tab, dx: 0.8)
         if !tab.wait(for: \.isSelected, toEqual: true, timeout: 5) { tapOffCentre(tab, dx: 0.8) }
+    }
+
+    /// An inner page covers the tab bar, so it is left by its own Back button first.
+    private func backToTabs(_ title: String) {
+        for _ in 0..<4 where !app.buttons[title].exists {
+            let back = app.buttons["Back"].firstMatch
+            guard back.waitForExistence(timeout: 3) else { return }
+            // A page read to its end has its Back button above the screen.
+            for _ in 0..<8 where !back.isHittable { app.swipeDown(velocity: .fast) }
+            back.tap()
+            _ = app.buttons[title].waitForExistence(timeout: 3)
+        }
     }
 
     /// Taps inside the element but away from its centre, where a label's text is

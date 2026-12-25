@@ -35,6 +35,21 @@ enum Theme {
         static var terracottaText: Color { worn.accentText.color }
         /// Words on terracotta, sage or a class's colour.
         static var onAccent: Color { worn.onAccent.color }
+        /// The same two on a card filled with ink. At night, and on Tabletop's page, ink is the light one.
+        static var accentOnInk: Color {
+            switch Skin.current {
+            case .today: return terracottaLight
+            case .lanternlight: return SkinStore.shared.isLanternDay ? terracottaLight : Color(hex: 0x944700)
+            case .tabletop: return SkinPalette.Tone(page: 0xC5341F, card: 0xFFD96B).color
+            }
+        }
+        static var sageOnInk: Color {
+            switch Skin.current {
+            case .today: return sageLight
+            case .lanternlight: return SkinStore.shared.isLanternDay ? sageLight : Color(hex: 0x2F6340)
+            case .tabletop: return SkinPalette.Tone(page: 0x1F7F43, card: 0xBFE07A).color
+            }
+        }
 
         // Sage: you, success, the Explorer
         static var sage: Color { worn.sage.color }
@@ -330,9 +345,16 @@ extension View {
                     LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream], startPoint: .top, endPoint: .bottom).frame(height: 40).offset(y: -30)
                     Theme.Colors.cream.padding(.top, -30)
                 }
+                .ignoresSafeArea(edges: .bottom)
             }
         case .today, .tabletop:
-            onCard().background(Theme.Colors.sheet, in: UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet, style: .continuous))
+            // Down past the home bar: the page behind must not show under it.
+            background {
+                UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet, style: .continuous)
+                    .fill(Theme.Colors.sheet)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .onCard()
         }
     }
 

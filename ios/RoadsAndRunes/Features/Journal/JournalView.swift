@@ -291,9 +291,9 @@ struct JournalView: View {
             HStack(spacing: 8) {
                 FactTile(value: "\(stats.cellsVisited)", label: "Tiles visited")
                 FactTile(value: "\(stats.cellsExplored)", label: "Fully explored")
-                FactTile(value: "\(stats.cellsDiscovered ?? 0)", label: "Shown by quests")
+                FactTile(value: "\(stats.cellsDiscovered ?? 0)", label: "From quests")
             }
-            Text("Blank paper is the fog: unexplored. Go there to fill in the map.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            Text("The fog is where you haven't been. Go there to fill in the map.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
         }
     }
 

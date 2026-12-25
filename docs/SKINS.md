@@ -15,6 +15,9 @@ Change it in **Character → Settings → App look**. The screen changes where i
 choice is kept. For tests and pictures there are launch arguments, which win over the choice:
 `-skin today|lanternlight|tabletop` and `-lanternHours night|day|phone`.
 
+Test builds also draw each skin's fog over unexplored ground on the World map, as the designs do,
+with **Show the fog** in the map key to turn it off. App Store builds follow the server's flags.
+
 The widgets, the Live Activity and the Watch app keep Today's look while this is a trial.
 
 ## How it is built
@@ -39,7 +42,8 @@ When adding a screen:
 
 1. Build it from `InnerPage` or `HeroPage` and the kit's rows, cards and tiles.
 2. Take colours, letters and corners from `Theme`, never as numbers.
-3. Look at it in all three: `SkinCaptureUITests` photographs the main screens in one skin.
+3. Look at it in all three: `SkinCaptureUITests` photographs the main screens in one skin, and
+   any UI test runs in the skin named by `TEST_RUNNER_RR_SKIN`.
 
 `SkinTests` checks that every word can be read (4.5 to 1) on the page and on a card, that each
 font opens, and that each map is there.

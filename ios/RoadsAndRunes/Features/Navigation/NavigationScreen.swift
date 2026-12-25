@@ -221,11 +221,17 @@ struct NavigationScreen: View {
             .accessibilityLabel("Pause \(journey)")
             .accessibilityIdentifier("ride.pause")
         }
-        .padding(.vertical, 14)
+        // The tag on the top edge needs its own room, or it sits on the numbers.
+        .padding(.top, showsRouteProgress ? 20 : 14)
+        .padding(.bottom, 14)
         .padding(.leading, 24)
         .padding(.trailing, 16)
         .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
-        .overlay(alignment: .top) { routeProgress }
+        .overlay(alignment: .top) { routeProgress.onCard() }
+    }
+
+    private var showsRouteProgress: Bool {
+        recorder.progress != nil && recorder.state == .active && (recorder.package?.route.distanceMeters ?? 0) > 0
     }
 
     private var newTiles: Int { recorder.newCellCount }
@@ -234,7 +240,7 @@ struct NavigationScreen: View {
     /// how far is left. Only on the route: off it, "to go" is not a number anyone has.
     @ViewBuilder
     private var routeProgress: some View {
-        if let progress = recorder.progress, recorder.state == .active, (recorder.package?.route.distanceMeters ?? 0) > 0 {
+        if let progress = recorder.progress, showsRouteProgress {
             VStack(spacing: 5) {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
@@ -663,7 +669,7 @@ struct ObjectiveBanner: View {
         HStack(spacing: 12) {
             DiamondMarker(color: Theme.Colors.sage, size: 18)
             if let objective {
-                (Text("QUEST · ").font(Theme.Typography.eyebrow).foregroundStyle(Theme.Colors.sageLight)
+                (Text("QUEST · ").font(Theme.Typography.eyebrow).foregroundStyle(Theme.Colors.sageOnInk)
                     + Text(Self.line(for: objective, quest: quest, routeFraction: routeFraction, isStill: isStill))
                         .font(Theme.Typography.text(14, .bold)).foregroundStyle(Theme.Colors.cream))
                     .lineLimit(1)
@@ -769,10 +775,10 @@ struct OffRouteCard: View {
         HStack(spacing: 16) {
             Image(systemName: "arrow.triangle.swap")
                 .font(.system(size: 36, weight: .bold))
-                .foregroundStyle(Theme.Colors.terracottaLight)
+                .foregroundStyle(Theme.Colors.accentOnInk)
                 .frame(width: 56)
             VStack(alignment: .leading, spacing: 4) {
-                Eyebrow(text: "Off route", color: Theme.Colors.terracottaLight)
+                Eyebrow(text: "Off route", color: Theme.Colors.accentOnInk)
                 Text(headline)
                     .font(Theme.Typography.text(26, .bold)).foregroundStyle(Theme.Colors.cream).lineLimit(1).minimumScaleFactor(0.6)
                 detail.font(Theme.Typography.text(15)).lineLimit(2).minimumScaleFactor(0.8)
@@ -817,6 +823,6 @@ struct OffRouteCard: View {
                 + Text(rerouting ? " \(rejoin.compass) to the old one" : " to the route · dashed on the map").foregroundStyle(Theme.Colors.line)
         }()
         guard let failure, !rerouting else { return way }
-        return Text("\(failure) · ").foregroundStyle(Theme.Colors.terracottaLight) + way
+        return Text("\(failure) · ").foregroundStyle(Theme.Colors.accentOnInk) + way
     }
 }

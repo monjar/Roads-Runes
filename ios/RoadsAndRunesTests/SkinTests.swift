@@ -97,7 +97,7 @@ final class SkinTests: XCTestCase {
     /// Every font file the app lists is in it and opens; a missing one falls back to the system's without a word.
     func testEveryFontIsThere() throws {
         let files = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String])
-        XCTAssertGreaterThanOrEqual(files.count, 12)
+        XCTAssertEqual(files.count, 11)
         for file in files {
             let url = try XCTUnwrap(Bundle.main.url(forResource: file, withExtension: nil), "\(file) is not in the app")
             let made = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]

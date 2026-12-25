@@ -186,7 +186,7 @@ private struct PathfinderScreen: View {
                 .font(Theme.Typography.text(14, .semibold))
             Button("Cancel") { model.picking = nil }
                 .font(Theme.Typography.text(14, .bold))
-                .foregroundStyle(Theme.Colors.terracottaLight)
+                .foregroundStyle(Theme.Colors.accentOnInk)
         }
         .foregroundStyle(Theme.Colors.cream)
         .padding(.horizontal, 18).padding(.vertical, 12)

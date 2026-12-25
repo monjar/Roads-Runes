@@ -106,6 +106,7 @@ struct AdventureSummaryView: View {
                             if stage >= .entry, let letters = summary.letters, !letters.isEmpty { FoundLettersSection(letters: letters) }
                             if stage >= .rest { restSection.id(Stage.rest) }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 24)
                         .padding(.top, 24)
                         .padding(.bottom, 12)
@@ -383,7 +384,7 @@ struct AdventureSummaryView: View {
                     .frame(width: 62, height: 62)
                     .background(Theme.Colors.sageDeep, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Eyebrow(text: "Level up!", color: Theme.Colors.sageLight)
+                    Eyebrow(text: "Level up!", color: Theme.Colors.sageOnInk)
                     Text("Level \(levelUp.to)")
                         .font(Theme.Typography.voice(22, relativeTo: .title2)).foregroundStyle(Theme.Colors.cream)
                     Text("up from \(levelUp.from)").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.line)
@@ -880,7 +881,7 @@ struct RideHoldingView: View {
                 HStack(spacing: 8) {
                     FactTile(value: formatter.distance(meters: pending.distanceMeters), label: "Distance")
                     FactTile(value: formatter.duration(seconds: pending.elapsedSeconds), label: "Time")
-                    FactTile(value: formatter.distance(meters: pending.newTerritoryMeters), label: "Newly explored", valueColor: Theme.Colors.sageDeep)
+                    FactTile(value: formatter.distance(meters: pending.newTerritoryMeters), label: "New ground", valueColor: Theme.Colors.sageDeep)
                 }
                 if !pending.claimed.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
