@@ -122,7 +122,7 @@ struct CharacterView: View {
             .buttonStyle(.pressable)
             .accessibilityIdentifier("character.riding")
             rule()
-            NavigationLink { SettingsView() } label: { InfoRow(icon: .tinkersSatchel, tone: .blue, title: "Settings", chevron: true) }
+            NavigationLink { SettingsView() } label: { InfoRow(drawing: AnyShape(CogShape()), tone: .green, title: "Settings", chevron: true) }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("Settings")
                 .accessibilityIdentifier("character.settings")

@@ -60,6 +60,10 @@ struct MapLegend: View {
                 }
                 .accessibilityElement(children: .combine)
                 toggle("Show tiles", nil, isOn: Bindable(container.mapPreferences).showTiles, id: "legend.showTiles")
+                if SkinStore.isOffered {
+                    RowRule()
+                    toggle("Show the fog", "Covers ground you haven't explored", isOn: Bindable(container.mapPreferences).showFog, id: "legend.showFog")
+                }
             }
             .card()
             toggle("Show everything", "Hidden places, lamps and lairs too", isOn: everything, id: "legend.showEverything")

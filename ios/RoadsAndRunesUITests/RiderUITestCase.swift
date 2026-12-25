@@ -13,6 +13,9 @@ class RiderUITestCase: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment["RR_UI_TEST"] = "1"
+        // Any test in any skin (docs/SKINS.md): TEST_RUNNER_RR_SKIN and TEST_RUNNER_RR_LANTERN.
+        let environment = ProcessInfo.processInfo.environment
+        app.launchArguments += ["-skin", environment["RR_SKIN"] ?? "today", "-lanternHours", environment["RR_LANTERN"] ?? "night"]
     }
 
     // MARK: - Helpers

@@ -226,7 +226,9 @@ struct AtlasSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
-            .disabled(out == nil)
+            // Not disabled: that greyed the whole month out.
+            .allowsHitTesting(out != nil)
+            .accessibilityRemoveTraits(out == nil ? .isButton : [])
             .accessibilityLabel(out.map { "\(key), \($0.journeys) \($0.journeys == 1 ? "journey" : "journeys")" } ?? key)
             .accessibilityIdentifier(out != nil ? "atlas.day.\(key)" : "atlas.empty.\(key)")
         } else {

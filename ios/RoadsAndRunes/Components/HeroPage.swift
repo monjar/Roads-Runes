@@ -33,6 +33,7 @@ struct HeroPage<Facts: View, Actions: View>: View {
                         .padding(.bottom, 24)
                         .frame(minHeight: max(0, geo.size.height - picture + 28), alignment: .top)
                         .sheetSurface()
+                        .marksSheetTop()
                         .padding(.top, -28)
                 }
             }
@@ -46,6 +47,7 @@ struct HeroPage<Facts: View, Actions: View>: View {
             }
             .ignoresSafeArea(edges: .top)
         }
+        .clockShade()
         .pageGround()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 6, content: actions)

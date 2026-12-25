@@ -11,8 +11,6 @@ final class SkinCaptureUITests: RiderUITestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        let environment = ProcessInfo.processInfo.environment
-        app.launchArguments += ["-skin", environment["RR_SKIN"] ?? "today", "-lanternHours", environment["RR_LANTERN"] ?? "night"]
         continueAfterFailure = true
     }
 

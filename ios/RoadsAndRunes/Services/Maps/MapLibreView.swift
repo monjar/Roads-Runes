@@ -88,6 +88,8 @@ struct MapLibreView: UIViewRepresentable {
     /// The fog as ink (0.7.0, `InkFog.wash`): the outer ring, then the read ground as
     /// holes. Drawn instead of `cells` when given; never on the ride screen.
     var inkWash: [[Coordinate]] = []
+    /// How much of its usual cover the wash has.
+    var inkStrength: CGFloat = 1
     var route: [Coordinate] = []
     /// The rides not chosen, under the one that is.
     var options: [MapOption] = []
@@ -457,7 +459,7 @@ struct MapLibreView: UIViewRepresentable {
                 let skin = parent.skin
                 style.setImage(skin.coverImage(), forName: "rr-cover")
                 fill.fillPattern = NSExpression(forConstantValue: "rr-cover")
-                fill.fillOpacity = NSExpression(forConstantValue: skin.coverAlpha)
+                fill.fillOpacity = NSExpression(forConstantValue: skin.coverAlpha * parent.inkStrength)
                 fill.fillAntialiased = NSExpression(forConstantValue: true)
                 let feather = MLNLineStyleLayer(identifier: "rr-ink-feather", source: edges)
                 feather.lineColor = NSExpression(forConstantValue: UIColor(hex: skin.cover, alpha: 0.75))

@@ -219,6 +219,28 @@ struct RowRule: View {
     }
 }
 
+/// A cog, for Settings: the icon set has none.
+struct CogShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let centre = CGPoint(x: rect.midX, y: rect.midY), radius = min(rect.width, rect.height) / 2
+        func at(_ angle: Double, _ reach: CGFloat) -> CGPoint {
+            CGPoint(x: centre.x + cos(angle) * radius * reach, y: centre.y + sin(angle) * radius * reach)
+        }
+        var path = Path()
+        let step = 2 * Double.pi / 8
+        for tooth in 0..<8 {
+            let middle = Double(tooth) * step - .pi / 2
+            for (offset, reach) in [(-0.30, 0.74), (-0.20, 1.0), (0.20, 1.0), (0.30, 0.74)] {
+                let point = at(middle + offset * step * 1.15, reach)
+                if tooth == 0, offset == -0.30 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+        }
+        path.closeSubpath()
+        // Cut through, not drawn over: the hole shows whatever is behind.
+        return path.subtracting(Path(ellipseIn: CGRect(x: centre.x - radius * 0.32, y: centre.y - radius * 0.32, width: radius * 0.64, height: radius * 0.64)))
+    }
+}
+
 // MARK: - Icons on rows and in grids
 
 /// The colour of a row's icon square on Tabletop; the other skins draw every one alike.
@@ -257,6 +279,13 @@ struct RowIcon: View {
         self.tone = tone
         self.size = size
         self.dim = dim
+    }
+
+    /// A drawing that is not in the icon set.
+    init(drawing: AnyShape, tone: IconTone, size: CGFloat = 36) {
+        self.drawing = drawing
+        ownTone = tone
+        self.size = size
     }
 
     /// A rune, drawn like the icons.
@@ -406,6 +435,8 @@ struct GridCell: View {
 /// One line of a list: a picture, a name, a quiet line under it, what it is worth, a chevron.
 struct InfoRow: View {
     var icon: GameIcon?
+    /// Instead of `icon`, for a drawing that is not in the icon set.
+    var drawing: AnyShape?
     var tone: IconTone?
     let title: String
     var detail: String?
@@ -416,7 +447,7 @@ struct InfoRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let icon { RowIcon(icon, tone: tone, dim: dim) }
+            if let icon { RowIcon(icon, tone: tone, dim: dim) } else if let drawing { RowIcon(drawing: drawing, tone: tone ?? .green) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.Typography.rowTitle).foregroundStyle(dim ? Theme.Colors.muted : Theme.Colors.ink)
                     .fixedSize(horizontal: false, vertical: true)

@@ -47,7 +47,7 @@ private struct PathfinderScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            map.ignoresSafeArea()
+            map.ignoresSafeArea().clockShade()
             VStack(spacing: 10) {
                 topBar
                 if model.canPlan { PlanChips(model: model, sheet: $sheet) }
@@ -233,6 +233,7 @@ private struct PathfinderScreen: View {
         .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onCard()
         .background { Color.clear.sheetSurface().ignoresSafeArea(edges: .bottom) }
         .background {
             GeometryReader { geometry in
@@ -462,8 +463,7 @@ private struct PlanOptionCard: View {
         }
         .padding(14)
         .frame(width: 252, alignment: .leading)
-        .panel(radius: Theme.Radius.tile)
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.tile), style: .continuous).stroke(selected ? Theme.Colors.terracotta : .clear, lineWidth: 2.5))
+        .panel(radius: Theme.Radius.tile, selected: selected)
         .accessibilityElement(children: .combine)
     }
 }

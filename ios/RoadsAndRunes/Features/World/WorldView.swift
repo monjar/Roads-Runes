@@ -76,6 +76,7 @@ struct WorldView: View {
             }
         }
         .onChange(of: container.rideRecorder.localCellStates) { _, _ in model?.rebuildCells() }
+        .onChange(of: container.mapPreferences.showFog) { _, _ in model?.rebuildCells() }
         .onChange(of: container.mapPreferences.showTiles) { _, _ in model?.readTiles() }
         .onChange(of: model?.openedQuestMarker) { _, quest in
             guard let quest else { return }
@@ -102,6 +103,8 @@ struct WorldView: View {
                 zoom: 14,
                 cells: model.cells,
                 inkWash: model.inkWash,
+                // Thinner than in the Journal: the streets under it are still to be ridden.
+                inkStrength: 0.8,
                 reach: model.reach,
                 lairTiles: model.lairTiles,
                 tiles: model.tiles,
@@ -124,6 +127,7 @@ struct WorldView: View {
                 )
             )
             .ignoresSafeArea()
+            .clockShade()
 
             NightEdges(deep: model.selectedPlace == nil && model.selectedObject == nil && model.resultsTitle == nil)
 

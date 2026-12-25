@@ -68,6 +68,7 @@ struct AdventureSummaryView: View {
                         camera: camera
                     )
                     .ignoresSafeArea(edges: .top)
+                    .clockShade()
                     StatusPill(text: revealLine, dot: Theme.Colors.sageLight).padding(.top, 8)
                 }
                 .frame(height: 430)

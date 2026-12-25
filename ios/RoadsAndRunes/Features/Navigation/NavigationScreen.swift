@@ -37,6 +37,7 @@ struct NavigationScreen: View {
                 }
             )
             .ignoresSafeArea()
+            .clockShade()
             VStack(spacing: 8) {
                 topCard
                 // A long stop (0.9.2): asked once at 20 minutes and again at an hour.

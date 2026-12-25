@@ -300,6 +300,7 @@ struct QuestDetailView: View {
                     .padding(.bottom, 170)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .sheetSurface()
+                    .marksSheetTop()
                     .offset(y: -28)
                 }
             }
@@ -309,6 +310,7 @@ struct QuestDetailView: View {
             }
             }
         }
+        .clockShade()
         // The white of a card down to the edge, not the table, below a page with little on it.
         .background(alignment: .bottom) { Theme.Colors.sheet.frame(height: 400).ignoresSafeArea(edges: .bottom) }
         actions(model)

@@ -27,6 +27,7 @@ struct RideScreen: View {
                 attributionMargins: CGPoint(x: 12, y: 44)
             )
             .ignoresSafeArea(edges: .top)
+            .clockShade()
             .overlay(alignment: .topLeading) {
                 IconCircleButton(symbol: "chevron.left") { dismiss() }
                     .accessibilityLabel("Back")

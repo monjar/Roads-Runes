@@ -525,11 +525,13 @@ struct AdventureDetailView: View {
                     .padding(.top, 24)
                     .padding(.bottom, 24)
                     .sheetSurface()
+                    .marksSheetTop()
                     .padding(.top, -24)
                 }
             }
             .ignoresSafeArea(edges: .top)
         }
+        .clockShade()
         .background(alignment: .bottom) { Theme.Colors.sheet.frame(height: 300).ignoresSafeArea() }
         .pageGround()
         .safeAreaInset(edge: .bottom, spacing: 0) {

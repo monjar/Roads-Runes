@@ -309,6 +309,16 @@ extension View {
         }
     }
 
+    /// Behind the clock where a map or a picture runs under it. Tabletop's clock is white
+    /// and its map is not, so the table's blue fades in there; and in every skin, once a
+    /// sheet marked with `marksSheetTop` has been scrolled up that far, the page's own ground.
+    func clockShade() -> some View { modifier(ClockShade()) }
+
+    /// Tells `clockShade` where the top of a scrolling sheet is.
+    func marksSheetTop() -> some View {
+        background(GeometryReader { Color.clear.preference(key: SheetTopKey.self, value: $0.frame(in: .global).minY) })
+    }
+
     /// The sheet that rises over a map or a picture: cream with round shoulders, a white
     /// card in Tabletop, and in Lanternlight only the night fading up.
     @ViewBuilder
@@ -785,5 +795,35 @@ struct RingPattern: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+private struct SheetTopKey: PreferenceKey {
+    static let defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+}
+
+private struct ClockShade: ViewModifier {
+    @State private var sheetTop: CGFloat = .infinity
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(SheetTopKey.self) { sheetTop = $0 }
+            .overlay(alignment: .top) {
+                GeometryReader { geo in
+                    let height = geo.safeAreaInsets.top
+                    Group {
+                        if sheetTop < height * 0.7 {
+                            Theme.Colors.cream.frame(height: height)
+                        } else if Skin.current == .tabletop {
+                            LinearGradient(colors: [Color(hex: 0x2B63B8), Color(hex: 0x2B63B8, alpha: 0.75), Color(hex: 0x2B63B8, alpha: 0)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: height + 16)
+                        }
+                    }
+                    .offset(y: -height)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
 }
