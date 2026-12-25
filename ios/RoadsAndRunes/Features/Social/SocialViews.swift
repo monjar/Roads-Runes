@@ -320,6 +320,7 @@ struct ProfileView: View {
     @State private var profile: PublicProfile?
     @State private var busy = false
     @State private var error: String?
+    @State private var confirmingBlock = false
     @State private var showInvite = false
 
     private var color: Color { ClassStyle.color(profile?.characterClass ?? .unknown) }
@@ -352,6 +353,15 @@ struct ProfileView: View {
                                 }
                             }
                             if let error { ErrorLine(text: error) }
+                            if profile.friendship != .blocked {
+                                HStack(spacing: 24) {
+                                    Button("Block") { confirmingBlock = true }.accessibilityIdentifier("profile.block")
+                                    Link("Report", destination: Config.supportURL).accessibilityIdentifier("profile.report")
+                                }
+                                .font(Theme.Typography.text(14, .semibold))
+                                .foregroundStyle(Theme.Colors.muted)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                            }
                         }
                         .padding(.horizontal, 22)
                         .padding(.top, 18)
@@ -370,6 +380,19 @@ struct ProfileView: View {
         .hidesTabBar()
         .task { profile = try? await container.api.profile(userId: userId) }
         .sheet(isPresented: $showInvite) { PartyInviteSheet(userId: userId) }
+        .confirmationDialog("Block \(profile?.displayName ?? "this player")?", isPresented: $confirmingBlock, titleVisibility: .visible) {
+            Button("Block", role: .destructive) {
+                Task {
+                    do {
+                        try await container.api.blockUser(userId: userId)
+                        dismiss()
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They can't find you, ask to be friends or see your journeys. They aren't told.")
+        }
     }
 
     private var header: some View {

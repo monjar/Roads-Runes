@@ -1,0 +1,68 @@
+# Roads & Runes: release checklist (App Store)
+
+The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFlight since 25 December 2026. It is **not** the store build: it has no way to delete an account, which Apple requires. That is in 0.11.1, not built yet.
+
+"Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
+
+## 1. Merge what is built
+
+- [x] #20 to #24, merged on 25 December 2026.
+- [ ] The App Store pull request (#25). **Claude** then checks that the live server plans on our own router, and that `https://roadsandrunes.fly.dev/privacy` and `/support` open.
+
+## 2. Decisions only you can make
+
+- [ ] **Name.** The store record says "Rides and Runes"; the app says "Roads & Runes". Draft: use "Roads & Runes" everywhere.
+- [ ] **Version.** The store record says 1.0 and the builds say 0.11. They must match. Draft: change the record to **0.11.1** and keep 1.0 for the whole story, as the roadmap plans.
+- [ ] **A public support email.** It goes on the support and privacy pages. Apple requires a way to reach you there, so the app cannot be submitted without it. Better a new address than your own.
+- [ ] **Price and countries.** Draft: free, United Kingdom only at first.
+- [ ] **Age rating.** Draft: 13+, with a reason for each answer in `docs/STORE_PAGE.md`, section 3.
+- [ ] **Selling in the EU?** Then answer Apple's trader question. A trader's address, phone and email are shown on the page there.
+- [ ] **Privacy policy.** Read `/privacy` once it is live. It is written from what the code does, and it is not legal advice.
+
+## 3. Make the server ready for strangers
+
+It runs with development settings today: anyone with its address can make an account without Apple, and it sleeps when nobody is using it. Say yes to these and Claude prepares the change; you merge it.
+
+- [ ] **First:** open the app on your own phone and check that you signed in with Apple. If you used "Developer sign in", tell Claude before anything changes: that sign-in stops working, and your progress belongs to it.
+- [ ] Production settings: `ENVIRONMENT=production`, developer sign-in off, `pledge` added to the flags so promises stay on.
+- [ ] One machine always awake (`min_machines_running = 1`), so nobody waits for it to start. This adds a little to the Fly bill.
+- [ ] A **monthly spending limit** in the Anthropic console. Every message to the Pathfinder costs you a little, and strangers will send them.
+- [ ] Know the free services behind it: map searches and places come from public OpenStreetMap servers, and routes outside England from a public Valhalla. Their fair-use rules suit a small number of players. A big launch needs our own.
+
+## 4. The store build
+
+- [ ] Say yes to a new TestFlight build with the version from section 2. **Claude** makes and uploads it.
+- [ ] Install it and open it as a new player would: sign in with Apple, choose a class, allow location, see quests.
+- [ ] Plan a ride, then ask for two cafés.
+- [ ] Ride one quest with the phone locked in a pocket: the whole route is recorded and Journey's end appears.
+- [ ] The same with the Watch, if you wear it.
+- [ ] On a spare Apple Account, not your own: Character → Settings → **Delete account**. You are signed out, and signing in again starts from nothing.
+- [ ] Settings → Privacy policy and Help both open.
+
+## 5. Fill in the store page
+
+Every field is in `docs/STORE_PAGE.md`, in order.
+
+- [x] **Claude:** pictures from the current app, at Apple's sizes: `ios/build/store/`.
+- [ ] Copy sections 1, 3, 4 and 5 into App Store Connect, then section 2. If you prefer, Claude can fill in the texts of sections 1 and 2; say so.
+- [ ] Drag in the pictures.
+- [ ] App Privacy answered and **published**.
+
+## 6. Just before you submit
+
+- [ ] The build picked is the newest one, and its version matches the page.
+- [ ] The support page shows your email.
+- [ ] Version Release is **Manually release this version**.
+- [ ] Press **Add for Review**, then submit. Tell Claude, and forward anything App Review writes.
+
+## 7. After release
+
+- [ ] Press **Release this version** on the day you choose.
+- [ ] **Claude:** the store page is live and its links work.
+- [ ] Read the first reviews and crash reports (App Store Connect, and Xcode's Organizer) and tell Claude what you see.
+
+## Good to have, not needed to submit
+
+- **Sign in with Apple, taken back on deletion.** Apple says an app should also cancel its sign-in when an account is deleted. That needs a "Sign in with Apple" key from your developer account. Until then the privacy page says how to do it by hand in iPhone Settings. A reviewer may ask for it.
+- **Widgets, the Live Activity and the Watch complication** are left out of builds until the app group is attached to their App IDs in the developer portal.
+- **Xcode 27** is needed for uploads from April 2027.

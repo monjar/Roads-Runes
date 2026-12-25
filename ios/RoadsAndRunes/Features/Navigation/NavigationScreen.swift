@@ -369,7 +369,10 @@ struct TurnCard: View {
                     VStack(spacing: 2) {
                         Image(systemName: TurnArrowView.symbol(for: next.sign)).font(.system(size: 18, weight: .bold))
                         // A turn's own distance is the way after it, up to the next one.
-                        Text("then \(formatter.distance(meters: instruction.distanceMeters))").font(Theme.Typography.text(10, relativeTo: .caption2))
+                        // At a stop there is none: the next turn starts where you stand.
+                        if instruction.distanceMeters >= 1 {
+                            Text("then \(formatter.distance(meters: instruction.distanceMeters))").font(Theme.Typography.text(10, relativeTo: .caption2))
+                        }
                     }
                     .foregroundStyle(Theme.Colors.muted)
                 }
@@ -442,7 +445,7 @@ struct TurnArrowView: View {
         case .uTurn: return "U-TURN"
         case .roundabout: return "ROUNDABOUT"
         case .finish: return "FINISH"
-        case .waypoint: return "WAYPOINT"
+        case .waypoint: return "STOP"
         case .unknown: return "CONTINUE"
         }
     }
@@ -459,7 +462,7 @@ struct TurnArrowView: View {
         case .uTurn: return "Turn around"
         case .roundabout: return "At the roundabout"
         case .finish: return "Arrive"
-        case .waypoint: return "Waypoint"
+        case .waypoint: return "Your stop"
         case .unknown: return "Continue"
         }
     }

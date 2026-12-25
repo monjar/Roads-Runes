@@ -108,7 +108,7 @@ public struct RideActivityState: Codable, Hashable, Sendable {
         case .uTurn: return "Turn around"
         case .roundabout: return "At the roundabout"
         case .finish: return "Arrive"
-        case .waypoint: return "Waypoint"
+        case .waypoint: return "Your stop"
         case .continue, .unknown, nil: return "Continue"
         }
     }

@@ -229,4 +229,17 @@ final class MainFlowsUITests: RiderUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["runes.slots"].waitForExistence(timeout: 20), "The runes screen has no slots")
         XCTAssertTrue(app.descendants(matching: .any)["runes.empty"].exists, "A new character holds a rune already")
     }
+
+    /// The App Store asks for this one: from Settings, asked once, and then nobody is signed in.
+    func testDeletingTheAccountSignsOut() throws {
+        signInAsNewRider(at: Self.rotherhithe)
+        tapTab("Character")
+        tapOffCentre(waitFor(app.buttons["Settings"]), dx: 0.5)
+        let delete = app.buttons["settings.deleteAccount"]
+        for _ in 0..<8 where !(delete.exists && delete.isHittable) { app.swipeUp() }
+        XCTAssertTrue(app.descendants(matching: .any)["settings.privacyPolicy"].exists, "No way to the privacy policy")
+        delete.tap()
+        waitFor(app.buttons["Delete my account"]).tap()
+        XCTAssertTrue(app.buttons["Developer sign in"].waitForExistence(timeout: 20), "Still signed in after deleting the account")
+    }
 }

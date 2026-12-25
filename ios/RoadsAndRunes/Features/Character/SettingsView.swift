@@ -16,6 +16,9 @@ struct SettingsView: View {
     @State private var changingClass = false
     @State private var confirmingReset = false
     @State private var resetting = false
+    @State private var confirmingDeletion = false
+    @State private var deleting = false
+    @State private var deletionError: String?
 
     var body: some View {
         Form {
@@ -107,6 +110,19 @@ struct SettingsView: View {
                 Button("How to play") { showingHowToPlay = true }
                     .accessibilityIdentifier("settings.howToPlay")
             }
+            FormSection("Account") {
+                Link("Privacy policy", destination: Config.privacyPolicyURL)
+                    .accessibilityIdentifier("settings.privacyPolicy")
+                Link("Help and contact", destination: Config.supportURL)
+                    .accessibilityIdentifier("settings.support")
+                Button(deleting ? "Deleting…" : "Delete account", role: .destructive) { confirmingDeletion = true }
+                    .themedDestructive()
+                    .disabled(deleting || container.rideRecorder.isActive)
+                    .accessibilityIdentifier("settings.deleteAccount")
+                Text("Deletes your account and everything in it, journeys included. It can't be undone.")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
+                if let deletionError { ErrorLine(text: deletionError) }
+            }
             FormSection("Credits") {
                 // CC BY 3.0 asks for this: who drew the pictures, and where they are from.
                 Text("Icons by \(Self.iconAuthors) from game-icons.net, under CC BY 3.0.")
@@ -131,6 +147,19 @@ struct SettingsView: View {
             Button("Keep character", role: .cancel) {}
         } message: {
             Text("Your character, quests, XP and coins will be deleted. Your journeys stay in the Journal.")
+        }
+        .confirmationDialog("Delete your account?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
+            Button("Delete my account", role: .destructive) {
+                deleting = true
+                deletionError = nil
+                Task {
+                    if await !container.deleteAccount() { deletionError = container.session.lastError }
+                    deleting = false
+                }
+            }
+            Button("Keep account", role: .cancel) {}
+        } message: {
+            Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there, and so do journeys sent to Strava.")
         }
     }
 }

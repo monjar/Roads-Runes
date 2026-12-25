@@ -26,6 +26,7 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func devSignIn(_ request: DevSignInRequest) async throws -> TokenResponse { try await inner.devSignIn(request) }
     func logout() async throws { try await inner.logout() }
     func me() async throws -> User { try reach(); return try await inner.me() }
+    func deleteAccount() async throws { try reach(); try await inner.deleteAccount() }
     func updateMe(_ update: UserUpdate) async throws -> User { try await inner.updateMe(update) }
     func profile(userId: UUID) async throws -> PublicProfile { try await inner.profile(userId: userId) }
     func classes() async throws -> [ClassInfo] { try await inner.classes() }

@@ -57,6 +57,8 @@ the design option it implements, and the design renders beside them.
 | [WATCH.md](docs/WATCH.md) | The Apple Watch app |
 | [GARMIN.md](docs/GARMIN.md) | Routes on a Garmin, journeys into Garmin Connect |
 | [PRIVACY.md](docs/PRIVACY.md) | What is stored, what is shared, what never leaves |
+| [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | What is left before the App Store, and whose it is |
+| [STORE_PAGE.md](docs/STORE_PAGE.md) | Every field of the App Store page, counted |
 | [FIELD_TESTS.md](docs/FIELD_TESTS.md) | One ride per question: the protocols a release is ridden against |
 | [QA.md](docs/QA.md) | Reporting a problem from a test build (Snitch), and where reports go |
 | [SCREENS.md](docs/SCREENS.md) | Every screen, the design option behind it, and what a ride says |
@@ -160,6 +162,7 @@ riding, not building.
 | 0.9.3 No ride lost | A ride is kept whatever happens to the signal, the app or the phone, and what the bug hunt found ([docs/BUGS.md](docs/BUGS.md)) |
 | 0.10.0 The Pathfinder | A ride from any mix of wishes, one to four to choose from, changed by talking; our own router |
 | 0.11.0 Simpler quests and chests | Nothing comes back too soon, a quest is one sentence with one Start, a quieter map, one level |
+| 0.11.1 Ready for a stranger | Delete account, privacy and help pages, Block and Report; the App Store page and checklist |
 | 1.0 The long way round | Next |
 
 TestFlight builds still leave out the widgets, the Live Activity and the

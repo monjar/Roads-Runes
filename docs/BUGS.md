@@ -44,6 +44,7 @@ quests and chests. *Open* has no release yet. "Test" names what fails if it come
 | R15 | Major | With location turned off for the app, a ride starts, records nothing, and the app never says so | It says so, with a way to turn it on | Picture: "0 m · 0 s" after a ride | Fixed |
 | R16 | Minor | "You have an unfinished…" is cut short | Whole | Picture | Fixed |
 | R17 | Major | After a crash, new ground starts again from 0.0, and an explore quest with it | It goes on from where it was | Picture; test `testCrashRecoveryKeepsWhatTheRideHadClaimed` | Fixed |
+| R18 | Minor | On a quest's route the directions say "Waypoint 1, then 0 m", at the quest's place and at points that are only there to shape the route | The place by name, and nothing at the others | Store pictures; `test_told_stops.py` | Fixed in 0.11.1 |
 
 ## Watch
 
@@ -99,6 +100,7 @@ longer than 6.7 s.
 | Q14 | Minor | "Come home another way" is listed as 186 m away, before the rider has left | No distance | Picture | Fixed in 0.11 |
 | Q15 | Minor | A quest dropped for being far too long can be replaced by itself, dropped again, and leave the board one short | Another quest | 800 boards dealt in the test world: 11 dropped a quest, 7 drew the same kind again, 4 came out short; `test_simple_quests.py` | Fixed in 0.11 |
 | Q16 | Minor | A quest dropped for being far too long still reaches the app, as expired | Never sent | First-journey test, 1 run in about 70; `test_simple_quests.py` | Fixed in 0.11 |
+| Q17 | Minor | A new rider's first board can hold two quests of 44 km: the limit is 1.8 times the 25 km every new rider starts with | A gentler first day, or a question about distance when a character is made | Board dealt on the South Bank | Open, a choice about balance |
 
 ## The rest of the app
 

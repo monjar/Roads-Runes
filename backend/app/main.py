@@ -20,6 +20,7 @@ from app.discoveries import osm_import
 from app.jobs.handlers import HANDLERS
 from app.jobs.queue import InlineJobQueue, RedisJobQueue
 from app.routing.engine import SyntheticRouter, build_engine
+from app.web.router import router as web_router
 
 log = get_logger(__name__)
 
@@ -30,7 +31,7 @@ async def build_state(app: FastAPI, settings: Settings) -> None:
     app.state.llm = build_llm(settings)
     app.state.pathfinder_llm = build_llm(settings, settings.pathfinder_model)
     redis_client = None
-    if settings.job_queue == "redis" or settings.environment in ("staging", "production"):
+    if settings.job_queue == "redis":
         import redis.asyncio as redis
 
         redis_client = redis.from_url(settings.redis_url)
@@ -75,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(flag_overrides.RefreshFlagsMiddleware)
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(admin_router)
+    app.include_router(web_router)
     return app
 
 

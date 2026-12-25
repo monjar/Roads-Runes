@@ -99,7 +99,7 @@ async def enqueue(name: str, payload: dict[str, Any]) -> None:
     """A job from inside a job. With Redis it is queued for a worker; inline (tests,
     development) it runs now, in its own session, after the one before has committed."""
     settings = get_settings()
-    if settings.job_queue == "redis" or settings.environment in ("staging", "production"):
+    if settings.job_queue == "redis":
         import redis.asyncio as redis
 
         from app.jobs.queue import RedisJobQueue

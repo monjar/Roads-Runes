@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 
 from app.core.deps import CurrentUser, DBDep
 from app.social.schemas import FriendSummary
@@ -21,6 +21,12 @@ async def me(user: CurrentUser, db: DBDep) -> UserOut:
 async def update_me(patch: UserUpdate, user: CurrentUser, db: DBDep) -> UserOut:
     await service.update_user(db, user, patch)
     return await service.to_user_out(db, user)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(user: CurrentUser, db: DBDep) -> None:
+    """The account and everything in it, at once and for good. The app asks first."""
+    await service.delete_account(db, user)
 
 
 @router.get("/search", response_model=list[FriendSummary])

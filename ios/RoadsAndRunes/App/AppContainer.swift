@@ -140,6 +140,20 @@ final class AppContainer {
         Task { await sync.resumeReckoning() }
     }
 
+    /// The account, on the server and on this phone: nothing of it waits here to be sent
+    /// under whoever signs in next.
+    func deleteAccount() async -> Bool {
+        guard !rideRecorder.isActive, await session.deleteAccount() else { return false }
+        sync.forgetAll()
+        try? activeRideStore.clear()
+        try? worldCache.clear()
+        for id in (try? routePackages.storedRouteIDs()) ?? [] { try? routePackages.delete(routeId: id) }
+        try? FileManager.default.removeItem(at: Self.ridePhotosDirectory())
+        PlanMemory.forgetAll()
+        nudges.cancelPledgeReminder()
+        return true
+    }
+
     func handle(url: URL) {
         guard url.scheme == "roadsandrunes", url.host == "strava" else { return }
         let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value
@@ -157,6 +171,11 @@ final class AppContainer {
 
     static var isUITesting: Bool {
         ProcessInfo.processInfo.environment["RR_UI_TEST"] == "1"
+    }
+
+    /// Photographs taken for a quest. They stay on this phone.
+    static func ridePhotosDirectory() -> URL {
+        storageDirectory().appendingPathComponent("RidePhotos", isDirectory: true)
     }
 
     static func storageDirectory() -> URL {

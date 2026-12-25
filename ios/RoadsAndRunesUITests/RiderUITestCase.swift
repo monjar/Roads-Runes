@@ -18,12 +18,12 @@ class RiderUITestCase: XCTestCase {
     // MARK: - Helpers
 
     /// Welcome → developer sign-in → character → bike → location, as a new rider.
-    func signInAsNewRider(at location: CLLocation) {
+    func signInAsNewRider(at location: CLLocation, as subject: String = "ui-\(UUID().uuidString.prefix(8).lowercased())") {
         #if targetEnvironment(simulator)
         XCUIDevice.shared.location = XCUILocation(location: location)
         #endif
         app.launch()
-        replaceText(in: waitFor(app.textFields["Developer subject"]), with: "ui-\(UUID().uuidString.prefix(8).lowercased())")
+        replaceText(in: waitFor(app.textFields["Developer subject"]), with: subject)
         tapOffCentre(app.buttons["Developer sign in"], dx: 0.5)
 
         replaceText(in: waitFor(app.textFields["Your name"], 30), with: "Wren")

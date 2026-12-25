@@ -194,6 +194,12 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     // MARK: Users
 
     public func me() async throws -> User { try await run { self.user } }
+    public func deleteAccount() async throws {
+        try await run {
+            self.storedCharacter = nil
+            self.user.hasCharacter = false
+        }
+    }
     public func updateMe(_ update: UserUpdate) async throws -> User {
         try await run {
             if let name = update.displayName { self.user.displayName = name }

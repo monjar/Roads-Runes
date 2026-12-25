@@ -943,8 +943,8 @@ final class RideRecorder {
     }
 
     private func store(photo: Data, for objective: Objective) {
-        let directory = AppContainer.storageDirectory()
-            .appendingPathComponent("RidePhotos/\(clientRideId.uuidString)", isDirectory: true)
+        let directory = AppContainer.ridePhotosDirectory()
+            .appendingPathComponent(clientRideId.uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? photo.write(to: directory.appendingPathComponent("\(objective.id.uuidString).jpg"))
     }

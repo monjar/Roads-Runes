@@ -11,6 +11,7 @@ public protocol RoadsAndRunesAPI: Sendable {
 
     // MARK: Users
     func me() async throws -> User
+    func deleteAccount() async throws
     func updateMe(_ update: UserUpdate) async throws -> User
     func profile(userId: UUID) async throws -> PublicProfile
 

@@ -258,6 +258,11 @@ public actor APIClient: RoadsAndRunesAPI {
 
     public func me() async throws -> User { try await request(Endpoints.me()) }
     public func updateMe(_ update: UserUpdate) async throws -> User { try await request(try Endpoints.updateMe(update)) }
+    /// The tokens go only once the account has: a failed try leaves the rider signed in.
+    public func deleteAccount() async throws {
+        try await requestNoContent(Endpoints.deleteAccount())
+        tokenStore.clear()
+    }
     public func profile(userId: UUID) async throws -> PublicProfile { try await request(Endpoints.profile(userId: userId)) }
 
     // MARK: Character

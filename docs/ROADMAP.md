@@ -654,6 +654,19 @@ Contract: `narrative.summary` is new and `rewards.ac` is always sent. An older a
 
 **Gate outings:** a week of opening the app, to see whether the board feels new; a quest ridden from Start quest without touching the planner.
 
+## 0.11.1 Ready for a stranger
+
+What the App Store asks for before anyone else can install it. No migration. The steps left are in `docs/RELEASE_CHECKLIST.md`, the page's texts in `docs/STORE_PAGE.md`.
+
+- **Delete account** in Settings: the server forgets the player at once, and the phone clears what it held.
+- **A privacy policy and a help page**, served by the API and linked from Settings.
+- **Block and Report** on a player's page. Somebody blocked can no longer read the blocker's shared journeys.
+- **Privacy files** in the phone and Watch apps.
+- **Production settings run on one machine without Redis.** `ENVIRONMENT=production` used to insist on it, so rides would have stopped being counted.
+- **The store's pictures** are taken from the app by a test (`StoreCaptureUITests`).
+
+Contract: `DELETE /users/me` is new.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.
@@ -690,10 +703,10 @@ Migration `0015`: `familiars`. The game is whole for one player.
 None of this is planned in detail; it is listed so nothing is lost.
 
 **Before anyone else plays**
-- account deletion and the purge job (`docs/PRIVACY.md`; the App Store requires both);
+- account deletion: done in 0.11.1, with nothing left for a purge job (`docs/PRIVACY.md`);
 - crash reporting;
 - a cost guard on the model;
-- privacy labels;
+- privacy labels: drafted in `docs/STORE_PAGE.md`;
 - external TestFlight;
 - a decision on English-only or localisation.
 

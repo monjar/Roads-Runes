@@ -112,6 +112,7 @@ Only when `DEV_AUTH_ENABLED=true` (never in production). Body
 
 - `GET /users/me`
 - `PATCH /users/me` — any subset of `displayName`, `avatarUrl`, `settings`.
+- `DELETE /users/me` → 204 (0.11.1). The account and everything in it, at once and for good. Its tokens stop working.
 - `GET /users/search?q=<name>&limit=10` → `[FriendSummary]`. People by display name, for
   adding as friends; never the searcher, never anyone in a blocked relationship. The app
   used to ask for a user id, which nobody knows.
