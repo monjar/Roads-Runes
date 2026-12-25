@@ -18,7 +18,16 @@ async def process_ride_job(payload: dict[str, Any]) -> None:
     from app.rides.processing import process_ride
 
     settings = get_settings()
+    from app.rides.models import Ride
+
     async with get_session_factory()() as db:
+        # Locked, so a ride asked for twice (a stalled count, `rides.counting_stalled`)
+        # waits here and finds it done, rather than paying it twice or, worse, marking
+        # a counted ride as failed.
+        ride = await db.get(Ride, uuid.UUID(payload["rideId"]), with_for_update=True)
+        if ride is not None and ride.status not in ("UPLOADED", "PROCESSING"):
+            log.info("ride_already_counted", ride_id=payload["rideId"], status=ride.status)
+            return
         try:
             await process_ride(db, settings, uuid.UUID(payload["rideId"]))
             await db.commit()
@@ -29,8 +38,6 @@ async def process_ride_job(payload: dict[str, Any]) -> None:
         except Exception as exc:
             await db.rollback()
             log.error(EVENT_RIDE_UPLOAD_FAILED, ride_id=payload.get("rideId"), error=str(exc))
-            from app.rides.models import Ride
-
             ride = await db.get(Ride, uuid.UUID(payload["rideId"]))
             if ride is not None:
                 ride.status = "FLAGGED"

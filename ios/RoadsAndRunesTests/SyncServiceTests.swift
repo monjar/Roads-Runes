@@ -7,6 +7,17 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     private let inner = MockAPI()
     var failUploads = true
     var uploadedBatches = 0
+    /// No signal at all: a ride can be neither made nor ended (0.9.3).
+    var offline = false
+    var created: [RideCreate] = []
+    var completions: [RideComplete] = []
+    var uploadedPoints: [RidePoint] = []
+    /// What happens on the phone while the server is taking the end of a ride.
+    var whileEnding: (@MainActor () async -> Void)?
+
+    private func reach() throws {
+        if offline { throw APIError.network(URLError(.notConnectedToInternet)) }
+    }
 
     func signInWithApple(_ request: AppleSignInRequest) async throws -> TokenResponse { try await inner.signInWithApple(request) }
     func refresh(_ request: RefreshRequest) async throws -> TokenResponse { try await inner.refresh(request) }
@@ -92,16 +103,26 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func reroute(routeId: UUID, _ request: RerouteRequest) async throws -> RouteOption { try await inner.reroute(routeId: routeId, request) }
     func downloadRouteExport(id: UUID, format: RouteExportFormat) async throws -> URL { try await inner.downloadRouteExport(id: id, format: format) }
     func downloadRideExport(id: UUID, format: RideExportFormat) async throws -> URL { try await inner.downloadRideExport(id: id, format: format) }
-    func createRide(_ request: RideCreate) async throws -> Ride { try await inner.createRide(request) }
+    func createRide(_ request: RideCreate) async throws -> Ride {
+        try reach()
+        created.append(request)
+        return try await inner.createRide(request)
+    }
     func rides(limit: Int?, cursor: String?) async throws -> Page<Ride> { try await inner.rides(limit: limit, cursor: cursor) }
     func ride(id: UUID) async throws -> Ride { try await inner.ride(id: id) }
     func uploadRidePoints(id: UUID, _ batch: RidePointsBatch) async throws -> Ride {
         if failUploads { throw APIError.network(URLError(.notConnectedToInternet)) }
         uploadedBatches += 1
+        uploadedPoints += batch.points
         return try await inner.uploadRidePoints(id: id, batch)
     }
     func uploadRideExploration(id: UUID, _ batch: RideCellsBatch) async throws -> Ride { try await inner.uploadRideExploration(id: id, batch) }
-    func completeRide(id: UUID, _ completion: RideComplete) async throws -> RideCompleteResponse { try await inner.completeRide(id: id, completion) }
+    func completeRide(id: UUID, _ completion: RideComplete) async throws -> RideCompleteResponse {
+        try reach()
+        completions.append(completion)
+        await whileEnding?()
+        return try await inner.completeRide(id: id, completion)
+    }
     func rideSummary(id: UUID) async throws -> AdventureSummary? { try await inner.rideSummary(id: id) }
     func rideGeometry(id: UUID) async throws -> RideGeometry { try await inner.rideGeometry(id: id) }
     func updateRide(id: UUID, _ patch: RidePatch) async throws -> Ride { try await inner.updateRide(id: id, patch) }
@@ -156,6 +177,110 @@ final class SyncServiceTests: XCTestCase {
         await sync.resumePendingUploads()
         XCTAssertEqual(container.persistence.pendingUploads().count, 0)
         XCTAssertEqual(api.uploadedBatches, 1)
+    }
+
+    private func points(_ count: Int, from start: Date = SampleData.referenceDate) -> [RidePoint] {
+        (0..<count).map { RidePoint(latitude: 51.49 + Double($0) * 0.00001, longitude: -0.04, timestamp: start.addingTimeInterval(Double($0))) }
+    }
+
+    /// Begun and ended with no signal: queued with no server id, every replay failed,
+    /// and after fifty it was deleted from the phone.
+    func testARideTheServerNeverHeardOfIsKeptUntilItCanBeSent() async throws {
+        let api = FlakyAPI()
+        api.offline = true
+        let container = AppContainer(api: api, inMemory: true)
+        let clientId = UUID()
+        let create = RideCreate(clientRideId: clientId, startedAt: SampleData.referenceDate, activity: .walk)
+        let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(60), distanceMeters: 300, durationSeconds: 60, points: points(60))
+        await container.sync.completeRide(rideId: nil, rideClientId: clientId, completion: end, create: create)
+        for _ in 0..<60 { await container.sync.resumePendingUploads() }
+        XCTAssertEqual(container.persistence.pendingUploads().count, 1, "a ride is never given up on for failing often")
+
+        api.offline = false
+        await container.sync.resumePendingUploads()
+        XCTAssertEqual(container.persistence.pendingUploads().count, 0)
+        XCTAssertEqual(api.created.last, create)
+        XCTAssertEqual(api.completions.last?.points.count, 60)
+    }
+
+    /// The rides already stranded on a phone by the build before this one.
+    func testARideQueuedByAnOlderBuildIsMadeFromItsEnd() async throws {
+        let api = FlakyAPI()
+        let container = AppContainer(api: api, inMemory: true)
+        let clientId = UUID()
+        let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(60), distanceMeters: 300, durationSeconds: 60, points: points(10))
+        container.persistence.enqueue(kind: "rideComplete", rideClientId: clientId, payload: try JSONCoding.encode(["completion": end]))
+        await container.sync.resumePendingUploads()
+        XCTAssertEqual(api.created.first?.clientRideId, clientId)
+        XCTAssertEqual(api.created.first?.startedAt, SampleData.referenceDate)
+        XCTAssertEqual(api.completions.count, 1)
+        XCTAssertEqual(container.persistence.pendingUploads().count, 0)
+    }
+
+    func testABatchStillQueuedGoesWithTheEndOfTheRide() async throws {
+        let api = FlakyAPI()
+        let container = AppContainer(api: api, inMemory: true)
+        let all = points(20)
+        await container.sync.uploadPoints(rideId: SampleData.rideId, rideClientId: SampleData.clientRideId, points: Array(all.prefix(10)))
+        XCTAssertEqual(container.persistence.pendingUploads().count, 1)
+        let end = RideComplete(endedAt: all[15].timestamp, distanceMeters: 100, durationSeconds: 15, points: Array(all[8...15]))
+        await container.sync.completeRide(rideId: SampleData.rideId, rideClientId: SampleData.clientRideId, completion: end)
+        XCTAssertEqual(api.completions.last?.points.map(\.timestamp), all.prefix(16).map(\.timestamp))
+        XCTAssertEqual(container.persistence.pendingUploads().count, 0)
+    }
+
+    /// The server can take seconds to wake, and the ride screen's own copy is gone by then:
+    /// an app closed in those seconds lost the ride.
+    func testARideIsKeptOnThePhoneWhileItIsBeingSent() async throws {
+        let api = FlakyAPI()
+        let container = AppContainer(api: api, inMemory: true)
+        var kept: [String] = []
+        api.whileEnding = {
+            kept = container.persistence.pendingUploads().map(\.kind)
+            await container.sync.resumePendingUploads()  // signal comes and goes meanwhile
+        }
+        let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(60), distanceMeters: 300, durationSeconds: 60, points: points(60))
+        await container.sync.completeRide(rideId: SampleData.rideId, rideClientId: SampleData.clientRideId, completion: end)
+        XCTAssertEqual(kept, ["rideComplete"])
+        XCTAssertEqual(api.completions.count, 1, "not sent twice at once")
+        XCTAssertEqual(container.persistence.pendingUploads().count, 0)
+        XCTAssertEqual(container.sync.pendingCount, 0)
+    }
+
+    func testAVeryLongRideIsSentInPieces() async throws {
+        let api = FlakyAPI()
+        api.failUploads = false
+        let container = AppContainer(api: api, inMemory: true)
+        let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(9000), distanceMeters: 40_000, durationSeconds: 9000, points: points(9000))
+        await container.sync.completeRide(rideId: SampleData.rideId, rideClientId: SampleData.clientRideId, completion: end)
+        XCTAssertEqual(api.uploadedPoints.count + (api.completions.last?.points.count ?? 0), 9000)
+        XCTAssertLessThanOrEqual(api.completions.last?.points.count ?? .max, 5000)
+    }
+
+    /// The whole way through the recorder: no signal from start to finish.
+    func testAWholeRideWithNoSignalReachesTheServerWhole() async throws {
+        let api = FlakyAPI()
+        let container = AppContainer(api: api, inMemory: true)
+        await container.session.bootstrap()
+        let package = try await api.routePackage(id: SampleData.routeId)
+        api.offline = true
+        let quarry = UUID()
+        let recorder = container.rideRecorder
+        await recorder.start(package: package, quest: nil, bikeId: nil, activity: .run, quarryId: quarry)
+        for index in 0..<150 {
+            let at = Coordinate(latitude: 51.49 + Double(index) * 0.0001, longitude: -0.04)
+            recorder.handle(fix: LocationFix(coordinate: at, timestamp: SampleData.referenceDate.addingTimeInterval(Double(index) * 4), altitude: 10, horizontalAccuracy: 5, speed: 3))
+        }
+        let kept = container.persistence.points(rideClientId: recorder.clientRideId).count
+        XCTAssertGreaterThan(kept, 100)
+        await recorder.finish()
+        XCTAssertTrue(api.completions.isEmpty)
+
+        api.offline = false
+        await container.sync.resumePendingUploads()
+        XCTAssertEqual(api.completions.last?.points.count, kept)
+        XCTAssertEqual(api.created.last?.quarryId, quarry)
+        XCTAssertEqual(api.created.last?.activity, .run)
     }
 
     func testRideCompletionPollsSummary() async throws {

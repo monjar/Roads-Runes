@@ -2,6 +2,7 @@ import Foundation
 import Network
 import Observation
 import RoadsAndRunesCore
+import SwiftData
 
 /// A ride that has ended and whose summary has not arrived yet: what the phone
 /// itself knows about it, to show while the server counts, and enough to ask for
@@ -35,7 +36,17 @@ final class SyncService {
         var cells: [String]?
         var events: [ObjectiveEvent]?
         var completion: RideComplete?
+        /// What the server needs to know the ride at all, for one that never reached it
+        /// while it was ridden (0.9.3). Absent from a build before it was kept.
+        var create: RideCreate?
     }
+
+    /// The server takes 20,000 fixes with the end of a ride and 5,000 in a batch: a long
+    /// ride with no signal has more, and the rest go ahead of it.
+    private static let pointsWithCompletion = 4000
+
+    /// The end of a ride on its way now: stored already, so the replay leaves it alone.
+    private var sending: PersistentIdentifier?
 
     var latestSummary: AdventureSummary?
     /// Called once for each summary that arrives, however late (the app reopened
@@ -90,9 +101,12 @@ final class SyncService {
 
     // MARK: Enqueue
 
-    func uploadPoints(rideId: UUID?, rideClientId: UUID, points: [RidePoint]) async {
-        guard !points.isEmpty else { return }
-        await perform(kind: .points, rideClientId: rideClientId, envelope: Envelope(rideId: rideId, points: points))
+    /// Whether the server has them now; if not they are queued, and the caller's own copy
+    /// goes with the end of the ride as well.
+    @discardableResult
+    func uploadPoints(rideId: UUID?, rideClientId: UUID, points: [RidePoint]) async -> Bool {
+        guard !points.isEmpty else { return true }
+        return await perform(kind: .points, rideClientId: rideClientId, envelope: Envelope(rideId: rideId, points: points))
     }
 
     func uploadCells(rideId: UUID?, rideClientId: UUID, cells: [String]) async {
@@ -105,23 +119,63 @@ final class SyncService {
         await perform(kind: .questProgress, rideClientId: rideClientId, envelope: Envelope(questId: questId, events: events))
     }
 
-    func completeRide(rideId: UUID?, rideClientId: UUID, completion: RideComplete) async {
-        await perform(kind: .rideComplete, rideClientId: rideClientId, envelope: Envelope(rideId: rideId, completion: completion))
+    /// Ends the ride on the server. Whatever of it is still queued goes with it, so the
+    /// journey is counted whole; `create` makes the ride first if the server never had it.
+    func completeRide(rideId: UUID?, rideClientId: UUID, completion: RideComplete, create: RideCreate? = nil) async {
+        var whole = completion
+        let queued = persistence.pendingUploads().filter { $0.rideClientId == rideClientId }
+        var folded: [PendingUpload] = []
+        for upload in queued {
+            guard let envelope = try? JSONCoding.decode(Envelope.self, from: upload.payload) else { continue }
+            switch Kind(rawValue: upload.kind) {
+            case .points: whole.points.append(contentsOf: envelope.points ?? [])
+            case .cells: whole.cellsVisited.append(contentsOf: envelope.cells ?? [])
+            default: continue
+            }
+            folded.append(upload)
+        }
+        if !folded.isEmpty {
+            var seen = Set<Date>()
+            // A ride trimmed to where it last moved leaves the fixes after that out.
+            whole.points = whole.points.filter { $0.timestamp <= completion.endedAt && seen.insert($0.timestamp).inserted }.sorted { $0.timestamp < $1.timestamp }
+            whole.cellsVisited = Array(Set(whole.cellsVisited))
+        }
+        // Kept before it is sent: the ride screen's own copy is already gone, and the
+        // server can take seconds to wake. The app may be closed in those seconds.
+        let envelope = Envelope(rideId: rideId, completion: whole, create: create)
+        guard let payload = try? JSONCoding.encode(envelope) else {
+            await perform(kind: .rideComplete, rideClientId: rideClientId, envelope: envelope)
+            return
+        }
+        let kept = persistence.enqueue(kind: Kind.rideComplete.rawValue, rideClientId: rideClientId, payload: payload)
+        folded.forEach(persistence.remove)
+        sending = kept.persistentModelID
+        do {
+            try await send(kind: .rideComplete, envelope: envelope, rideClientId: rideClientId)
+            persistence.remove(kept)
+        } catch {
+            AppLog.sync.warning("upload_deferred kind=rideComplete error=\(error.localizedDescription, privacy: .public)")
+        }
+        sending = nil
+        pendingCount = persistence.pendingUploads().count
     }
 
-    private func perform(kind: Kind, rideClientId: UUID, envelope: Envelope) async {
+    @discardableResult
+    private func perform(kind: Kind, rideClientId: UUID, envelope: Envelope) async -> Bool {
         do {
-            try await send(kind: kind, envelope: envelope)
+            try await send(kind: kind, envelope: envelope, rideClientId: rideClientId)
+            return true
         } catch {
             AppLog.sync.warning("upload_deferred kind=\(kind.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
             if let data = try? JSONCoding.encode(envelope) {
                 persistence.enqueue(kind: kind.rawValue, rideClientId: rideClientId, payload: data)
                 pendingCount = persistence.pendingUploads().count
             }
+            return false
         }
     }
 
-    private func send(kind: Kind, envelope: Envelope) async throws {
+    private func send(kind: Kind, envelope: Envelope, rideClientId: UUID?) async throws {
         switch kind {
         case .points:
             guard let rideId = envelope.rideId, let points = envelope.points else { throw APIError.invalidURL }
@@ -133,7 +187,13 @@ final class SyncService {
             guard let questId = envelope.questId, let events = envelope.events else { throw APIError.invalidURL }
             _ = try await api.reportQuestProgress(id: questId, events: events)
         case .rideComplete:
-            guard let rideId = envelope.rideId, let completion = envelope.completion else { throw APIError.invalidURL }
+            guard var completion = envelope.completion else { throw APIError.invalidURL }
+            let rideId = try await serverRideId(for: envelope, completion: completion, rideClientId: rideClientId)
+            while completion.points.count > Self.pointsWithCompletion {
+                let batch = Array(completion.points.prefix(Self.pointsWithCompletion))
+                _ = try await api.uploadRidePoints(id: rideId, RidePointsBatch(points: batch))
+                completion.points.removeFirst(batch.count)
+            }
             _ = try await api.completeRide(id: rideId, completion)
             analytics.track(.rideCompleted, properties: ["rideId": rideId.uuidString])
             if pending != nil, pending?.rideId == nil {
@@ -144,25 +204,47 @@ final class SyncService {
         }
     }
 
+    /// The server's id for a ride it may never have heard of. A ride begun with no signal
+    /// used to be queued with no id: every replay failed, and after fifty it was deleted.
+    /// Creating is idempotent on the phone's own id, so asking twice makes one ride.
+    private func serverRideId(for envelope: Envelope, completion: RideComplete, rideClientId: UUID?) async throws -> UUID {
+        if let rideId = envelope.rideId { return rideId }
+        if let create = envelope.create { return try await api.createRide(create).id }
+        // Queued by a build before 0.9.3: what the end of the ride says about its start.
+        guard let rideClientId else { throw APIError.invalidURL }
+        let startedAt = completion.points.first?.timestamp ?? completion.endedAt.addingTimeInterval(-Double(completion.durationSeconds))
+        return try await api.createRide(RideCreate(clientRideId: rideClientId, startedAt: startedAt)).id
+    }
+
     // MARK: Replay
+
+    /// A queued upload is given up on only when it can do no good: a ride is never
+    /// dropped for failing often, only when the server says it has no such ride.
+    private func isHopeless(_ upload: PendingUpload, kind: Kind, error: Error) -> Bool {
+        guard upload.attempts > 50 else { return false }
+        return kind != .rideComplete || (error as? APIError)?.isNotFound == true
+    }
 
     func resumePendingUploads() async {
         guard !replaying else { return }
         replaying = true
         defer { replaying = false }
-        for upload in persistence.pendingUploads() {
+        for upload in persistence.pendingUploads() where upload.persistentModelID != sending {
             guard let kind = Kind(rawValue: upload.kind), let envelope = try? JSONCoding.decode(Envelope.self, from: upload.payload) else {
                 persistence.remove(upload)
                 continue
             }
             do {
-                try await send(kind: kind, envelope: envelope)
+                try await send(kind: kind, envelope: envelope, rideClientId: upload.rideClientId)
                 persistence.remove(upload)
             } catch {
                 upload.attempts += 1
                 upload.lastError = error.localizedDescription
                 persistence.save()
-                if upload.attempts > 50 { persistence.remove(upload) }
+                if isHopeless(upload, kind: kind, error: error) {
+                    AppLog.sync.error("upload_dropped kind=\(kind.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
+                    persistence.remove(upload)
+                }
                 if let apiError = error as? APIError, case .network = apiError { break }  // still offline; try later
             }
         }

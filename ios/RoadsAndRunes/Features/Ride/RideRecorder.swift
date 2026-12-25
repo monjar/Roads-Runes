@@ -228,12 +228,7 @@ final class RideRecorder {
 
         let routeId = package?.route.id
         persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: nil, questId: self.quest?.id, routeId: routeId, bikeId: bikeId, startedAt: startedAt, state: .active)
-        ride = try? await api.createRide(RideCreate(
-            clientRideId: clientRideId, startedAt: startedAt, questId: self.quest?.id, bikeId: bikeId, routeId: routeId, title: self.title,
-            activity: self.activity, quarryId: quarryId,
-            // The rider's own day, whose pledge this journey keeps (0.7.3).
-            localDate: PledgeWindow.dayString(startedAt)
-        ))
+        ride = try? await api.createRide(serverRide())
         if let ride {
             persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: ride.id, questId: self.quest?.id, routeId: routeId, bikeId: bikeId,
                                          startedAt: startedAt, state: .active)
@@ -296,6 +291,9 @@ final class RideRecorder {
         let workoutId = await health.endWorkout(endDate: endedAt)
         stats = statistics.snapshot
         var elapsed = stats.elapsedSeconds
+        // Every fix the server has not confirmed, from the phone's own store: a batch still
+        // on its way (or given up on in a tunnel) is not in `pendingPoints` any more.
+        pendingPoints = unconfirmedPoints()
         if lastMoved != nil {
             pendingPoints.removeAll { $0.timestamp > endedAt }
             elapsed = min(elapsed, endedAt.timeIntervalSince(startedAt))
@@ -310,7 +308,9 @@ final class RideRecorder {
         )
         pendingPoints = []
         pendingObjectiveEvents = []
-        await ensureServerRide()
+        // A ride the server never heard of is made by the upload itself, now or when
+        // there is signal: waiting for it here kept the ride screen up.
+        let create = serverRide()
         // The ride screen goes now, to a screen of what the phone itself knows, and
         // the upload follows: it used to sit frozen until the server had answered.
         let rideId = ride?.id
@@ -331,7 +331,7 @@ final class RideRecorder {
         sendWatchUpdate(force: true)
         cleanup()
         // Journey's end reaches the Watch when the summary does (`SyncService.onSummary`).
-        await sync.completeRide(rideId: rideId, rideClientId: endedClientId, completion: completion)
+        await sync.completeRide(rideId: rideId, rideClientId: endedClientId, completion: completion, create: create)
     }
 
     func discard() {
@@ -1126,22 +1126,40 @@ final class RideRecorder {
 
     // MARK: - Uploads
 
+    /// This journey as the server is told of it, the same whenever it is told.
+    private func serverRide() -> RideCreate {
+        RideCreate(
+            clientRideId: clientRideId, startedAt: startedAt, questId: quest?.id, bikeId: bikeId, routeId: package?.route.id, title: title,
+            activity: activity, quarryId: quarryId,
+            // The rider's own day, whose pledge this journey keeps (0.7.3).
+            localDate: PledgeWindow.dayString(startedAt)
+        )
+    }
+
+    private func unconfirmedPoints() -> [RidePoint] {
+        persistence.points(rideClientId: clientRideId, onlyPending: true).map {
+            RidePoint(latitude: $0.latitude, longitude: $0.longitude, timestamp: $0.timestamp, altitudeMeters: $0.altitude, horizontalAccuracyMeters: $0.horizontalAccuracy, speedMps: $0.speed.flatMap { $0 >= 0 ? $0 : nil }, heartRateBpm: $0.heartRate)
+        }
+    }
+
     private func ensureServerRide() async {
         guard ride == nil else { return }
-        ride = try? await api.createRide(RideCreate(
-            clientRideId: clientRideId, startedAt: startedAt, questId: quest?.id, bikeId: bikeId, routeId: package?.route.id, title: title,
-            activity: activity, localDate: PledgeWindow.dayString(startedAt)
-        ))
+        ride = try? await api.createRide(serverRide())
         if let ride { persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: ride.id, questId: quest?.id, routeId: package?.route.id, bikeId: bikeId, startedAt: startedAt, state: state) }
     }
 
     private func uploadPoints(_ batch: [RidePoint]) async {
+        // The journey this batch is from: it may have ended by the time there is an answer.
+        let clientId = clientRideId
         await ensureServerRide()
+        guard clientId == clientRideId, isActive else { return }  // it went with the end of the ride
         guard let rideId = ride?.id else {
             pendingPoints.insert(contentsOf: batch, at: 0)
             return
         }
-        await sync.uploadPoints(rideId: rideId, rideClientId: clientRideId, points: batch)
+        if await sync.uploadPoints(rideId: rideId, rideClientId: clientId, points: batch) {
+            persistence.markUploaded(batch, rideClientId: clientId)
+        }
     }
 
     private func uploadCells(_ batch: [String], recorder: ExplorationRecorder) async {
@@ -1357,9 +1375,6 @@ final class RideRecorder {
         statistics = RideStatistics(resuming: saved.stats)
         stats = statistics.snapshot
         pendingObjectiveEvents = saved.pendingObjectiveEvents
-        pendingPoints = persistence.points(rideClientId: clientRideId, onlyPending: true).map {
-            RidePoint(latitude: $0.latitude, longitude: $0.longitude, timestamp: $0.timestamp, altitudeMeters: $0.altitude, horizontalAccuracyMeters: $0.horizontalAccuracy, speedMps: $0.speed, heartRateBpm: $0.heartRate)
-        }
         quest = nil
         if let routeId = saved.routeId, let package = try? routePackages.load(routeId: routeId) {
             self.package = package

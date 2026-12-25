@@ -79,16 +79,23 @@ final class PersistenceService {
         (try? context.fetchCount(FetchDescriptor<LocalRidePoint>(predicate: #Predicate { $0.rideClientId == rideClientId }))) ?? 0
     }
 
-    func markUploaded(_ points: [LocalRidePoint]) {
-        for point in points { point.uploaded = true }
+    /// The server has these fixes: the end of the ride need not carry them again.
+    func markUploaded(_ points: [RidePoint], rideClientId: UUID) {
+        let sent = Set(points.map(\.timestamp))
+        for point in self.points(rideClientId: rideClientId, onlyPending: true) where sent.contains(point.timestamp) {
+            point.uploaded = true
+        }
         save()
     }
 
     // MARK: Pending uploads
 
-    func enqueue(kind: String, rideClientId: UUID?, payload: Data) {
-        context.insert(PendingUpload(kind: kind, rideClientId: rideClientId, payload: payload))
+    @discardableResult
+    func enqueue(kind: String, rideClientId: UUID?, payload: Data) -> PendingUpload {
+        let upload = PendingUpload(kind: kind, rideClientId: rideClientId, payload: payload)
+        context.insert(upload)
         save()
+        return upload
     }
 
     func pendingUploads() -> [PendingUpload] {
