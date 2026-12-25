@@ -1,6 +1,6 @@
 # Roads & Runes: what to put in App Store Connect
 
-Open [App Store Connect](https://appstoreconnect.apple.com) → Apps → the app (its record is now called "Rides and Runes"). Copy the boxes as they are. The numbers in brackets are characters used and Apple's limit. Checked against Apple's help pages on 25 December 2026. `python3 backend/scripts/check_store_page.py --write` counts every box again.
+Open [App Store Connect](https://appstoreconnect.apple.com) → Apps → the app. Copy the boxes as they are. The numbers in brackets are characters used and Apple's limit. Checked against Apple's help pages on 25 December 2026. `python3 backend/scripts/check_store_page.py --write` counts every box again.
 
 **Where things are**
 
@@ -18,8 +18,6 @@ Open [App Store Connect](https://appstoreconnect.apple.com) → Apps → the app
 ```
 Roads & Runes
 ```
-
-If Apple says the name is taken, keep the record's present name, "Rides and Runes". The name under the icon would then not match, so tell Claude and it will change the app too.
 
 **Subtitle** (27 / 30)
 
@@ -197,8 +195,8 @@ Not ticked, and why: photographs stay on the phone; usage events are written onl
 
 | Section | What to do |
 |---|---|
-| Price Schedule | Your choice. The app has nothing to buy, so **Free** is the draft |
-| App Availability | Your choice. Draft: **United Kingdom only** at first. Our own router covers England; elsewhere rides are planned by a public server that can be slow |
+| Price Schedule | **Free** (set) |
+| App Availability | **United Kingdom only** at first (set). Our own router covers England; elsewhere rides are planned by a public server that can be slow |
 | Pre-orders | Leave off |
 
 **EU trader question:** only matters if you sell in the EU. App Store Connect home → **Business** → **Compliance** → Digital Services Act. A trader's address, phone and email are shown on the EU store page.

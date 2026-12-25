@@ -1,6 +1,6 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.12.0 (20261225.0923)**, from commit `f46c81e`, on TestFlight since 25 December 2026. App Store Connect shows its number as 20261225.923. It has everything Apple asks for, and can be the store build once section 2 is decided.
+The newest build is **0.12.0 (20261225.0923)**, from commit `f46c81e`, on TestFlight since 25 December 2026. App Store Connect shows its number as 20261225.923. It has everything Apple asks for, and is the build picked for the store page.
 
 "Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
 
@@ -11,12 +11,12 @@ The newest build is **0.12.0 (20261225.0923)**, from commit `f46c81e`, on TestFl
 
 ## 2. Decisions only you can make
 
-- [ ] **Name.** The store record says "Rides and Runes"; the app says "Roads & Runes". Draft: use "Roads & Runes" everywhere.
-- [ ] **Version.** The store record says 1.0 and the builds say 0.11. They must match. Draft: change the record to **0.12.0** and keep 1.0 for the whole story, as the roadmap plans.
+- [x] **Name:** Roads & Runes. Set in App Store Connect on 25 December 2026.
+- [x] **Version:** 0.12.0, with build 20261225.923 picked. 1.0 stays for the whole story.
 - [ ] **A public support email.** It goes on the support and privacy pages. Apple requires a way to reach you there, so the app cannot be submitted without it. Better a new address than your own.
-- [ ] **Price and countries.** Draft: free, United Kingdom only at first.
+- [x] **Price and countries:** free, United Kingdom only. New countries are not added by themselves.
 - [ ] **Age rating.** Filled in on 25 December 2026 as 13+. Read the answers and their reasons in `docs/STORE_PAGE.md`, section 3, and change any you disagree with.
-- [ ] **Selling in the EU?** Then answer Apple's trader question. A trader's address, phone and email are shown on the page there.
+- [x] **Selling in the EU:** no, so Apple's trader question can wait until that changes.
 - [ ] **Privacy policy.** Read `/privacy` once it is live. It is written from what the code does, and it is not legal advice.
 
 ## 3. Make the server ready for strangers
@@ -47,7 +47,6 @@ Every field is in `docs/STORE_PAGE.md`, in order.
 - [x] **Claude**, 25 December 2026: subtitle, categories, content rights, privacy policy link, age rating, promotional text, description, keywords, support link, review notes, manual release, and the 11 pictures.
 - [ ] Copyright: `2026` and your name or your company's.
 - [ ] App Review contact: your name, phone and email. Only Apple sees these.
-- [ ] Price and countries (section 5), once decided.
 - [ ] App Privacy (section 4) answered and **published**. Only you can: Apple has no way for Claude to do it.
 
 ## 6. Just before you submit
