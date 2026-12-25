@@ -118,6 +118,11 @@ final class PathfinderModel {
     }
     var bike: Bike? { bikes.first { $0.id == draft?.bikeId } ?? bikes.first { $0.isDefault } ?? bikes.first }
     var messages: [PlanMessage] { (plan?.messages ?? []) + (saying.map { [PlanMessage(role: "rider", text: $0)] } ?? []) }
+    /// The new tiles the chosen ride goes through, when tiles are what it is for.
+    var tiles: [MapTile] {
+        guard let selected, selected.isForTiles else { return [] }
+        return MapTiles.onTheWay(selected.newTiles ?? [], indexing: container.cellIndexing)
+    }
     /// Something is set that the rides on screen do not know of.
     var isBehind: Bool { draft != nil && draft != plan?.state }
 
@@ -158,7 +163,7 @@ final class PathfinderModel {
         case .plan(let plan, _, _):
             adopt(plan)
         case .place(let place):
-            draft?.destination = PlanPin(coordinate: place.coordinate, name: place.name)
+            head(for: place)
             await find()
         case .quest(let quest):
             if isSealed { return await showQuestRoute(quest) }
@@ -169,6 +174,12 @@ final class PathfinderModel {
         case .rune(let rune):
             await showRune(rune)
         }
+    }
+
+    /// There, and for a creature what defeats it as well.
+    private func head(for place: Place) {
+        draft?.destination = PlanPin(coordinate: place.coordinate, name: place.name)
+        draft?.quarryId = place.quarryId
     }
 
     @discardableResult
@@ -203,7 +214,7 @@ final class PathfinderModel {
         picking = nil
         error = nil
         draft = here.map { PlanState(here: $0) }
-        if case .place(let place) = subject { draft?.destination = PlanPin(coordinate: place.coordinate, name: place.name) }
+        if case .place(let place) = subject { head(for: place) }
         if case .open = subject { return }
         await find()
     }
@@ -374,7 +385,11 @@ final class PathfinderModel {
 
     private func fitRides() {
         let all = options.flatMap(\.route.path)
-        if all.count >= 2 { camera = MapCamera(fit: all, padding: insets) }
+        guard all.count >= 2 else { return }
+        var padding = insets
+        // The line that counts the new tiles hangs under the chips.
+        if !tiles.isEmpty { padding.top += 44 }
+        camera = MapCamera(fit: all, padding: padding)
     }
 
     private func sendSoon() {

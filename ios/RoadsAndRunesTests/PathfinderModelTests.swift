@@ -115,6 +115,16 @@ final class PathfinderModelTests: XCTestCase {
         XCTAssertEqual(model.journeyTitle, "Ride to Kew Gardens")
     }
 
+    /// A ride planned to a creature is one that defeats it, also after starting over.
+    func testAPlaceThatIsACreatureIsPlannedToBeDefeated() async {
+        let creature = SampleData.sampleMonster
+        let model = await model(.place(WorldViewModel.place(for: creature)))
+        XCTAssertEqual(model.plan?.state.quarryId, creature.id)
+        await model.startOver()
+        XCTAssertEqual(model.draft?.quarryId, creature.id)
+        XCTAssertTrue(model.tiles.isEmpty, "No tiles are drawn for a ride that is not about them")
+    }
+
     func testAQuestKeepsItsPlaces() async throws {
         let model = await model(.quest(SampleData.sampleQuest))
         let pins = try XCTUnwrap(model.draft?.checkpoints.filter(\.quest))

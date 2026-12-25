@@ -674,7 +674,7 @@ async def _finishes(d: Deps, plan: RidePlan, own: Route) -> bool:
     done = [goals.judge(task, line) for task in todo]
     kept = dict((own.request or {}).get("pathfinder", {}))
     kept["checks"] = [words.task_check(one) for one in done]
-    kept["newTiles"] = line.new_tiles[:600]
+    kept["newTiles"] = goals.tiles_told(line, todo)[:600]
     own.request = {**(own.request or {}), "pathfinder": kept}
     return all(one.met for one in done)
 
@@ -697,15 +697,20 @@ def _for_quest(state: PlanState, quest: QuestInstance) -> PlanState:
     from app.routing.service import _must_cover_m, _quest_targets
 
     targets = _quest_targets(quest)
-    named = {(o.latitude, o.longitude): o.title for o in quest.objectives if o.latitude is not None}
+    # Going there comes first in a quest, and what is done there after it: one pin, named for the first.
+    named = {(o.latitude, o.longitude): o.title for o in reversed(quest.objectives) if o.latitude is not None}
+    places_once = {(lat, lon): radius for lat, lon, radius in reversed(targets.points)}
     pins = [
         Pin(id=f"quest{i}", latitude=lat, longitude=lon, name=named.get((lat, lon)), quest=True, radiusMeters=radius)
-        for i, (lat, lon, radius) in enumerate(targets.points[:10])
+        for i, ((lat, lon), radius) in enumerate([*places_once.items()][::-1][:10])
     ]
     update: dict[str, Any] = {"checkpoints": [*pins, *(p for p in state.checkpoints if not p.quest)][:10]}
     if state.distanceKm is None and _must_cover_m(quest) > 0:
         # A little over, so that a short cut on the day does not leave the quest undone.
         update["distanceKm"] = round(_must_cover_m(quest) / 1000 * 1.05, 1)
+    elif state.distanceKm is None and not pins and state.destination is None:
+        # Nowhere to go leaves the length open, and the quest has one in mind.
+        update["distanceKm"] = round(quest.recommended_distance_km, 1)
     if state.activity is None:
         update["activity"] = normalise(quest.activity)
     if state.loop is None and targets.return_to_start:

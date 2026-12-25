@@ -786,7 +786,7 @@ async def search(
         if not roads.ours:
             options = await _with_details(roads, options)
     for ride in options:
-        ride.new_tiles = goals.Line(ride.coords, rider.known).new_tiles
+        ride.new_tiles = goals.tiles_told(goals.Line(ride.coords, rider.known), tasks)
     return Result(options, target, roads.asked, short, floor)
 
 
@@ -905,7 +905,7 @@ async def _formed(
     """`fixed` with a shape on the way: outlines tried on the roads by themselves, the
     nearest ones tried again with their corners on other streets, and the ones that still
     read as the shape once ridden put in whole."""
-    rng, pool = random.Random(roads.rider.seed), []
+    rng, pool, joined = random.Random(roads.rider.seed), [], set()
     outlines = goals.forms(way, few)
     for nudge in (None,) if few else (None, *goals.NUDGES_M):
         if nudge is not None:
@@ -917,24 +917,33 @@ async def _formed(
         cut = [nodes for _, _, f in scored[:8] if (short := without_spurs(f))[1] > 0 and (nodes := short[0])]
         trimmed = [f for f in await roads.rides([(nodes, prefs) for nodes in cut]) if f]
         pool = sorted([*pool, *scored, *_by_miss(trimmed, way)], key=lambda x: x[:2])[:12]
-        if pool and not pool[0][0]:
-            break
-    out = []
-    for missed, _, ride in pool[:3]:
-        if missed:
-            break
-        # By its own corners: more points on the line would each pull it a little out of shape.
-        points = [replace(n, role=HOLD, lap=1) for n in ride.nodes]
-        leg = min(
-            range(len(fixed) - 1),
-            key=lambda k: math.inf if held(fixed[k], fixed[k + 1]) else _extra(fixed[k], fixed[k + 1], points),
-        )
-        if ride.nodes[0].point == ride.nodes[-1].point:
-            # A closed shape is joined where it is nearest, and ridden all the way round.
-            first = min(range(len(points)), key=lambda k: haversine_m(*fixed[leg].point, *points[k].point))
-            points = [*points[first:-1], *points[: first + 1]]
-        out.append([*fixed[: leg + 1], *points, *fixed[leg + 1 :]])
-    return out
+        made = [f for missed, _, f in pool if not missed and id(f) not in joined][:3]
+        joined.update(id(f) for f in made)
+        # On the way somewhere it may be ridden into from a side that spoils it.
+        whole = await roads.rides([(nodes, prefs) for f in made for nodes in _joined(fixed, f.nodes)])
+        good = [f.nodes for f in whole if f and goals.does(way, f.coords)]
+        if good:
+            return good[:3]
+    return []
+
+
+def _joined(fixed: list[Node], corners: list[Node]) -> list[list[Node]]:
+    """`fixed` with a shape in it, by the shape's own corners: more points on its line
+    would each pull it a little out of shape. A closed one is begun at the corner nearest
+    the way there, or where it was found."""
+    points = [replace(n, role=HOLD, lap=1) for n in corners]
+    leg = min(
+        range(len(fixed) - 1),
+        key=lambda k: math.inf if held(fixed[k], fixed[k + 1]) else _extra(fixed[k], fixed[k + 1], points),
+    )
+    ways = [points]
+    if points[0].point == points[-1].point:
+        first = min(range(len(points)), key=lambda k: haversine_m(*fixed[leg].point, *points[k].point))
+        if points[first].point != points[0].point:
+            ways.insert(0, [*points[first:-1], *points[: first + 1]])
+    else:
+        ways.append(points[::-1])
+    return [[*fixed[: leg + 1], *way, *fixed[leg + 1 :]] for way in ways]
 
 
 def _by_miss(rides: list[Found], way: goals.Way) -> list[tuple[bool, float, Found]]:

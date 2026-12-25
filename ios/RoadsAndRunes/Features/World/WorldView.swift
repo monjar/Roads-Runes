@@ -75,6 +75,7 @@ struct WorldView: View {
             }
         }
         .onChange(of: container.rideRecorder.localCellStates) { _, _ in model?.rebuildCells() }
+        .onChange(of: container.mapPreferences.showTiles) { _, _ in model?.readTiles() }
         .onChange(of: model?.openedQuestMarker) { _, quest in
             guard let quest else { return }
             model?.openedQuestMarker = nil
@@ -102,6 +103,7 @@ struct WorldView: View {
                 inkWash: model.inkWash,
                 reach: model.reach,
                 lairTiles: model.lairTiles,
+                tiles: model.tiles,
                 markers: model.markers + model.cutMarkers,
                 // District names, quiet and only zoomed out, with every mark on (0.11.0).
                 labels: container.mapPreferences.showEverything ? container.districts.labels : [],
@@ -227,7 +229,8 @@ struct WorldView: View {
             }
             if showsToday {
                 NextUpCard(next: model.nextUp, units: model.units, activity: container.session.defaultActivity,
-                           pledge: container.pledges.isOn ? container.pledges.today : nil) {
+                           pledge: container.pledges.isOn ? container.pledges.today : nil,
+                           onLook: look(at: model.nextUp, model)) {
                     act(on: model.nextUp, model)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -306,6 +309,14 @@ struct WorldView: View {
             }
             .buttonStyle(.pressable)
             .accessibilityIdentifier("world.plan")
+        }
+    }
+
+    /// The Next up card itself: a creature or a chest opens its own card.
+    private func look(at next: NextUp, _ model: WorldViewModel) -> (() -> Void)? {
+        switch next {
+        case .creature(let object, _), .treasure(let object, _): return { withAnimation(.snappy) { model.open(object) } }
+        default: return nil
         }
     }
 
@@ -421,6 +432,12 @@ struct MapStyleMenu: View {
                     Label("Show everything", systemImage: container.mapPreferences.showEverything ? "checkmark" : "eye")
                 }
                 .accessibilityIdentifier("map.showEverything")
+                Button {
+                    container.mapPreferences.showTiles.toggle()
+                } label: {
+                    Label("Show tiles", systemImage: container.mapPreferences.showTiles ? "checkmark" : "hexagon")
+                }
+                .accessibilityIdentifier("map.showTiles")
             }
         } label: {
             Image(systemName: "square.3.layers.3d")

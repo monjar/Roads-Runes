@@ -109,6 +109,15 @@ class Line:
         return [c for c, m in self.inside.items() if m >= WELL_INSIDE_M and self.known.get(c) not in SEEN]
 
 
+def tiles_told(line: Line, tasks: Sequence[Task]) -> list[str]:
+    """The tiles to show on the map: the ones that count for a creature or a quest that
+    wants tiles, or every new one."""
+    ways = [w for task in tasks for w in task.ways if w.kind == TILES]
+    if not ways:
+        return line.new_tiles
+    return [c for c, m in line.inside.items() if m >= WELL_INSIDE_M and any(w.counts(c, line.known) for w in ways)]
+
+
 def dense(coords: Sequence[Sequence[float]], every_m: float = 20.0) -> list[Point]:
     """A line with a point at least every `every_m`, as a recorded ride has."""
     out = [(coords[0][1], coords[0][0])] if coords else []
@@ -132,6 +141,10 @@ def judge(task: Task, line: Line) -> Done:
             break
     assert best is not None
     return best
+
+
+def does(way: Way, coords: Sequence[Sequence[float]]) -> bool:
+    return _got(way, Line(coords, {})) >= way.need
 
 
 def _got(way: Way, line: Line) -> float:

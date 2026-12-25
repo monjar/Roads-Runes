@@ -64,12 +64,12 @@
           35
         ]
       },
-      "summary": "Explore 3 places in the fog",
+      "summary": "Explore 3 places you've never been to",
       "open": true,
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Reach all 3 places in the fog",
+          "title": "Reach all 3 places",
           "required": true,
           "count": 3
         }
@@ -278,12 +278,12 @@
           5
         ]
       },
-      "summary": "Reach a place in the fog and come home by new roads",
+      "summary": "Reach a place you've never been to and come home by new roads",
       "open": true,
       "objectives": [
         {
           "type": "VISIT_REGION",
-          "title": "Reach the place in the fog",
+          "title": "Reach the new place",
           "required": true
         },
         {
@@ -413,11 +413,11 @@
           70
         ]
       },
-      "summary": "Reach a place far into the fog",
+      "summary": "Reach a faraway place you've never been to",
       "objectives": [
         {
           "type": "VISIT_REGION",
-          "title": "Reach the place in the fog",
+          "title": "Reach the new place",
           "required": true
         },
         {
@@ -506,7 +506,7 @@
         ],
         "requireUnexplored": true
       },
-      "summary": "Visit {poiName}, a café in the fog",
+      "summary": "Visit {poiName}, a café new to you",
       "open": true,
       "objectives": [
         {
@@ -549,11 +549,11 @@
           10
         ]
       },
-      "summary": "Explore 4 places along the edge of the fog",
+      "summary": "Explore 4 places just past where you've been",
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Reach all 4 places at the edge of the fog",
+          "title": "Reach all 4 places",
           "required": true,
           "count": 4
         }
@@ -1741,11 +1741,11 @@
           25
         ]
       },
-      "summary": "Explore 3 places in the fog",
+      "summary": "Explore 3 places you've never been to",
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Reach all 3 places in the fog",
+          "title": "Reach all 3 places",
           "required": true,
           "count": 3
         }

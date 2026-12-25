@@ -211,6 +211,11 @@ final class MapPreferencesStore {
         didSet { defaults.set(showEverything, forKey: "showEverything") }
     }
 
+    /// The hexagons on the World map: which ones have been explored and which have not.
+    var showTiles: Bool {
+        didSet { defaults.set(showTiles, forKey: "showTiles") }
+    }
+
     /// How much of a ride is heard: nothing, chimes, or chimes and a voice. Chimes
     /// to begin with; the voice is something to ask for.
     var rideSound: RideSound {
@@ -220,6 +225,7 @@ final class MapPreferencesStore {
     init() {
         rideSound = RideSound(rawValue: defaults.string(forKey: "rideSound") ?? "") ?? .chimes
         showEverything = defaults.bool(forKey: "showEverything")
+        showTiles = defaults.bool(forKey: "showTiles")
         mapStyle = MapStyle(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .adventure
         batteryMode = BatteryMode(rawValue: defaults.string(forKey: "batteryMode") ?? "") ?? .balanced
     }

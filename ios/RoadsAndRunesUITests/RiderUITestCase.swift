@@ -41,6 +41,19 @@ class RiderUITestCase: XCTestCase {
         waitFor(app.buttons["Search places"], 30)
     }
 
+    /// A rider who is there already, with a character and a bike.
+    func signIn(as subject: String, at location: CLLocation) {
+        #if targetEnvironment(simulator)
+        XCUIDevice.shared.location = XCUILocation(location: location)
+        #endif
+        app.launch()
+        replaceText(in: waitFor(app.textFields["Developer subject"]), with: subject)
+        tapOffCentre(app.buttons["Developer sign in"], dx: 0.5)
+        if app.buttons["Allow location"].waitForExistence(timeout: 6) { app.buttons["Allow location"].tap() }
+        allowSystemAlertIfShown()
+        waitFor(app.buttons["Search places"], 30)
+    }
+
     /// Scrolls the screen until the element is there and on screen; bikes sit
     /// far down the character tab, below abilities and the cycling profile.
     func scrollTo(_ element: XCUIElement, swipes: Int = 6, file: StaticString = #filePath, line: UInt = #line) {

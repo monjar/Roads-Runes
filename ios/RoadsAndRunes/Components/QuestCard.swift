@@ -79,6 +79,8 @@ struct ObjectiveRow: View {
     let units: Units
     var index: Int? = nil
     var accent: Color = Theme.Colors.sage
+    /// With a line on how to do it, where there is time to read one.
+    var showsHow = false
 
     private var done: Bool { objective.status == .completed }
 
@@ -90,11 +92,18 @@ struct ObjectiveRow: View {
                 dashed: !objective.required && !done,
                 done: done
             )
-            Text(objective.title)
-                .font(Theme.Typography.text(14))
-                .foregroundStyle(done ? Theme.Colors.muted : Theme.Colors.ink)
-                .strikethrough(done, color: Theme.Colors.muted)
-                .lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(objective.title)
+                    .font(Theme.Typography.text(14, showsHow ? .semibold : .regular))
+                    .foregroundStyle(done ? Theme.Colors.muted : Theme.Colors.ink)
+                    .strikethrough(done, color: Theme.Colors.muted)
+                    .lineLimit(2)
+                if showsHow, !done, let how = objective.how {
+                    Text(how)
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer(minLength: 8)
             if let trailing {
                 Text(trailing).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)

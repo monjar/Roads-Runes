@@ -1,5 +1,21 @@
 import Foundation
 
+/// How far to ride inside a place rather than through it ("20-30 km around the park").
+public struct PlanAround: Codable, Hashable, Sendable {
+    public var km: Double?
+    /// The far end of a range; nil when one distance was named.
+    public var kmMax: Double?
+    public var laps: Int?
+    public var outline: [Coordinate]?
+
+    public init(km: Double? = nil, kmMax: Double? = nil, laps: Int? = nil, outline: [Coordinate]? = nil) {
+        self.km = km
+        self.kmMax = kmMax
+        self.laps = laps
+        self.outline = outline
+    }
+}
+
 /// A place on a plan's map: tapped, found by name, or an objective of a quest.
 public struct PlanPin: Codable, Hashable, Identifiable, Sendable {
     public var id: String
@@ -9,6 +25,10 @@ public struct PlanPin: Codable, Hashable, Identifiable, Sendable {
     /// A quest's objective. It stays whatever the rider says, or the quest cannot be done.
     public var quest: Bool
     public var radiusMeters: Double?
+    /// Set when the place is to be ridden round.
+    public var around: PlanAround?
+    /// What it is on OpenStreetMap, which is how the server finds its edge.
+    public var osm: String?
 
     public init(id: String = String(UUID().uuidString.prefix(8)).lowercased(), coordinate: Coordinate, name: String? = nil, quest: Bool = false, radiusMeters: Double? = nil) {
         self.id = id
@@ -89,12 +109,14 @@ public struct PlanState: Codable, Hashable, Sendable {
     public var hills: Double?
     public var scenic: Double?
     public var avoid: [PlanAvoided]
+    /// The creature the ride is for: it has to be defeated, not only reached.
+    public var quarryId: UUID?
 
     public init(
         here: Coordinate, activity: Activity? = nil, bikeId: UUID? = nil, start: PlanPin? = nil, destination: PlanPin? = nil,
         checkpoints: [PlanPin] = [], distanceKm: Double? = nil, loop: Bool? = nil, surface: PlanSurface = PlanSurface(),
         stops: [PlanStopWish] = [], refusedStops: [String] = [], quiet: Double? = nil, hills: Double? = nil, scenic: Double? = nil,
-        avoid: [PlanAvoided] = []
+        avoid: [PlanAvoided] = [], quarryId: UUID? = nil
     ) {
         self.here = here
         self.activity = activity
@@ -111,6 +133,7 @@ public struct PlanState: Codable, Hashable, Sendable {
         self.hills = hills
         self.scenic = scenic
         self.avoid = avoid
+        self.quarryId = quarryId
     }
 
     /// Said, or else a ride with somewhere to go goes there and any other comes home.
@@ -178,14 +201,20 @@ public struct PlanOption: Codable, Hashable, Identifiable, Sendable {
     public var checks: [PlanCheck]
     /// What it rides on, as shares of the way: `road`, `bikeLanes`, `gravel`, `offroad`.
     public var shares: [String: Double]
+    /// The new tiles it goes through; with a creature or a quest that wants tiles, those that count.
+    public var newTiles: [String]?
 
     public var id: UUID { route.id }
 
-    public init(route: RouteOption, name: String, checks: [PlanCheck] = [], shares: [String: Double] = [:]) {
+    /// Whether tiles are part of what this ride is for.
+    public var isForTiles: Bool { newTiles?.isEmpty == false && checks.contains { $0.kind == "task" } }
+
+    public init(route: RouteOption, name: String, checks: [PlanCheck] = [], shares: [String: Double] = [:], newTiles: [String]? = nil) {
         self.route = route
         self.name = name
         self.checks = checks
         self.shares = shares
+        self.newTiles = newTiles
     }
 }
 

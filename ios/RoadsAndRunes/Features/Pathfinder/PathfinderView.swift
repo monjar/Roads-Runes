@@ -51,7 +51,7 @@ private struct PathfinderScreen: View {
             VStack(spacing: 10) {
                 topBar
                 if model.canPlan { PlanChips(model: model, sheet: $sheet) }
-                if let picking = model.picking { pickingBanner(picking) }
+                if let picking = model.picking { pickingBanner(picking) } else if !model.tiles.isEmpty { tileNote }
                 Spacer(minLength: 0)
             }
             .padding(.top, 8)
@@ -82,6 +82,7 @@ private struct PathfinderScreen: View {
             zoom: 13,
             route: model.selected?.route.path ?? [],
             options: model.options.filter { $0.id != model.selected?.id }.map { MapOption(id: $0.id.uuidString, path: $0.route.path) },
+            tiles: model.tiles,
             markers: markers,
             routeColor: LookStyle.routeColor(container.session.inventory),
             emphasis: .cycling,
@@ -193,6 +194,20 @@ private struct PathfinderScreen: View {
         .accessibilityIdentifier("planner.picking")
     }
 
+    private var tileNote: some View {
+        let count = model.tiles.count
+        return HStack(spacing: 8) {
+            TileSwatch(standing: .onTheWay)
+            Text(count == 1 ? "1 new tile on this \(model.activity.noun)" : "\(count) new tiles on this \(model.activity.noun)")
+                .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Theme.Colors.cream.opacity(0.94), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(MapTiles.whatIsATile)
+        .accessibilityIdentifier("planner.tiles")
+    }
+
     // MARK: Panel
 
     private var panel: some View {
@@ -211,7 +226,8 @@ private struct PathfinderScreen: View {
                 rides
             }
             if model.canPlan { box }
-            if !writing { buttons }
+            // Up with the keyboard too while there are words to send.
+            if !writing || !unsent.isEmpty { buttons }
         }
         .padding(.top, 16)
         .padding(.bottom, 8)
@@ -331,7 +347,7 @@ private struct PathfinderScreen: View {
                         .background(Theme.Colors.ink, in: Circle())
                 }
                 .buttonStyle(.pressable)
-                .disabled(model.isWorking || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(model.isWorking || unsent.isEmpty)
                 .accessibilityLabel("Send")
                 .accessibilityIdentifier("planner.send")
             }
@@ -340,6 +356,10 @@ private struct PathfinderScreen: View {
     }
 
     private static let ideas = ["A café on the way", "Quiet roads", "Mostly gravel", "Pub loop", "Somewhere new"]
+
+    /// Typed and not sent yet: the main button sends it, so that nobody rides, or is
+    /// shown, something other than what they have just asked for.
+    private var unsent: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func say(_ words: String) {
         writing = false
@@ -354,7 +374,12 @@ private struct PathfinderScreen: View {
     @ViewBuilder
     private var buttons: some View {
         HStack(spacing: 10) {
-            if let selected = model.selected, model.question == nil {
+            if !unsent.isEmpty, model.question == nil, model.canPlan {
+                Button { say(text) } label: { Text(model.options.isEmpty ? "Find \(model.activity.noun)s" : "Change the \(model.activity.noun)") }
+                    .buttonStyle(.primary)
+                    .disabled(model.isWorking)
+                    .accessibilityIdentifier(model.options.isEmpty ? "planner.find" : "planner.ask")
+            } else if let selected = model.selected, model.question == nil {
                 Button { sheet = .details(selected) } label: { Text("Details") }
                     .buttonStyle(.secondary)
                     .accessibilityIdentifier("planner.details")

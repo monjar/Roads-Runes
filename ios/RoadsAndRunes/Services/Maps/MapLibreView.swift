@@ -97,6 +97,8 @@ struct MapLibreView: UIViewRepresentable {
     var reach: MapReach?
     /// A lair's seven tiles (0.8.0): outlined, the visited ones filled.
     var lairTiles: [LairTile] = []
+    /// Tiles that matter to what is on screen: new, explored, or on the way.
+    var tiles: [MapTile] = []
     var markers: [MapMarker] = []
     /// The route line's colour (0.9.0: the ink worn); nil is the plain terracotta.
     var routeColor: UIColor?
@@ -192,6 +194,7 @@ struct MapLibreView: UIViewRepresentable {
         private var lastOptionsHash: Int?
         private var lastReachHash: Int?
         private var lastLairHash: Int?
+        private var lastTilesHash: Int?
         private var appliedFollowZoom = false
         private var appliedEmphasis: MapEmphasis?
         private var lastRouteColor: UIColor?
@@ -214,6 +217,7 @@ struct MapLibreView: UIViewRepresentable {
             lastOptionsHash = nil
             lastReachHash = nil
             lastLairHash = nil
+            lastTilesHash = nil
             lastRouteColor = nil
             lastTracesHash = nil
             lastLabelsHash = nil
@@ -249,6 +253,7 @@ struct MapLibreView: UIViewRepresentable {
             applyOptions(style)
             applyGuide(style)
             applyReach(style)
+            applyTiles(style)
             applyLair(style)
             applyTraces(style)
             applyLabels(style)
@@ -607,6 +612,47 @@ struct MapLibreView: UIViewRepresentable {
                     style.addLayer(fill)
                     style.addLayer(line)
                 }
+            }
+        }
+
+        /// New tiles washed in orange, stronger where the ride goes, and explored ones in sage.
+        private func applyTiles(_ style: MLNStyle) {
+            var hasher = Hasher()
+            hasher.combine(parent.tiles)
+            let hash = hasher.finalize()
+            guard hash != lastTilesHash else { return }
+            lastTilesHash = hash
+            let source = ensureSource(style, id: "rr-tiles")
+            let shapes: [MLNPolygonFeature] = parent.tiles.compactMap { tile in
+                guard tile.outline.count >= 3 else { return nil }
+                var coords = tile.outline.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+                if let first = coords.first { coords.append(first) }
+                let feature = MLNPolygonFeature(coordinates: &coords, count: UInt(coords.count))
+                feature.attributes = ["standing": tile.standing.rawValue]
+                return feature
+            }
+            source.shape = MLNShapeCollectionFeature(shapes: shapes)
+            guard style.layer(withIdentifier: "rr-tiles-fill") == nil else { return }
+            let fill = MLNFillStyleLayer(identifier: "rr-tiles-fill", source: source)
+            fill.fillColor = NSExpression(
+                format: "TERNARY(standing == 'explored', %@, TERNARY(standing == 'onTheWay', %@, %@))",
+                UIColor(hex: 0x7A8A5E, alpha: 0.34), UIColor(hex: 0xC67139, alpha: 0.30), UIColor(hex: 0xC67139, alpha: 0.10)
+            )
+            let line = MLNLineStyleLayer(identifier: "rr-tiles-line", source: source)
+            line.lineColor = NSExpression(
+                format: "TERNARY(standing == 'explored', %@, %@)", UIColor(hex: 0x56633F, alpha: 0.55), UIColor(hex: 0xA85A2A, alpha: 0.75)
+            )
+            line.lineWidth = NSExpression(forConstantValue: 1.4)
+            line.lineJoin = NSExpression(forConstantValue: "round")
+            // Under the ride's own line when there is one, and always under the labels.
+            let above = style.layers.first { $0.identifier.hasPrefix("rr-") && $0.identifier.contains("route") }
+                ?? style.layers.first { $0 is MLNSymbolStyleLayer }
+            if let above {
+                style.insertLayer(fill, below: above)
+                style.insertLayer(line, below: above)
+            } else {
+                style.addLayer(fill)
+                style.addLayer(line)
             }
         }
 

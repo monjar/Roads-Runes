@@ -193,6 +193,7 @@ struct QuestDetailView: View {
             // The other ways come after the quest's own route, which is enough to go on.
             await model?.loadWays()
         }
+        .task(id: model?.route?.id) { await model?.readTiles() }
         .fullScreenCover(isPresented: $showPlanner) {
             if let model { PathfinderView(.quest(model.quest)) }
         }
@@ -213,6 +214,7 @@ struct QuestDetailView: View {
                             cells: [],
                             route: model.route?.path ?? [],
                             guide: model.guide,
+                            tiles: model.tiles,
                             markers: markers(for: quest, route: model.route, focused: model.focusedStop),
                             emphasis: .adventure,
                             onMarkerTap: { marker in
@@ -269,8 +271,23 @@ struct QuestDetailView: View {
                         ForEach(Array(quest.rewards.rewardItems.enumerated()), id: \.offset) { _, item in
                             QuestItemRewardLine(item: item)
                         }
-                        // One goal is the sentence itself; its row is worth having once it can be under way.
-                        if quest.objectives.count > 1 || quest.status != .available { goals(quest, model) }
+                        // One goal is the sentence itself: until it is under way only how to do it is news.
+                        if quest.objectives.count > 1 || quest.status != .available {
+                            goals(quest, model)
+                        } else if !SealedQuest.isSealed(quest), let how = quest.objectives.first?.how {
+                            Text(how).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("quest.how")
+                        }
+                        if !model.tiles.isEmpty {
+                            HStack(spacing: 8) {
+                                TileSwatch(standing: .onTheWay)
+                                Text(model.tiles.count == 1 ? "1 new tile on this route" : "\(model.tiles.count) new tiles on this route")
+                                    .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("quest.tiles")
+                        }
                         if let expires = quest.expiresAt, quest.status == .available {
                             Text("Here until \(expires.formatted(date: .abbreviated, time: .omitted))").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                         }
@@ -321,7 +338,8 @@ struct QuestDetailView: View {
                     distanceMeters: model.distance(to: objective),
                     units: model.units,
                     index: objective.required ? requiredIndex(objectives, offset) : nil,
-                    accent: ClassStyle.color(quest.characterClass)
+                    accent: ClassStyle.color(quest.characterClass),
+                    showsHow: !SealedQuest.isSealed(quest)
                 )
             }
         }

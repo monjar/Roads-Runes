@@ -83,13 +83,21 @@ def checks(found: Found, state: PlanState, names: dict[str, str]) -> list[dict[s
     for pin in state.checkpoints:
         if pin.around is not None:
             out.append(_round(pin, found.around.get(pin.id), sum(1 for n in found.nodes if n.ref == pin.id and n.says)))
+    quests = {p.id for p in state.checkpoints if p.quest}
+    fought = [one.task.at for one in found.done if one.task.at is not None]
     for node in found.nodes:
         if node.role != MUST or node.ref not in names:
             continue
+        if node.ref in quests and any(haversine_m(*node.point, *at) < 50 for at in fought):
+            continue  # what it does about the creature there has been said
         off = min(haversine_m(*node.point, c[1], c[0]) for c in found.coords)
         name = names[node.ref]
         # A park's middle has no road through it; its edge is still the park.
-        say("place", off <= 400, f"Passes {name}" if off <= 400 else f"Gets within {km(off)} of {name}")
+        if node.ref in quests:
+            # A quest's own words for what is done there: "Reach Parliament Hill".
+            say("place", off <= 400, name if off <= 400 else f"{name}: this way only gets within {km(off)}")
+        else:
+            say("place", off <= 400, f"Passes {name}" if off <= 400 else f"Gets within {km(off)} of {name}")
     for wish in state.stops:
         on = [s.name for s in found.stops if s.category == wish.kind]
         text = (

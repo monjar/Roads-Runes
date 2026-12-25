@@ -18,6 +18,24 @@ final class RidePlanTests: XCTestCase {
         XCTAssertTrue(try after.changes(from: after).isEmpty)
     }
 
+    /// "20-30 km around the park" and the creature a ride is for survive the trip through
+    /// the app: a change to anything else must not send them back as cleared.
+    func testDistanceInsideAPlaceAndTheCreatureAreKept() throws {
+        let creature = UUID()
+        let json = """
+        {"here":{"latitude":51.5,"longitude":-0.05},"checkpoints":[{"id":"p","latitude":51.44,"longitude":-0.27,"name":"Richmond Park",
+          "quest":false,"osm":"R123","around":{"km":20,"kmMax":30,"laps":null,"outline":null}}],"surface":{},"stops":[],"refusedStops":[],
+          "avoid":[],"quarryId":"\(creature.uuidString)"}
+        """
+        let state = try JSONDecoder().decode(PlanState.self, from: Data(json.utf8))
+        XCTAssertEqual(state.checkpoints[0].around, PlanAround(km: 20, kmMax: 30))
+        XCTAssertEqual(state.checkpoints[0].osm, "R123")
+        XCTAssertEqual(state.quarryId, creature)
+        var after = state
+        after.loop = false
+        XCTAssertEqual(Set(try after.changes(from: state).keys), ["loop"])
+    }
+
     func testAPlanComesHomeUnlessItGoesSomewhere() {
         var state = PlanState(here: here)
         XCTAssertTrue(state.isLoop)

@@ -206,6 +206,27 @@ final class ScreenWalkUITests: RiderUITestCase {
         snap("every mark")
     }
 
+    /// Each quest on the board, opened: its page says how it is done.
+    func testIQuestPagesSayHow() throws {
+        enter()
+        tapTab("Quests")
+        let rows = app.buttons.matching(identifier: "questRow")
+        waitFor(rows.firstMatch, 60)
+        for index in 0..<min(3, rows.count) {
+            scrollTo(rows.element(boundBy: index))
+            tapOffCentre(rows.element(boundBy: index), dx: 0.4)
+            waitFor(app.staticTexts["quest.sentence"], 20)
+            pause(9)
+            snap("quest \(index + 1)")
+            app.swipeUp()
+            pause(1)
+            snap("quest \(index + 1) below")
+            app.swipeDown(); app.swipeDown()
+            tapOffCentre(app.buttons["quest.back"], dx: 0.5)
+            pause(1)
+        }
+    }
+
     /// A quest from its page to the ride and back: the card of the quest in hand.
     func testGQuestInHand() throws {
         enter()

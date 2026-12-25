@@ -72,6 +72,8 @@ struct NextUpCard: View {
     let activity: Activity
     /// Today's pledge, as a row under the card's line (0.7.3).
     var pledge: Pledge? = nil
+    /// The creature's or chest's own card: what it takes, before going out for it.
+    var onLook: (() -> Void)?
     let onAction: () -> Void
 
     private var formatter: UnitFormatter { UnitFormatter(units: units) }
@@ -94,14 +96,14 @@ struct NextUpCard: View {
 
     private var main: some View {
         HStack(spacing: 12) {
-            MarkView(mark).frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                Text(detail)
-                    .font(Theme.Typography.text(12, relativeTo: .caption)).foregroundStyle(Theme.Colors.muted).lineLimit(2)
+            if let onLook {
+                Button(action: onLook) { about.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows what it takes")
+                    .accessibilityIdentifier("nextUp.look")
+            } else {
+                about
             }
-            Spacer(minLength: 4)
             Button(action: onAction) {
                 Text(button)
                     .font(Theme.Typography.text(13, .semibold))
@@ -112,6 +114,19 @@ struct NextUpCard: View {
             }
             .buttonStyle(.pressable)
             .accessibilityIdentifier("nextUp.action")
+        }
+    }
+
+    private var about: some View {
+        HStack(spacing: 12) {
+            MarkView(mark).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
+                Text(detail)
+                    .font(Theme.Typography.text(12, relativeTo: .caption)).foregroundStyle(Theme.Colors.muted).lineLimit(2)
+            }
+            Spacer(minLength: 4)
         }
     }
 

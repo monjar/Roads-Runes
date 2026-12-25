@@ -48,6 +48,18 @@ public struct BoundingBox: Codable, Hashable, Sendable {
                   maxLat: centre.latitude + dLat, maxLon: centre.longitude + dLon)
     }
 
+    /// Everything a line goes through, with a tile's width to spare; nil for no line.
+    public init?(along path: [Coordinate], margin: Double = 400) {
+        guard let first = path.first else { return nil }
+        var box = BoundingBox(around: first, meters: margin)
+        for point in path.dropFirst() {
+            let near = BoundingBox(around: point, meters: margin)
+            box = BoundingBox(minLat: min(box.minLat, near.minLat), minLon: min(box.minLon, near.minLon),
+                              maxLat: max(box.maxLat, near.maxLat), maxLon: max(box.maxLon, near.maxLon))
+        }
+        self = box
+    }
+
     public func contains(_ coordinate: Coordinate) -> Bool {
         coordinate.latitude >= minLat && coordinate.latitude <= maxLat
             && coordinate.longitude >= minLon && coordinate.longitude <= maxLon
