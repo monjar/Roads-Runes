@@ -26,7 +26,8 @@ It runs with development settings today: anyone with its address can make an acc
 - [ ] **First:** open the app on your own phone and check that you signed in with Apple. If you used "Developer sign in", tell Claude before anything changes: that sign-in stops working, and your progress belongs to it.
 - [ ] Production settings: `ENVIRONMENT=production`, developer sign-in off, `pledge` added to the flags so promises stay on.
 - [ ] One machine always awake (`min_machines_running = 1`), so nobody waits for it to start. This adds a little to the Fly bill.
-- [ ] **Credit in the Anthropic console.** It ran out on 25 December 2026, and until it is topped up the Pathfinder cannot read typed sentences. Its buttons still work. Turn on auto-reload before release.
+- [x] **Credit in the Anthropic console.** Topped up on 25 December 2026, after it ran out. Without it the Pathfinder cannot read typed sentences.
+- [ ] **Auto-reload** in the Anthropic console, so that it does not run out again.
 - [ ] A **monthly spending limit** in the Anthropic console. Every message to the Pathfinder costs you a little, and strangers will send them.
 - [ ] Know the free services behind it: map searches and places come from public OpenStreetMap servers, and routes outside England from a public Valhalla. Their fair-use rules suit a small number of players. A big launch needs our own.
 

@@ -115,10 +115,19 @@ def swapped(state: PlanState, old: str, new: Pin | None) -> PlanState:
     )
 
 
+def _kept(state: PlanState, changes: list[Change]) -> list[Change]:
+    """ "Two laps of the park instead" may come as the park taken out and ridden round. It
+    stays, as the pin it is: a pub after the park is placed by that pin."""
+    ridden = [c.place for c in changes if c.place and c.op in ("ride_around", "laps_around")]
+    stay = [p for p in state.checkpoints if any(_names(p, said) for said in ridden)]
+    return [c for c in changes if c.op != "remove_checkpoint" or not any(_names(p, c.place or "") for p in stay)]
+
+
 async def apply(
     state: PlanState, changes: list[Change], find: FindPlace, screen: OnScreen | None, speed_kmh: float = 15.0
 ) -> Outcome:
     out = Outcome(state=state.model_copy(deep=True))
+    changes = _kept(state, changes)
     ops = {c.op for c in changes}
     # What is placed by something else waits for it: "a pub after the park" may be said first.
     waits = {c: 2 if c.op == "set_stops" else 1 if c.after or c.before else 0 for c in changes}

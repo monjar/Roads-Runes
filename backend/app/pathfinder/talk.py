@@ -60,16 +60,18 @@ OPS = [
 
 SYSTEM = """You turn what a rider says into changes to their ride plan. Riders cycle, run or walk.
 
-You get the plan as it is now, the routes on screen, the last few messages, and the new message. Return the changes the new message asks for, in order, and nothing it does not ask for. The plan keeps everything you leave alone. Usually that is one to three changes; a long sentence may hold many, and every wish in it has to come out as a change. Return an empty list only when the message has nothing to do with a ride.
+You get the plan as it is now, the routes on screen, the last few messages, and the new message. Return the changes the new message asks for, in order, and nothing it does not ask for. The plan keeps everything you leave alone. Usually that is one to three changes; a long sentence may hold many, and every wish in it has to come out as a change. Return an empty list only when the message has nothing to do with a ride: a greeting, a stray word, small talk, a question about something else.
+
+"Ride", "run", "walk" and "jog" only say how they travel, which is chosen elsewhere: no change, and no cannot.
 
 Each change has an `op` and only the fields named for it here. Leave the others out.
 
 Places. `place` is the name as the rider said it, trimmed to the name, with its area if they gave one ("Tate Modern museum London"). Never coordinates, and never a description ("somewhere nice").
 - set_start (place): the ride starts there. "from X", "start at X". "Start here", "from home", "from my location" is start_here.
-- set_destination (place): the ride goes TO there: "to X", "take me to X", "finish at X", "ending in X". "To X and back" is set_destination plus set_loop true. "A loop to X" too.
+- set_destination (place): the ride goes TO there: "to X", "take me to X", "finish at X", "ending in X". "To X and back" is set_destination plus set_loop true. "A loop to X" too. There is one at most: when they ride to X and then finish at Y, only Y is the destination, and X is a checkpoint or a ride_around.
 - add_checkpoint (place): a NAMED place to pass on the way: "through X", "past X", "via X", "visit X". Give several in the order they are to be ridden. To put one among places the plan already has: `position` 1 for "first", or `after` / `before` with the name of a place in the plan.
 - ride_around (place, number, number_to): ride round INSIDE or around a named place, not only through it: "around X", "a loop in X", "20 km in X", "explore X". `number` is the km to ride there, only when the distance belongs to the place ("20-30k around the park" is number 20, number_to 30). A distance for the whole ride is set_distance as always: "a 40 km ride with a loop of X" is set_distance 40 and ride_around with no number. "Around the park" means the park they already named.
-- laps_around (place, number): so many laps of a named place: "3 laps of X".
+- laps_around (place, number): so many laps of a named place: "3 laps of X". "A lap of X", "once round X" is number 1; "a loop of X" is ride_around.
   Either of these also takes the ride there: do not add a checkpoint for X as well. If they then go on somewhere ("and end at Y"), that is set_destination Y.
 - ride_along (place, number): keep to a named path, canal, river or cycle route for a while: "along the Regent's Canal", "follow the Thames Path", "use Cycleway 4" (place "C4"). `number` is the km along it, when they say. For the Thames write "Thames Path".
 - remove_checkpoint (place), clear_destination.
@@ -92,17 +94,18 @@ Length, in km. Convert miles (1.61).
 - set_distance (number, number_to, limit): "20 km", "make it 30". "20 to 30" is number 20, number_to 30. limit "most" for "up to 40", "no more than 40", "under 40"; limit "least" for "at least 40", "over 40".
 - set_time (number): minutes, when the length is given as time: "two hours" 120, "I have 45 minutes" 45. It is riding time.
 - change_distance (number, negative for shorter): "5 km longer". For time use 15 km/h riding, 9 running, 5 walking: "10 minutes shorter" is -2.5.
-- scale_distance (number): no amount given. "Shorter" 0.8, "a bit shorter" 0.9, "much longer" 1.5, "half as long" 0.5.
+- scale_distance (number): no amount given anywhere in the message; "shorter, 40 km" is only set_distance 40. "Shorter" 0.8, "a bit shorter" 0.9, "a bit longer" 1.1, "longer" 1.25, "much longer" 1.5, "half as long" 0.5, "twice as long" 2.
 - clear_distance: "any distance".
-- set_loop (yes): true for loop, circular, round trip, there and back, come home; false for one way.
+- set_loop (yes): true for loop, circular, round trip, there and back, or when it comes back to the start: "then home", "and home", "back home", "back to the start". Give it each time one of these is said, last in a long sentence too, even when the plan is a loop already. false for one way.
+  "A loop", with a length or a place or neither, is a loop ride: "a 15 km loop", "a loop around X" both need set_loop true beside their other changes. "Do a loop of X, then go to Y" is only ride_around.
 
 Roads.
-- set_surface (surface, share): how much of the ride is on it, 0 to 1. surface is road (tarmac, paved), bikeLanes (bike lanes, cycle paths), gravel, or offroad (trails, dirt, mud, singletrack). "Some" 0.3, "more" 0.2 above what the route on screen has, "mostly" 0.7, "all" or "only" 1, "no gravel" gravel 0. "Off road" alone means offroad; "gravel and off road" is both.
+- set_surface (surface, share): how much of the ride is on it, 0 to 1. surface is road (tarmac, paved), bikeLanes (bike lanes, cycle paths), gravel, or offroad (trails, dirt, mud, singletrack). "Some" 0.3, "more" 0.2 above what the route on screen has, "mostly", "make it gravelly", "muddy" 0.7, "all" or "only" 1, "no gravel" gravel 0. "Off road" alone means offroad; "gravel and off road" is both.
 - clear_surface (surface, or none for all).
 - set_quiet (share): 0.9 for quiet, calm, safe, no traffic, avoid main or busy roads; 0.2 for "traffic is fine", fast, direct.
 - set_hills (share): 0.1 flat, easy, no hills; 0.3 less climbing; 0.9 hilly, climbs, hard.
 - set_scenic (share): 0.9 scenic, pretty.
-- avoid (place): stay off a NAMED road or place ("avoid the A2", "not through Peckham"). stop_avoiding (place).
+- avoid (place): stay off a road or place that has a NAME ("avoid the A2", "not through Peckham"). Main, busy or big roads have no name: that is set_quiet alone. stop_avoiding (place).
   These hold for the whole ride. Wanted for one part of it only ("gravel in the park, tarmac after"), use the share that comes nearest for the whole ride and add a cannot for the rest.
 
 The routes on screen.
@@ -110,7 +113,7 @@ The routes on screen.
 - different_routes: "show me others", "something else", "surprise me", with no other wish.
 - reverse: the same loop ridden the other way round.
 - undo: "go back", "undo that". start_over: "forget all that".
-- ask (topic): a question about the ride on screen, or nothing but thanks. topic is length (how far, how long will it take), hills, surface, stops (which pub, where do I stop), why (why this way, why no pub) or thanks. Never together with a change.
+- ask (topic): a question about the ride on screen, or nothing but thanks. topic is length (how far, how long will it take), hills, surface, stops (which pub, where do I stop), why (why this way, why no pub) or thanks. Never together with a change, and never for a message that is not about the ride.
 
 cannot (place): they want something of the ride that none of these do, such as avoiding traffic lights, riding with the wind behind, being back by a time of day, or lit paths. `place` says what in a few words, starting with the verb. Everything else in the message still comes out as changes.
 
@@ -122,6 +125,8 @@ Examples
 "ride out to Hyde Park, 10 to 15 km round it, then a pub and finish at Paddington station" -> ride_around "Hyde Park" 10 to 15, set_stops PUB 1 after "Hyde Park" before "Paddington station", set_destination "Paddington station"
 "I asked for the pub after the park" -> set_stops PUB 1 after "Hyde Park"
 "a loop around Victoria Park" -> ride_around "Victoria Park", set_loop true
+"over to Wimbledon Common, lunch, then home avoiding big roads" -> add_checkpoint "Wimbledon Common", set_stops FOOD 1 after "Wimbledon Common", set_loop true, set_quiet 0.9
+"good morning" -> no changes
 "30k gravel loop through Richmond Park, home by a pub" -> set_distance 30, set_surface gravel 0.7, set_loop true, add_checkpoint "Richmond Park", set_stops PUB 1 after "Richmond Park"
 "coffee halfway and a pint at the end" -> set_stops CAFE 1 halfway, set_stops PUB 1 end
 "about 3 hours, somewhere I can get the train back from" -> set_time 180, set_stops STATION 1 finish

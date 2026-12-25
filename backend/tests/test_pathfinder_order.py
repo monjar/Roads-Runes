@@ -582,3 +582,14 @@ async def test_a_place_is_found_without_the_word_for_what_it_is(monkeypatch):
     answer = await places.find(settings, "Tate Modern museum London", (51.5, -0.05))
     assert answer.place is not None and answer.place.name == "Tate Modern"
     places.clear_cache()
+
+
+async def test_a_place_taken_out_and_ridden_round_in_one_message_stays():
+    """ "Two laps of the park instead": the pub after the park must not lose its park."""
+    park = Pin(id="park", name="Oak Park", **at(10, 2000), around=Around(km=20))
+    state = planned(checkpoints=[park], stops=[StopWish(kind="PUB", at=Spot(after="park"))])
+    laps, gone = Change("laps_around", place="Oak Park", number=2), Change("remove_checkpoint", place="the Oak Park")
+    for said in ([laps, gone], [gone, laps]):
+        out = await applied(state, *said)
+        assert [(p.id, p.around.laps) for p in out.state.checkpoints] == [("park", 2)]
+        assert out.state.stops[0].at.after == "park" and not out.cannot

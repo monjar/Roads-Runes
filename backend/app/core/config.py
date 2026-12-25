@@ -148,10 +148,10 @@ class Settings(BaseSettings):
     # faster. Swap in claude-sonnet-5 with ANTHROPIC_MODEL if that ever stops holding.
     anthropic_model: str = "claude-haiku-4-5-20251001"
 
-    # Reading what a rider says to the Pathfinder: every one of 46 phrasings in
-    # scripts/eval_chat.py, three times over, in about a second. Haiku 5.5 reads 43 or 44
-    # of them as fast, for about a fortieth of the price (a message here is about 1.2 cents).
-    pathfinder_model: str = "claude-opus-5-6"
+    # Reading what a rider says to the Pathfinder: Haiku 5.5 reads about 145 of the 150
+    # messages in scripts/eval_chat.py right, in about a second, for a twentieth of a cent
+    # each. Opus 5.6 read 83 of the first 84, for about two cents: PATHFINDER_MODEL=claude-opus-5-6.
+    pathfinder_model: str = "claude-haiku-5-5"
 
     strava_client_id: str = ""
     strava_client_secret: str = ""
