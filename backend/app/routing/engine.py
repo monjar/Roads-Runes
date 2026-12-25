@@ -14,17 +14,23 @@ navigable in production.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 import httpx
 
+from app.core.activity import is_foot
 from app.core.config import Settings
 from app.core.geo import destination_point, haversine_m
 from app.core.logging import EVENT_ROUTE_GENERATION_FAILED, get_logger
 from app.routing import budget
 
 log = get_logger(__name__)
+
+# GraphHopper has no field for cycle lanes, so `routing/prepare_osm.py` files them under
+# one we have no other use for: 1 a painted lane, 2 a track beside the road.
+CYCLE_LANE_FIELD = "horse_rating"
 
 PROFILE_FOR_BIKE = {
     "ROAD": "road",
@@ -221,12 +227,20 @@ class GraphHopperClient:
             return False
 
     async def bbox(self) -> tuple[float, float, float, float] | None:
-        """The loaded graph's extent as (min_lon, min_lat, max_lon, max_lat)."""
+        """The loaded graph's extent as (min_lon, min_lat, max_lon, max_lat).
+
+        None for a graph without both of our profiles, such as one built before 0.10: it
+        would refuse every request, so the other engine takes them all.
+        """
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
                 r = await client.get(f"{self.base_url}/info")
-            box = r.json().get("bbox") if r.status_code == 200 else None
+            info = r.json() if r.status_code == 200 else {}
         except (httpx.HTTPError, ValueError):
+            return None
+        box = info.get("bbox")
+        if not {"bike", "foot"} <= {p.get("name") for p in info.get("profiles", [])}:
+            log.warning("graphhopper_graph_out_of_date", profiles=info.get("profiles"))
             return None
         if not box or len(box) != 4:
             return None
@@ -235,7 +249,9 @@ class GraphHopperClient:
 
     async def route(self, request: EngineRequest) -> list[EngineRoute]:
         body: dict[str, Any] = {
-            "profile": request.profile,
+            # The graph knows bikes and feet. `request.profile` ("gravel") is the kind of
+            # bike, which the custom model carries, and what a route is filed under.
+            "profile": "foot" if is_foot(request.activity) else "bike",
             "points": [[lon, lat] for lat, lon in request.points],
             "elevation": True,
             "points_encoded": False,
@@ -247,6 +263,7 @@ class GraphHopperClient:
                 "road_environment",
                 "bike_network",
                 "average_slope",
+                CYCLE_LANE_FIELD,
             ],
             "ch.disable": True,
         }
@@ -315,7 +332,7 @@ class GraphHopperClient:
                     distance_m=float(path["distance"]),
                     duration_s=int(path["time"] / 1000),
                     instructions=instructions,
-                    details=path.get("details", {}),
+                    details=_with_cycle_lanes(path.get("details", {})),
                     leg_boundaries=[i["coordinateIndex"] for i in instructions if i["sign"] == "WAYPOINT"],
                 )
             )
@@ -324,6 +341,11 @@ class GraphHopperClient:
     async def details(self, route: EngineRoute, request: EngineRequest) -> EngineRoute:
         """GraphHopper sends its details with the route; there is nothing more to ask."""
         return route
+
+
+def _with_cycle_lanes(details: dict[str, Any]) -> dict[str, Any]:
+    lanes = details.pop(CYCLE_LANE_FIELD, None)
+    return {**details, "cycle_lane": lanes} if lanes is not None else details
 
 
 AVOID_HALF_SIDE_M = 25.0
@@ -546,25 +568,32 @@ class SyntheticRouter:
 class RegionalRouter:
     """GraphHopper where its graph covers the ride, another engine everywhere else.
 
-    GraphHopper carries the project's custom bike models but only knows the
-    extract it imported; the fallback (Valhalla) covers the world. A ride goes
-    to GraphHopper only when every point, and for a loop the circle it may
-    sweep, lies inside the graph; if GraphHopper fails anyway the fallback answers.
+    GraphHopper carries the project's own weights but only knows the extract it
+    imported; the fallback (Valhalla) covers the world. A ride goes to GraphHopper only
+    when every point, and for a loop the circle it may sweep, lies inside the graph; if
+    GraphHopper fails anyway the fallback answers.
+
+    A GraphHopper that is down, at boot or later, is left alone for `REST_S` and then
+    asked again, so one restart costs a plan a moment and never the machine its router.
     """
 
     name = "regional"
+    REST_S = 30.0
 
-    def __init__(self, local: RoutingEngine, bbox: tuple[float, float, float, float], fallback: RoutingEngine) -> None:
+    def __init__(
+        self, local: RoutingEngine, bbox: tuple[float, float, float, float] | None, fallback: RoutingEngine
+    ) -> None:
         self.local = local
-        self.bbox = bbox  # (min_lon, min_lat, max_lon, max_lat)
+        self.bbox = bbox  # (min_lon, min_lat, max_lon, max_lat); None until GraphHopper says
         self.fallback = fallback
+        self._resting_until = 0.0 if bbox else time.monotonic() + self.REST_S
 
     async def healthy(self) -> bool:
         return await self.local.healthy() or await self.fallback.healthy()
 
     def covers(self, request: EngineRequest) -> bool:
-        if request.activity != "RIDE":
-            return False  # the local graph carries bike profiles only; feet go to the fallback
+        if self.bbox is None:
+            return False
         min_lon, min_lat, max_lon, max_lat = self.bbox
         reach_m = (request.round_trip_distance_m or 0.0) / math.pi
         for lat, lon in request.points:
@@ -575,12 +604,26 @@ class RegionalRouter:
         return True
 
     async def route(self, request: EngineRequest) -> list[EngineRoute]:
-        if self.covers(request):
+        if await self._awake() and self.covers(request):
             try:
                 return await self.local.route(request)
             except RoutingUnavailable as exc:
+                if not exc.no_path:
+                    self._resting_until = time.monotonic() + self.REST_S
                 log.warning("local_routing_failed_using_fallback", engine=self.local.name, error=str(exc)[:300])
         return await self.fallback.route(request)
+
+    async def _awake(self) -> bool:
+        if time.monotonic() < self._resting_until:
+            return False
+        if self.bbox is None:
+            # Set first, so that plans arriving together do not all go and ask.
+            self._resting_until = time.monotonic() + self.REST_S
+            self.bbox = await self.local.bbox()
+            if self.bbox:
+                self._resting_until = 0.0
+                log.info("local_routing_found", engine=self.local.name, bbox=self.bbox)
+        return self.bbox is not None
 
     async def details(self, route: EngineRoute, request: EngineRequest) -> EngineRoute:
         engine = self.local if route.engine == self.local.name else self.fallback
@@ -607,16 +650,17 @@ async def build_engine(settings: Settings) -> RoutingEngine:
         settings.valhalla_api_key,
         min_interval_s=settings.valhalla_min_interval_s,
     )
-    if mode in ("auto", "graphhopper") and await gh.healthy():
-        bbox = await gh.bbox() if mode == "auto" else None
-        return RegionalRouter(gh, bbox, valhalla) if bbox else gh
+    if mode == "graphhopper" and await gh.healthy():
+        return gh
+    if mode == "auto":
+        bbox = await gh.bbox()
+        if bbox or await valhalla.healthy():
+            return RegionalRouter(gh, bbox, valhalla)
     if mode == "valhalla":
         # Asked for by name: one slow /status at boot must not swap a machine onto
         # made-up straight lines for as long as it lives. Requests retry on their own.
         if not await valhalla.healthy():
             log.warning("valhalla_unhealthy_at_boot", valhalla=settings.valhalla_url)
-        return valhalla
-    if mode == "auto" and await valhalla.healthy():
         return valhalla
     log.warning(
         "routing_unreachable_using_synthetic",

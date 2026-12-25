@@ -1,0 +1,5 @@
+# Made by build.sh for the image.
+config.yml
+custom_models/
+graph-cache/
+osm/

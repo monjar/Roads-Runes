@@ -9,7 +9,7 @@ import pytest
 
 from app.core.geo import encode_polyline, haversine_m
 from app.routing.custom_models import valhalla_costing
-from app.routing.engine import EngineRequest, RegionalRouter, RoutingUnavailable, SyntheticRouter
+from app.routing.engine import EngineRequest, GraphHopperClient, RegionalRouter, RoutingUnavailable, SyntheticRouter
 from app.routing.preferences import RoutePreferences
 from app.routing.valhalla import ValhallaClient
 
@@ -166,6 +166,55 @@ async def test_regional_router_falls_back_when_graphhopper_fails():
     assert route.engine == "valhalla"
 
 
+async def test_regional_router_leaves_a_graphhopper_that_is_down_alone_and_then_asks_again(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("app.routing.engine.time.monotonic", lambda: now[0])
+    asked: list[str] = []
+
+    class Flaky(Named):
+        up = False
+
+        async def bbox(self):
+            asked.append("bbox")
+            return GREATER_LONDON if self.up else None
+
+        async def route(self, request: EngineRequest):
+            asked.append("route")
+            if not self.up:
+                raise RoutingUnavailable("timed out")
+            return await super().route(request)
+
+    here = EngineRequest([(51.49, -0.03), (51.46, -0.02)], "gravel")
+    local = Flaky("graphhopper")
+    router = RegionalRouter(local, GREATER_LONDON, Named("valhalla"))
+    for _ in range(3):
+        assert (await router.route(here))[0].engine == "valhalla"
+    assert asked == ["route"], "one wait for a router that is down, not one per request"
+    local.up = True
+    now[0] += RegionalRouter.REST_S + 1
+    assert (await router.route(here))[0].engine == "graphhopper"
+
+    # Down when the API started: found once it is up, without a restart.
+    late = RegionalRouter(local, None, Named("valhalla"))
+    assert (await late.route(here))[0].engine == "valhalla"
+    now[0] += RegionalRouter.REST_S + 1
+    assert (await late.route(here))[0].engine == "graphhopper"
+
+
+@pytest.mark.parametrize(
+    ("profiles", "usable"), [(["bike", "foot"], True), (["road", "gravel", "mountain", "hybrid"], False)]
+)
+async def test_a_graph_without_our_profiles_is_not_used(monkeypatch, profiles, usable):
+    def info(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"bbox": GREATER_LONDON, "profiles": [{"name": p} for p in profiles]})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "app.routing.engine.httpx.AsyncClient", lambda **kw: client(transport=httpx.MockTransport(info), **kw)
+    )
+    assert (await GraphHopperClient("http://gh").bbox() is not None) == usable
+
+
 def test_valhalla_costing_follows_the_rider_and_the_bike():
     quiet_gravel = valhalla_costing(
         RoutePreferences(trafficAversion=0.9, gravelPreference=0.8, hillTolerance=0.2), "GRAVEL", True, False
@@ -203,11 +252,11 @@ async def test_a_run_is_routed_as_a_pedestrian():
     assert calls[0]["costing"] == "bicycle"
 
 
-def test_the_local_graph_never_routes_feet():
+def test_the_local_graph_takes_feet_as_well_as_bikes():
     router = RegionalRouter(SyntheticRouter(), GREATER_LONDON, SyntheticRouter())
     inside = EngineRequest([(51.5, -0.1), (51.51, -0.11)], "hybrid")
     assert router.covers(inside)
-    assert not router.covers(EngineRequest([(51.5, -0.1), (51.51, -0.11)], "foot", activity="RUN"))
+    assert router.covers(EngineRequest([(51.5, -0.1), (51.51, -0.11)], "foot", activity="RUN"))
 
 
 async def test_a_busy_server_is_asked_again(monkeypatch):
