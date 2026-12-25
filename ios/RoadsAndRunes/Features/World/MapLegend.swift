@@ -36,6 +36,7 @@ struct MapLegend: View {
 
     /// What comes with "Show everything" (0.11.0).
     static let more: [Entry] = [
+        Entry(mark: .coin, name: "Piece", what: "A coin or a small find. Ride past it to pick it up."),
         Entry(mark: .rune("raido"), name: "Rune stone", what: "Get close and pick it up to collect its rune. Always shown once in reach."),
         Entry(mark: .lair, name: "Lair", what: "Seven tiles round a park. Visit five of them in time to open its great chest."),
         Entry(mark: .mystery, name: "Hidden place", what: "Ride past it to find out what it is."),
@@ -47,6 +48,29 @@ struct MapLegend: View {
         NavigationStack {
             List {
                 section(Self.entries)
+                Section {
+                    HStack(alignment: .top, spacing: 14) {
+                        HStack(spacing: -4) {
+                            TileSwatch(standing: .new, size: 22)
+                            TileSwatch(standing: .explored, size: 22)
+                        }
+                        .frame(width: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Tiles").font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
+                            Text("\(MapTiles.whatIsATile) Orange ones are new to you, green ones are explored. Some quests and creatures ask for new tiles.")
+                                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    Toggle("Show tiles", isOn: Bindable(container.mapPreferences).showTiles)
+                        .font(Theme.Typography.text(15, .semibold))
+                        .tint(Theme.Colors.sage)
+                        .accessibilityIdentifier("legend.showTiles")
+                } header: {
+                    Text("Explored ground")
+                }
+                .listRowBackground(Theme.Colors.surface)
                 Section {
                     Toggle("Show everything", isOn: Bindable(container.mapPreferences).showEverything)
                         .font(Theme.Typography.text(15, .semibold))

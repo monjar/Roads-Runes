@@ -11,8 +11,8 @@ final class StoreCaptureUITests: RiderUITestCase {
     private let subject = "store-\(UUID().uuidString.prefix(8).lowercased())"
     private let api = URL(string: "http://localhost:8000/api/v1")!
 
-    @MainActor func testStorePictures() async throws {
-        signInAsNewRider(at: Self.southBank, as: subject)
+    func testStorePictures() throws {
+        signInAsNewRider(at: Self.southBank, as: subject, bike: "Gravel bike")
         pause(10)
         snap("world")
 
@@ -22,7 +22,7 @@ final class StoreCaptureUITests: RiderUITestCase {
         snap("quests")
 
         shortestQuest.tap()
-        let start = waitFor(app.buttons["quest.start"], 60)
+        waitFor(app.buttons["quest.start"], 60)
         pause(8)
         snap("quest")
 
@@ -37,12 +37,16 @@ final class StoreCaptureUITests: RiderUITestCase {
         ridesCome()
         pause(3)
         snap("pathfinder")
-        tapOffCentre(app.buttons["planner.close"], dx: 0.5)
+    }
 
-        // The quest, ridden along its own route.
+    /// The shortest quest on the board, ridden along its own route. About 15 minutes.
+    @MainActor func testStoreRide() async throws {
+        signInAsNewRider(at: Self.southBank, as: subject, bike: "Gravel bike")
+        taken = 4
         tapTab("Quests")
+        waitFor(app.buttons.matching(identifier: "questRow").firstMatch, 60)
         shortestQuest.tap()
-        waitFor(start, 60).tap()
+        waitFor(app.buttons["quest.start"], 60).tap()
         allowSystemAlertIfShown()
         waitFor(app.buttons["ride.pause"], 60)
         let route = try await routeBeingRidden()
@@ -69,13 +73,16 @@ final class StoreCaptureUITests: RiderUITestCase {
             app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "ride.save", "Save")).firstMatch.tap()
         }
         waitFor(app.buttons["summary.collect"], 90)
-        pause(8)
+        pause(4)
         snap("journey's end")
+        pause(3)
+        snap("journey's end, later")
 
         // The map once it has been ridden: what is out there now has something around it.
         app.buttons["summary.collect"].tap()
         pause(3)
         for _ in 0..<4 where app.buttons["Done"].exists { app.buttons["Done"].tap(); pause(2) }
+        XCTAssertFalse(app.buttons["quest.start"].exists, "A finished quest is still offered")
         tapTab("World")
         pause(12)
         snap("world explored")
@@ -91,8 +98,8 @@ final class StoreCaptureUITests: RiderUITestCase {
     private var shortestQuest: XCUIElement {
         let rows = app.buttons.matching(identifier: "questRow").allElementsBoundByIndex
         let lengths = rows.map { row -> Double in
-            let words = row.label.components(separatedBy: " km").first?.split(whereSeparator: { " ,·\u{00a0}\n".contains($0) }).last
-            return words.flatMap { Double($0) } ?? .infinity
+            // The last one: "Ride 4.6 km of new roads" comes before how long the quest is.
+            row.label.matches(of: /([0-9.]+)\s*km/).last.flatMap { Double($0.1) } ?? .infinity
         }
         let best = lengths.indices.filter { lengths[$0] >= 6 }.min { lengths[$0] < lengths[$1] } ?? 0
         return rows[best]

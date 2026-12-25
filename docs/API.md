@@ -1084,7 +1084,9 @@ call below answers with the whole plan. With the flag off they are `404`.
     "here": {"latitude": 51.48, "longitude": -0.01},
     "activity": null, "bikeId": null,
     "start": null, "destination": null,
-    "checkpoints": [{"id": "a1", "latitude": 51.45, "longitude": -0.08, "name": "Dulwich Park", "quest": false, "radiusMeters": null}],
+    "checkpoints": [{"id": "a1", "latitude": 51.45, "longitude": -0.08, "name": "Dulwich Park", "quest": false, "radiusMeters": null,
+                     "osm": null, "around": {"km": 20, "kmMax": 30, "laps": null, "outline": null}}],
+    "quarryId": null,
     "distanceKm": 20, "loop": true,
     "surface": {"road": null, "bikeLanes": null, "gravel": 0.35, "offroad": null},
     "stops": [{"kind": "CAFE", "count": 2, "nice": true}], "refusedStops": [],
@@ -1095,12 +1097,18 @@ call below answers with the whole plan. With the flag off they are `404`.
   "messages": [{"role": "rider|pathfinder", "text": "…"}],
   "options": [{
     "route": {"…": "RouteOption"}, "name": "West loop",
-    "checks": [{"kind": "distance|place|stop|surface|quiet|hills|avoid|back", "met": true, "text": "20.3 km"}],
-    "shares": {"road": 0.93, "bikeLanes": 0.41, "gravel": 0.07, "offroad": 0.0}
+    "checks": [{"kind": "distance|place|stop|surface|quiet|hills|avoid|back|task", "met": true, "text": "20.3 km"}],
+    "shares": {"road": 0.93, "bikeLanes": 0.41, "gravel": 0.07, "offroad": 0.0},
+    "newTiles": ["89194ad2263ffff"]
   }],
   "selectedRouteId": "uuid"
 }
 ```
+
+0.12.0: a checkpoint's `around` is a distance (or a number of laps) ridden inside that place, on top of
+the way there. `quarryId` is the creature the ride is for: the rides defeat it, and a `task` check says
+how, as it does for a quest's steps. `newTiles` are the unexplored tiles a ride goes through; with a
+creature or quest that counts tiles, only those that count. All are optional both ways.
 
 While a question is open there are no new rides: the plan waits for the answer. When nothing keeps
 every must, `options` stays as it was and the last message says so. The words in `messages` and

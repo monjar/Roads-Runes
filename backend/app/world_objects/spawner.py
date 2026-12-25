@@ -65,6 +65,45 @@ def _pace_text(seconds_per_km: float) -> str:
     return f"{minutes}:{seconds:02d}/km"
 
 
+# What to do, as the map would show it.
+SHAPE_HINTS = {
+    "LOOP": "Go round in a loop within 1 km of it: 600 m to 4 km, ending where it began.",
+    "TRIANGLE": "Go round in a triangle within 1 km of it: three turns, ending where it began.",
+    "SQUARE": "Go round in a square within 1 km of it: four turns, ending where it began.",
+    "ZIGZAG": "Make a zigzag within 1 km of it: three sharp turns, first one way, then the other.",
+    "STAR": "Make a five-pointed star within 1 km of it.",
+}
+
+
+def hint_of(method: dict[str, Any]) -> str:
+    """What the player does, said from the numbers, so that a creature placed before the
+    words were made plainer has the plain ones too."""
+    kind, p = method.get("method"), method.get("params") or {}
+    try:
+        if kind == "RUNE":
+            return SHAPE_HINTS[p["shape"]]
+        if kind == "CLIMB":
+            near = f"within {p['withinMeters'] / 1000:g} km of it"
+            return f"Climb {p['gainMeters']} m in all, {near}. The same hill twice counts twice."
+        if kind == "LORE":
+            return f"Stop within {p['radiusMeters']} m of it and write a note on the ride screen."
+        if kind == "EXPLORE":
+            tiles = "1 tile" if p["cells"] == 1 else f"{p['cells']} tiles"
+            return f"Pass through {tiles} you haven't been to, within {p['withinMeters'] / 1000:g} km of it."
+    except KeyError:
+        pass
+    return str(method.get("hint") or "")
+
+
+def as_told(method: dict[str, Any]) -> dict[str, Any]:
+    """A way in as the phone is told of it. Creatures were once given a way that wanted a
+    photo as well, which no ride screen could take: a note is enough for those too."""
+    told = {**method, "hint": hint_of(method)}
+    if method.get("method") == "LORE":
+        told["params"] = {**(method.get("params") or {}), "requires": ["note"]}
+    return told
+
+
 def resolve_method(
     method: str,
     tier: int,
@@ -76,6 +115,19 @@ def resolve_method(
     shape: str | None = None,
 ) -> dict[str, Any]:
     """One way to beat a monster with the numbers already worked out for this player."""
+    out = _resolved(method, tier, cfg, character_class, activity, rng, shape)
+    return {**out, "hint": hint_of(out)}
+
+
+def _resolved(
+    method: str,
+    tier: int,
+    cfg: dict[str, Any],
+    character_class: str,
+    activity: str,
+    rng: random.Random,
+    shape: str | None,
+) -> dict[str, Any]:
     rules = cfg["killMethods"][method]
     t = str(tier)
     activity = normalise(activity)
@@ -105,7 +157,6 @@ def resolve_method(
                 "minLengthMeters": rules["minLengthMeters"],
                 "maxLengthMeters": rules["maxLengthMeters"],
             },
-            "hint": f"Ride a {shape.lower()} shape within 1 km of it.",
         }
     if method == "CLIMB":
         ease = float(rules.get("classEase", {}).get(character_class, 1.0))
@@ -113,15 +164,11 @@ def resolve_method(
         return {
             "method": "CLIMB",
             "params": {"gainMeters": gain, "withinMeters": rules["withinMeters"]},
-            "hint": f"Climb {gain} m within {rules['withinMeters'] // 1000} km of it.",
         }
     if method == "LORE":
-        requires = list(rules.get("classRequires", {}).get(character_class, rules["requires"]))
-        what = " and ".join({"photo": "a photo", "note": "a note"}[r] for r in requires)
         return {
             "method": "LORE",
-            "params": {"requires": requires, "radiusMeters": rules["radiusMeters"]},
-            "hint": f"Stop within {rules['radiusMeters']} m and leave {what}.",
+            "params": {"requires": list(rules["requires"]), "radiusMeters": rules["radiusMeters"]},
         }
     if method == "EXPLORE":
         ease = int(rules.get("classEase", {}).get(character_class, 0))
@@ -129,7 +176,6 @@ def resolve_method(
         return {
             "method": "EXPLORE",
             "params": {"cells": cells, "withinMeters": rules["withinMeters"]},
-            "hint": f"Explore {cells} new tile{'s' if cells != 1 else ''} within {rules['withinMeters'] / 1000:g} km of it.",
         }
     raise ValueError(method)
 
@@ -186,7 +232,8 @@ def plan_spawns(
             # was a random draw, and the codex now says where each keeps.
             monster = pick_species(rng, anchor, cfg["monsters"])
             form = species_road_form(monster)
-            methods = _pick_methods(rng, cfg)
+            methods = _pick_methods(rng, cfg, _unexplored(anchor, known, cfg["killMethods"]["EXPLORE"]["withinMeters"]))
+            looped = methods[0] == "RUNE"
             reward = int(ac_rules["monster"][str(tier)]) * (int(ac_rules["bountyMultiplier"]) if bounty else 1)
             hold = int(cfg.get("combat", {}).get("holdByTier", {}).get(str(tier), tier * 100))
             payload = {
@@ -206,7 +253,13 @@ def plan_spawns(
                 # the server with the flag off) has something true to judge by. Never PACE.
                 "killMethods": [
                     resolve_method(
-                        m, tier, cfg, character_class=character_class, activity=activity, rng=rng, shape=form
+                        m,
+                        tier,
+                        cfg,
+                        character_class=character_class,
+                        activity=activity,
+                        rng=rng,
+                        shape="LOOP" if looped else form,
                     )
                     for m in methods
                 ],
@@ -275,12 +328,24 @@ def _pick_piece(
 RETIRED_METHODS = {"PACE"}
 
 
-def _pick_methods(rng: random.Random, cfg: dict[str, Any]) -> list[str]:
-    """Two ways in, one of them always beatable without a camera or a Scribe."""
-    physical = ["CLIMB", "EXPLORE"]
-    first = rng.choice(physical)
-    others = [m for m in cfg["killMethods"] if m != first and m not in RETIRED_METHODS]
-    return [first, rng.choice(others)]
+# So many more new tiles near by than are asked for, since not all have a road through them.
+ROOM_TO_EXPLORE = 12
+
+
+def _unexplored(anchor: Anchor, known: dict[str, str], within_m: float) -> int:
+    from app.exploration.cells import cells_in_radius
+
+    near = cells_in_radius(anchor.latitude, anchor.longitude, within_m, 9)
+    return sum(known.get(c) not in ("VISITED", "EXPLORED") for c in near)
+
+
+def _pick_methods(rng: random.Random, cfg: dict[str, Any], unexplored: int) -> list[str]:
+    """Two ways in, the first of them one that any ride there can do: new tiles where
+    there are enough, and a loop, which any streets make, where the player has been
+    everywhere already. A hill is only ever the other way: most places have none."""
+    first = "EXPLORE" if unexplored >= ROOM_TO_EXPLORE else "RUNE"
+    never = {first, "EXPLORE", *RETIRED_METHODS}
+    return [first, rng.choice([m for m in cfg["killMethods"] if m not in never])]
 
 
 def _tag_matches(habitat_tags: dict[str, list[str]], tags: dict[str, Any]) -> bool:

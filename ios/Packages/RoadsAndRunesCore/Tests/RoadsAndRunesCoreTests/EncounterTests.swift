@@ -5,7 +5,7 @@ import XCTest
 /// The Swift port of the encounter arithmetic is held to the server's fixtures.
 final class EncounterTests: XCTestCase {
     private struct Fixture: Decodable {
-        struct Case: Decodable { let name: String; let expected: String?; let track: [[Double]] }
+        struct Case: Decodable { let name: String; let expected: String?; let asked: [String: Bool]?; let track: [[Double]] }
         let centre: [Double]
         let cases: [Case]
     }
@@ -30,8 +30,17 @@ final class EncounterTests: XCTestCase {
         let centre = Coordinate(latitude: fixture.centre[0], longitude: fixture.centre[1])
         for aCase in fixture.cases {
             let track = aCase.track.map { Coordinate(latitude: $0[0], longitude: $0[1]) }
+            for (shape, wanted) in aCase.asked ?? [:] {
+                let made = RuneMatcher.traced(try XCTUnwrap(RuneShape(rawValue: shape)), track: track, centre: centre) != nil
+                XCTAssertEqual(made, wanted, "\(aCase.name), asked for \(shape)")
+            }
+            guard aCase.asked == nil else { continue }
             let match = RuneMatcher.match(track: track, centre: centre)
             XCTAssertEqual(match?.shape.rawValue, aCase.expected, aCase.name)
+            let expected = aCase.expected.flatMap(RuneShape.init(rawValue:))
+            for shape in expected.map({ [$0] }) ?? RuneShape.allCases {
+                XCTAssertEqual(RuneMatcher.traced(shape, track: track, centre: centre) != nil, expected != nil, aCase.name)
+            }
         }
     }
 

@@ -52,10 +52,10 @@ The app does not run on iPad, so there is no iPad slot to fill. The folder is no
 Tell the Pathfinder what you fancy, like "a 20 km loop with two nice cafes", and ride it. Then argue with it until the route is exactly how you want it.
 ```
 
-**Description** (2,061 / 4,000)
+**Description** (2,066 / 4,000)
 
 ```
-Roads & Runes turns the streets and lanes around you into a fantasy map. Ride, run or walk through the real world to clear the fog, finish quests, open chests and defeat creatures.
+Roads & Runes turns the streets and lanes around you into a fantasy map. Ride, run or walk through the real world to explore new ground, finish quests, open chests and defeat creatures.
 
 A QUEST AT YOUR FRONT DOOR
 Each quest is one plain sentence: where to go, how far it is and what it pays. Tap Start and follow the route. Your board is built from real places near you, and places you have used take a rest before they come back.
@@ -84,10 +84,10 @@ Roads & Runes needs an internet connection to plan rides and find quests. Quests
 Continued use of GPS running in the background can dramatically decrease battery life. Check that a route is safe and open to you, follow the rules of the road, and look at the screen only when you have stopped.
 ```
 
-**Keywords** (98 / 100 bytes). Words already in the name or subtitle need not be repeated.
+**Keywords** (100 / 100 bytes). Words already in the name or subtitle need not be repeated.
 
 ```
-cycling,cycle,route,planner,rpg,gps,explore,map,fantasy,adventure,gravel,walk,run,fog,fitness,loop
+cycling,cycle,route,planner,rpg,gps,explore,map,fantasy,adventure,gravel,walk,run,trail,fitness,loop
 ```
 
 | Field | Value |
@@ -130,9 +130,13 @@ There are no purchases, no ads and no tracking.
 
 **Version Release:** choose **Manually release this version**, so you choose the day.
 
-### Taking the pictures
+### What the pictures show, and taking them again
 
-They come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose. Start the local API and the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator. It takes about 20 minutes, since it rides a whole quest.
+iPhone: 1 the World map, 2 the Pathfinder after "Make it go through 2 nice cafes", 3 a quest, 4 riding it, 5 Journey's end, 6 the Quests list. Watch: 1 the next turn, 2 the map, 3 the quest, 4 the ride's numbers, 5 Journey's end.
+
+The iPhone pictures come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose, never near anyone's home. The Watch pictures are the app's own screens showing an example ride on a real route there.
+
+To take the iPhone ones again, start the local API on Postgres and the tunnel to the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 1, 2, 3 and 6 (2 minutes), `testStoreRide` for 4 and 5 (about 15).
 
 ## 3. Age rating
 

@@ -8,6 +8,7 @@ or no such place. The last two are questions, and the plan waits for them.
 from __future__ import annotations
 
 import difflib
+import math
 import re
 import time
 from dataclasses import dataclass, field
@@ -63,10 +64,11 @@ class _Place:
     around: str  # the street, district and town it is in
     where: str  # how to tell it from another of the same name
     away_m: float
+    osm: str | None = None  # "W51260440"
 
     def pin(self, *, told_apart: bool = False) -> Pin:
         name = f"{self.name}, {self.where}" if told_apart and self.where else self.name
-        return Pin(latitude=self.latitude, longitude=self.longitude, name=name[:120])
+        return Pin(latitude=self.latitude, longitude=self.longitude, name=name[:120], osm=self.osm)
 
 
 @dataclass
@@ -178,7 +180,8 @@ async def _photon(
         p = feature.get("properties", {})
         lon, lat = feature["geometry"]["coordinates"][:2]
         parts = [p.get(k) for k in ("street", "locality", "district", "city", "county", "state")]
-        out += _kept(p.get("name"), lat, lon, p.get("osm_key"), p.get("osm_value"), parts, near)
+        osm = _osm(p.get("osm_type"), p.get("osm_id"))
+        out += _kept(p.get("name"), lat, lon, p.get("osm_key"), p.get("osm_value"), parts, near, osm)
     return out
 
 
@@ -195,19 +198,61 @@ async def _nominatim(
     for row in rows if isinstance(rows, list) else []:
         parts = str(row.get("display_name", "")).split(", ")
         name = row.get("name") or parts[0]
-        out += _kept(name, row["lat"], row["lon"], row.get("category"), row.get("type"), parts[1:5], near)
+        osm = _osm(row.get("osm_type"), row.get("osm_id"))
+        out += _kept(name, row["lat"], row["lon"], row.get("category"), row.get("type"), parts[1:5], near, osm)
     return out
 
 
+def _osm(kind: Any, number: Any) -> str | None:
+    letter = str(kind or "")[:1].upper()
+    return f"{letter}{number}" if letter in ("N", "W", "R") and str(number).isdigit() else None
+
+
 def _kept(
-    name: Any, lat: Any, lon: Any, key: Any, value: Any, parts: list[Any], near: tuple[float, float]
+    name: Any,
+    lat: Any,
+    lon: Any,
+    key: Any,
+    value: Any,
+    parts: list[Any],
+    near: tuple[float, float],
+    osm: str | None = None,
 ) -> list[_Place]:
     away = haversine_m(*near, float(lat), float(lon))
     if not name or key not in KEYS or away > REACH_KM * 1000:
         return []
     around = [str(p) for p in parts if p and str(p) != name]
     where = ", ".join(dict.fromkeys(around[:2]))
-    return [_Place(str(name), float(lat), float(lon), str(key), str(value or ""), " ".join(around), where, away)]
+    return [_Place(str(name), float(lat), float(lon), str(key), str(value or ""), " ".join(around), where, away, osm)]
+
+
+async def outline(settings: Settings, osm: str | None, transport: Any = None) -> list[tuple[float, float]]:
+    """The edge of a place as (lat, lon) points, or nothing when the map draws none."""
+    if not settings.geocoding_enabled or not osm or osm[0] not in "WR":
+        return []
+    params = {"osm_ids": osm, "format": "jsonv2", "polygon_geojson": 1, "polygon_threshold": 0.0004}
+    url = settings.nominatim_url.rsplit("/", 1)[0] + "/lookup"
+    async with httpx.AsyncClient(
+        timeout=TIMEOUT_SECONDS, headers={"User-Agent": USER_AGENT}, transport=transport
+    ) as client:
+        try:
+            answer = await client.get(url, params=params)
+            answer.raise_for_status()
+            shape = answer.json()[0]["geojson"]
+            pieces = shape["coordinates"] if shape["type"] == "MultiPolygon" else [shape["coordinates"]]
+            if shape["type"] not in ("Polygon", "MultiPolygon"):
+                return []
+            # The largest piece: a park in two halves is ridden round in the bigger one.
+            edge = max((piece[0] for piece in pieces), key=_extent)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+            log.warning("place_edge_failed", error=str(exc)[:120])
+            return []
+    every = math.ceil(len(edge) / 80)
+    return [(float(lat), float(lon)) for lon, lat in edge[::every]]
+
+
+def _extent(ring: list[list[float]]) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:], strict=False)))
 
 
 def clear_cache() -> None:

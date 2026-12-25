@@ -51,7 +51,7 @@ from app.social.service import publish
 from app.users.models import User
 from app.world_objects import lairs
 from app.world_objects import service as world_objects
-from app.world_objects.claims import match_rune
+from app.world_objects.claims import traced
 from app.world_objects.service import ClaimOutcome
 
 log = get_logger(__name__)
@@ -200,9 +200,9 @@ def evaluate_objectives(
                     points, (o.latitude, o.longitude), radius, float((o.extra or {}).get("stopSeconds", 300))
                 )
             else:
-                match = match_rune(coords, (o.latitude, o.longitude), threshold=0.25, search_radius_m=radius)
-                done = match is not None and match.shape == form
-                if done:
+                match = traced(coords, (o.latitude, o.longitude), str(form), threshold=0.25, search_radius_m=radius)
+                done = match is not None
+                if match is not None:
                     shape = coords[match.start : match.end + 1]
                     o.extra = {
                         **(o.extra or {}),

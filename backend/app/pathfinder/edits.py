@@ -15,6 +15,7 @@ from app.pathfinder.places import Answer, words
 from app.pathfinder.state import (
     MAX_CHECKPOINTS,
     MAX_STOPS,
+    Around,
     Avoided,
     Pin,
     PlanState,
@@ -55,13 +56,22 @@ def _names(pin: Pin, said: str) -> bool:
     return bool(asked) and all(any(difflib.SequenceMatcher(None, w, o).ratio() > 0.8 for o in own) for w in asked)
 
 
-def _question(slot: str, said: str, answer: Answer, position: int | None = None) -> Question:
+def _question(
+    slot: str, said: str, answer: Answer, position: int | None = None, around: Around | None = None
+) -> Question:
     text = (
         f"Which {said} do you mean?"
         if answer.options
         else f"I can't find {said}. Tap it on the map, or try another name."
     )
-    return Question(slot=slot, said=said, text=text, options=answer.options, position=position)  # type: ignore[arg-type]
+    return Question(
+        slot=slot,  # type: ignore[arg-type]
+        said=said,
+        text=text,
+        options=answer.options,
+        position=position,
+        around=around,
+    )
 
 
 def placed(state: PlanState, slot: str, pin: Pin, position: int | None = None) -> PlanState:
@@ -112,6 +122,8 @@ async def _one(out: Outcome, change: Change, find: FindPlace, screen: OnScreen |
             s.destination = None
         case "set_start" | "set_destination" | "add_checkpoint":
             await _place(out, change, find)
+        case "ride_around" | "laps_around":
+            await _around(out, change, find)
         case "remove_checkpoint":
             _remove(out, change.place or "")
 
@@ -126,6 +138,11 @@ async def _one(out: Outcome, change: Change, find: FindPlace, screen: OnScreen |
                 return
             wanted = now + (change.number or 0) if change.op == "change_distance" else now * (change.number or 1)
             s.distanceKm = round(max(1.0, min(300.0, wanted)), 1)
+            # "Shorter" on a ride round a park means less of the park: that is what can give.
+            s.checkpoints = [
+                p.model_copy(update={"around": Around(outline=p.around.outline)}) if p.around else p
+                for p in s.checkpoints
+            ]
         case "clear_distance":
             s.distanceKm = None
         case "set_loop":
@@ -171,6 +188,29 @@ async def _place(out: Outcome, change: Change, find: FindPlace) -> None:
         out.questions.append(_question(slot, said, answer, change.position))
         return
     out.state = placed(out.state, slot, answer.place, change.position)
+
+
+async def _around(out: Outcome, change: Change, find: FindPlace) -> None:
+    """A place to ride round: one the plan already passes, or a new one."""
+    said, s = change.place or "", out.state
+    if change.op == "laps_around":
+        wish = Around(laps=int(change.number or 1))
+    else:
+        ends = sorted(n for n in (change.number, change.number_to) if n is not None)
+        wish = Around(km=ends[0] if ends else None, kmMax=ends[1] if len(ends) > 1 and ends[1] > ends[0] else None)
+    known = next((p for p in s.checkpoints if _names(p, said)), None)
+    if known is not None:
+        wish.outline = known.around.outline if known.around else None
+        s.checkpoints = [p.model_copy(update={"around": wish}) if p.id == known.id else p for p in s.checkpoints]
+        return
+    if len(s.checkpoints) >= MAX_CHECKPOINTS:
+        out.cannot.append(f"add {said}: ten checkpoints is the most a ride can have")
+        return
+    answer = await find(said)
+    if answer.place is None:
+        out.questions.append(_question("checkpoint", said, answer, change.position, wish))
+        return
+    out.state = placed(s, "checkpoint", answer.place.model_copy(update={"around": wish}), change.position)
 
 
 def _remove(out: Outcome, said: str) -> None:

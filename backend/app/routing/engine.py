@@ -14,8 +14,10 @@ navigable in production.
 from __future__ import annotations
 
 import math
+import ssl
 import time
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Any, Protocol
 
 import httpx
@@ -216,6 +218,13 @@ def head_of(route: EngineRoute, index: int) -> EngineRoute:
     )
 
 
+@lru_cache(maxsize=1)
+def _certificates() -> ssl.SSLContext:
+    """Read from disk once: a plan asks the router dozens of times, and each new client
+    would spend ten milliseconds reading them again."""
+    return httpx.create_ssl_context()
+
+
 class GraphHopperClient:
     name = "graphhopper"
 
@@ -298,7 +307,7 @@ class GraphHopperClient:
             body["alternative_route.max_share_factor"] = 0.7
         budget.charge()
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, verify=_certificates()) as client:
                 response = await client.post(f"{self.base_url}/route", json=body)
         except httpx.HTTPError as exc:
             log.error(EVENT_ROUTE_GENERATION_FAILED, engine="graphhopper", error=str(exc))

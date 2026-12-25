@@ -242,7 +242,8 @@ final class QuickStartCoordinator {
             guard let bounty = try await container.api.bounty() else { throw QuickStartError.noBounty }
             let ride = try await container.api.createPlan(PlanCreateRequest(state: PlanState(
                 here: origin, activity: usual, bikeId: usual == .ride ? bikeId : nil,
-                destination: PlanPin(coordinate: bounty.coordinate, name: bounty.name)
+                destination: PlanPin(coordinate: bounty.coordinate, name: bounty.name),
+                quarryId: bounty.kind == .monster ? bounty.id : nil
             )))
             guard let best = ride.selected else { throw QuickStartError.noRoute }
             return Plan(route: best.route, activity: usual, title: "\(usual.verb) to \(bounty.name)",

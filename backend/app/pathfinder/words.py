@@ -6,13 +6,15 @@ a place on the route it speaks of, so it cannot promise a cafe the ride does not
 
 from __future__ import annotations
 
+import math
 from contextvars import ContextVar
 from typing import Any
 
 from app.core.geo import bearing_deg, haversine_m
+from app.pathfinder import goals
 from app.pathfinder.search import DISTANCE_OK, Found, on_road
 from app.pathfinder.shape import MUST
-from app.pathfinder.state import PlanState
+from app.pathfinder.state import Pin, PlanState
 
 STOP_NAMES = {
     "PUB": ("pub", "pubs"),
@@ -77,13 +79,25 @@ def checks(found: Found, state: PlanState, names: dict[str, str]) -> list[dict[s
             off <= DISTANCE_OK,
             km(found.metres) if near else f"{km(found.metres)}, you asked for {km(state.distanceKm * 1000)}",
         )
+    out += [task_check(one) for one in found.done if one.task.required or one.met]
+    for pin in state.checkpoints:
+        if pin.around is not None:
+            out.append(_round(pin, found.around.get(pin.id), sum(1 for n in found.nodes if n.ref == pin.id and n.says)))
+    quests = {p.id for p in state.checkpoints if p.quest}
+    fought = [one.task.at for one in found.done if one.task.at is not None]
     for node in found.nodes:
         if node.role != MUST or node.ref not in names:
             continue
+        if node.ref in quests and any(haversine_m(*node.point, *at) < 50 for at in fought):
+            continue  # what it does about the creature there has been said
         off = min(haversine_m(*node.point, c[1], c[0]) for c in found.coords)
         name = names[node.ref]
         # A park's middle has no road through it; its edge is still the park.
-        say("place", off <= 400, f"Passes {name}" if off <= 400 else f"Gets within {km(off)} of {name}")
+        if node.ref in quests:
+            # A quest's own words for what is done there: "Reach Parliament Hill".
+            say("place", off <= 400, name if off <= 400 else f"{name}: this way only gets within {km(off)}")
+        else:
+            say("place", off <= 400, f"Passes {name}" if off <= 400 else f"Gets within {km(off)} of {name}")
     for wish in state.stops:
         on = [s.name for s in found.stops if s.category == wish.kind]
         text = (
@@ -119,6 +133,59 @@ def checks(found: Found, state: PlanState, names: dict[str, str]) -> list[dict[s
         still = on_road(found, avoided.name) or _inside(found, avoided)
         say("avoid", not still, f"Still uses {avoided.name}" if still else f"Keeps off {avoided.name}")
     return out
+
+
+def _round(pin: Pin, metres: float | None, laps: int) -> dict[str, Any]:
+    """How far it rides round a place it was to be ridden round."""
+    name, wish = pin.name or "your place", pin.around
+    assert wish is not None
+    if metres is None:
+        return {"kind": "around", "met": False, "text": f"I can't find a way round {name}"}
+    times = f" ({laps} laps)" if laps > 1 else ""
+    text, met = f"{km(metres)} around {name}{times}", True
+    if wish.km:
+        low, high = wish.km * 1000, (wish.kmMax or wish.km) * 1000
+        met = low * 0.85 <= metres <= high * 1.15
+        if not met:
+            text += f", you asked for {km(low)}" + (f" to {km(high)}" if high > low else "")
+    return {"kind": "around", "met": met, "text": text}
+
+
+FORMS = {"LOOP": "loop", "TRIANGLE": "triangle", "SQUARE": "square", "STAR": "star", "ZIGZAG": "zigzag"}
+
+
+def task_check(done: goals.Done) -> dict[str, Any]:
+    """What the ride does about a creature or a quest's goal, in the words of the goal."""
+    way, task = done.way, done.task
+    got, need = int(done.got), math.ceil(way.need)
+    if way.kind == goals.TILES:
+        has, asks = f"{got} {'new ' if way.fresh else ''}tile{'' if got == 1 else 's'}", str(need)
+    elif way.kind == goals.NEW_ROADS:
+        has, asks = f"{km(done.got)} of new roads", km(way.need)
+    elif way.kind == goals.CLIMB:
+        has, asks = climbing(done.got), climbing(way.need).removesuffix(" of climbing")
+    elif way.kind == goals.PASS:
+        has, asks = f"Passes {got} of them", str(need)
+    elif way.kind == goals.EDGE:
+        has, asks = f"{percent(done.got / 100)} of the edge", percent(way.need / 100)
+    elif way.kind == goals.FORM:
+        has = f"{'Makes' if done.met else 'No room for'} a {FORMS.get(way.form, 'shape')} shape"
+        asks = ""
+    else:
+        has, asks = f"stop there and {way.hint}", ""
+    if not task.creature:
+        text = has + ("" if done.met or not asks else f", the quest asks for {asks}")
+        return {"kind": "task", "met": done.met, "text": text}
+    name = task.name if task.name.lower().startswith("the ") else f"the {task.name}"
+    if done.off_m > goals.CREATURE_REACH_M:
+        text = f"Gets within {km(done.off_m)} of {name}, not close enough to defeat it"
+    elif way.kind == goals.NOTE:
+        text = f"To defeat {name}, {has}"
+    elif done.met:
+        text = f"Defeats {name}: {has[0].lower() + has[1:]} near it" + (f" (needs {asks})" if asks else "")
+    else:
+        text = f"Won't defeat {name}: {has[0].lower() + has[1:]} near it" + (f", it takes {asks}" if asks else "")
+    return {"kind": "task", "met": done.met, "text": text}
 
 
 def _inside(found: Found, avoided: Any) -> bool:
@@ -192,7 +259,9 @@ def answer(
         "avoid": "avoid",
     }
     kinds = {about[k] for k in changed if k in about}
-    told = [c for c in listed_checks if (first and not c["met"]) or c["kind"] in kinds]
+    # How far round the park, and what it does about the creature: said without being asked.
+    always = {"around", "task"} if first else {"around"} if "checkpoints" in changed else set()
+    told = [c for c in listed_checks if (first and not c["met"]) or c["kind"] in kinds | always]
     missed = [c for c in listed_checks if not c["met"] and c not in told]
     if first:
         said.append("Here is a way." if count == 1 else f"Here are {count} ways.")
@@ -204,6 +273,8 @@ def answer(
         if check["kind"] == "hills" and climb_change is not None and abs(climb_change) >= 5:
             more = climbing(abs(climb_change)).removesuffix(" of climbing")
             said[-1] = f"{check['text']}, {more} {'more' if climb_change > 0 else 'less'}."
+    if first and any(c["kind"] == "around" for c in told) and not after.distanceKm:
+        said.append(f"{km(metres)} in all.")
     if not first and metres_before is not None:
         gap = metres - metres_before
         if abs(gap) < 150:

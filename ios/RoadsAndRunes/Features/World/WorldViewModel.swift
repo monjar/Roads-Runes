@@ -29,6 +29,7 @@ final class WorldViewModel {
         let objectId: UUID
         let unread: Int
         let of: Int
+        var tiles: [MapTile] = []
     }
     private(set) var results: [Place] = []
     private(set) var resultsTitle: String?
@@ -88,6 +89,7 @@ final class WorldViewModel {
     /// With the fog switched off on the server, a ride must not paint hexes either:
     /// they were a readout nobody could act on, so the map is plain until they are a game.
     func rebuildCells() {
+        readTiles()
         // The fog as ink (0.7.0, `ink_fog`): the hexagons give way to one wash.
         if container.session.isEnabled("ink_fog") {
             cells = []
@@ -202,10 +204,11 @@ final class WorldViewModel {
     private var showsEverything: Bool { container.mapPreferences.showEverything }
 
     /// What is drawn of what is out there: a rune stone only once it can be picked up,
-    /// unless every mark is on.
+    /// unless every mark is on or a quest in hand asks for some.
     private var shownObjects: [WorldObject] {
         let all = worldObjects
-        return showsEverything ? all : all.filter { $0.kind != .collectable || isWithinReach($0) }
+        let gathering = (snapshot?.questMarkers ?? []).contains { $0.questType == "COLLECT" && ($0.status == .accepted || $0.status == .active) }
+        return showsEverything || gathering ? all : all.filter { $0.kind != .collectable || isWithinReach($0) }
     }
 
     var markers: [MapMarker] {
@@ -534,43 +537,62 @@ final class WorldViewModel {
         )
     }
 
+    /// The part of the map the search bar and a creature's card leave free.
+    private static var aboveTheCard: UIEdgeInsets {
+        UIEdgeInsets(top: 150, left: 16, bottom: UIScreen.main.bounds.height * 0.52, right: 16)
+    }
+
+    /// The tiles to draw: those round the creature on its card, or with "Show tiles" all
+    /// of them near the middle of the map.
+    var tiles: [MapTile] {
+        if let object = selectedObject { return groundRound?.objectId == object.id ? groundRound?.tiles ?? [] : [] }
+        guard container.mapPreferences.showTiles else { return [] }
+        return tilesNearby
+    }
+
+    private(set) var tilesNearby: [MapTile] = []
+
+    func readTiles() {
+        guard container.mapPreferences.showTiles, let middle = lastLoadedCenter ?? center ?? position else {
+            tilesNearby = []
+            return
+        }
+        Task { [weak self] in
+            guard let self, let tiles = await self.tiles(round: middle, within: 4000), self.container.mapPreferences.showTiles else { return }
+            self.tilesNearby = tiles
+        }
+    }
+
+    /// Every tile within reach of a point, new or explored. Asked of the server, since the
+    /// World carries no tiles while the fog is off.
+    private func tiles(round centre: Coordinate, within reach: Double) async -> [MapTile]? {
+        let resolution = container.session.config?.h3Resolution ?? ExplorationDefaults.h3Resolution
+        let dLat = reach / 111_195, dLon = reach / (111_195 * max(0.2, cos(centre.latitude * .pi / 180)))
+        let box = BoundingBox(minLat: centre.latitude - dLat, minLon: centre.longitude - dLon,
+                              maxLat: centre.latitude + dLat, maxLon: centre.longitude + dLon)
+        guard let read = try? await container.api.exploration(in: box), read.h3Resolution == resolution else { return nil }
+        let known = Set(read.cells.filter { $0.state == .visited || $0.state == .explored }.map(\.h3))
+        return MapTiles.round(centre, within: reach, known: known.union(container.rideRecorder.localCellStates.keys),
+                              resolution: resolution, indexing: container.cellIndexing)
+    }
+
     /// New ground counts against a creature inside its ground: the card says how
     /// much of the ground round it is still unread. Asked of the server each time,
     /// whether or not the fog is drawn.
     private func readGround(round object: WorldObject?) {
         groundRound = nil
-        guard let object, object.monster?.foughtByEffort == true else { return }
-        let reach = container.session.config?.combat?.groundMeters ?? 1000
-        let resolution = container.session.config?.h3Resolution ?? ExplorationDefaults.h3Resolution
-        let indexing = container.cellIndexing
+        guard let object, let monster = object.monster else { return }
+        // A creature that falls to new tiles shows which they are: nobody can ride into
+        // a tile they cannot see.
+        let explore = monster.killMethods.first { $0.method == .explore }
+        guard monster.foughtByEffort || explore != nil else { return }
+        let reach = monster.foughtByEffort ? container.session.config?.combat?.groundMeters ?? 1000 : explore?.double("withinMeters") ?? 1500
         Task { [weak self] in
-            let dLat = reach / 111_195, dLon = reach / (111_195 * max(0.2, cos(object.latitude * .pi / 180)))
-            let box = BoundingBox(minLat: object.latitude - dLat, minLon: object.longitude - dLon,
-                                  maxLat: object.latitude + dLat, maxLon: object.longitude + dLon)
-            guard let self, let read = try? await self.container.api.exploration(in: box), read.h3Resolution == resolution else { return }
-            let known = Set(read.cells.filter { $0.state == .visited || $0.state == .explored }.map(\.h3))
-            let round = Self.cells(round: object.coordinate, within: reach, resolution: resolution, indexing: indexing)
-            guard !round.isEmpty, self.selectedObject?.id == object.id else { return }
-            self.groundRound = GroundRound(objectId: object.id, unread: round.subtracting(known).count, of: round.count)
+            guard let self, let tiles = await self.tiles(round: object.coordinate, within: reach),
+                  !tiles.isEmpty, self.selectedObject?.id == object.id else { return }
+            self.groundRound = GroundRound(objectId: object.id, unread: tiles.count { $0.standing == .new }, of: tiles.count, tiles: tiles)
+            self.camera = MapCamera(fit: tiles.flatMap(\.outline), padding: Self.aboveTheCard)
         }
-    }
-
-    /// The cells whose centres lie within `meters` of a point, grown ring by ring.
-    static func cells(round centre: Coordinate, within meters: Double, resolution: Int, indexing: any CellIndexing) -> Set<String> {
-        let first = indexing.cell(latitude: centre.latitude, longitude: centre.longitude, resolution: resolution)
-        var inside: Set<String> = [first]
-        var frontier = [first]
-        while !frontier.isEmpty, inside.count < 2000 {
-            var next: [String] = []
-            for cell in frontier {
-                for n in indexing.neighbours(of: cell) where !inside.contains(n) && GeoMath.distance(indexing.center(of: n), centre) <= meters {
-                    inside.insert(n)
-                    next.append(n)
-                }
-            }
-            frontier = next
-        }
-        return inside
     }
 
     func locateMe() {

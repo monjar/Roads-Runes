@@ -55,14 +55,19 @@ struct EncounterCard: View {
                 wantsSection(monster)
             } else if let monster = object.monster, !monster.killMethods.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("How to defeat it").font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
+                    Text(monster.killMethods.count > 1 ? "To defeat it, pass close by and do one of these" : "To defeat it, pass close by and do this")
+                        .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
                     ForEach(Array(monster.killMethods.enumerated()), id: \.offset) { _, method in
                         HStack(alignment: .top, spacing: 10) {
                             MarkView(.icon(Self.icon(for: method.method), spot: .terracotta))
                                 .frame(width: 18, height: 18)
                                 .frame(width: 22)
                             Text(method.hint).font(Theme.Typography.text(13)).foregroundStyle(Theme.Colors.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                    }
+                    if let groundRound, groundRound.of > 0 {
+                        TileKey(new: groundRound.unread, explored: groundRound.of - groundRound.unread).padding(.top, 4)
                     }
                 }
             } else if let reach = object.reachMeters {
@@ -97,7 +102,7 @@ struct EncounterCard: View {
                 Button(action: onPlan) {
                     HStack(spacing: 10) {
                         Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                        Text("Plan a route here")
+                        Text(object.kind == .monster ? "Plan a route to defeat it" : "Plan a route here")
                     }
                 }
                 .buttonStyle(.primary)

@@ -38,7 +38,7 @@ from app.rides.validation import CleanPoint
 from app.world_objects import claims, fight, variants
 from app.world_objects.models import HIDDEN, WorldObject
 from app.world_objects.schemas import KillMethodOut, LairOut, MonsterOut, WorldObjectOut
-from app.world_objects.spawner import Anchor, SpawnPlan, day_seed, plan_spawns, tile_of
+from app.world_objects.spawner import Anchor, SpawnPlan, as_told, day_seed, plan_spawns, tile_of
 
 # Spawning is checked at most once per (user, tile, day) per process; the map is
 # asked for the world on every pan, and the answer does not change within a day.
@@ -208,7 +208,7 @@ def to_out(obj: WorldObject, owned: dict[str, set[str]] | None = None) -> WorldO
         monster = MonsterOut(
             hp=int(payload.get("hp", 100)),
             flavour=payload.get("flavour"),
-            killMethods=[KillMethodOut(**m) for m in payload.get("killMethods", [])],
+            killMethods=[KillMethodOut(**as_told(m)) for m in payload.get("killMethods", [])],
             speciesId=species_id,
             sigil=dict(species["sigil"]) if species else None,
             variant=variants.variant_out(payload.get("variant")),
@@ -774,7 +774,7 @@ async def lure(
         cfg=cfg,
         ac_rules=load_ac_rules(),
         frontier=set(),
-        known={},
+        known=await known_cells(db, user_id),
         character_class=character_class,
         activity=normalise(activity),
         centre=None,
@@ -866,7 +866,7 @@ async def place_on_route(
         cfg=cfg,
         ac_rules=load_ac_rules(),
         frontier=set(),
-        known={},
+        known=await known_cells(db, user_id),
         character_class=character_class,
         activity=normalise(activity),
         centre=None,
@@ -944,7 +944,7 @@ async def place_elder(
         cfg={**cfg, "monsters": species, "tierWeights": [1 if t == tier else 0 for t in (1, 2, 3)]},
         ac_rules=load_ac_rules(),
         frontier=set(),
-        known={},
+        known=await known_cells(db, user_id),
         character_class=character_class,
         activity=normalise(activity),
         centre=None,
@@ -1715,15 +1715,16 @@ def _fight(
                     target / window.pace_s_per_km,
                 )
         elif name == "RUNE":
-            match = claims.match_rune(
+            match = claims.traced(
                 coords,
                 (obj.latitude, obj.longitude),
+                str(params.get("shape")),
                 threshold=float(params.get("scoreThreshold", 0.22)),
                 search_radius_m=float(params.get("searchRadiusMeters", 1000)),
                 min_length_m=float(params.get("minLengthMeters", 300)),
                 max_length_m=float(params.get("maxLengthMeters", 3000)),
             )
-            if match is not None and match.shape == params.get("shape"):
+            if match is not None:
                 return {"method": "RUNE", "shape": match.shape, "score": match.score}
         elif name == "CLIMB":
             within = float(params.get("withinMeters", 2000))
@@ -1741,7 +1742,6 @@ def _fight(
             )
         elif name == "LORE":
             radius = float(params.get("radiusMeters", 120)) * 1.5
-            required = set(params.get("requires", []))
             for event in events:
                 if str(event.get("objectId")) != str(obj.id):
                     continue
@@ -1752,13 +1752,8 @@ def _fight(
                     and haversine_m(obj.latitude, obj.longitude, float(lat), float(lon)) > radius
                 ):
                     continue
-                have = set()
                 if event.get("note"):
-                    have.add("note")
-                if event.get("photoTaken"):
-                    have.add("photo")
-                if required <= have:
-                    return {"method": "LORE", "parts": sorted(have)}
+                    return {"method": "LORE", "parts": ["note"]}
         elif name == "EXPLORE":
             within = float(params.get("withinMeters", 1500))
             cleared = 0

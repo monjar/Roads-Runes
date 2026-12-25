@@ -70,6 +70,58 @@ final class PlannerUITests: RiderUITestCase {
         photo("to Richmond Park")
     }
 
+    /// Words typed and never sent used to be ignored by the main button.
+    func testTypedWordsAreNeverIgnored() throws {
+        openEmptyPlanner()
+        type("A ride from here to Richmond park a nice 20-30 k around the park and end at the Richmond station")
+        photo("typed, not sent")
+        tapOffCentre(waitFor(app.buttons["planner.find"]), dx: 0.2)
+        ridesCome()
+        XCTAssertTrue(app.buttons["planner.chip.to"].label.contains("Richmond"), "Going to '\(app.buttons["planner.chip.to"].label)'")
+        photo("round the park, then the station")
+
+        type("make it go past 2 nice cafes")
+        XCTAssertFalse(app.buttons["planner.start"].exists, "A ride can be started while a wish is still in the box")
+        photo("a wish not sent")
+        tapOffCentre(waitFor(app.buttons["planner.ask"]), dx: 0.2)
+        ridesCome()
+        XCTAssertTrue(app.buttons["Remove 2 cafés"].waitForExistence(timeout: 10), "The wish was dropped: '\(reply)'")
+        photo("the wish heard")
+    }
+
+    /// A creature that falls to new tiles shows them, and the ride planned to it goes there.
+    func testACreaturesTilesAreOnTheMapAndTheRideTakesThem() throws {
+        // The card for a creature comes after the first ride: a rider who has some XP.
+        guard let subject = ProcessInfo.processInfo.environment["RR_WALK_SUBJECT"] else { throw XCTSkip("needs RR_WALK_SUBJECT, a rider with XP") }
+        signIn(as: subject, at: Self.rotherhithe)
+        waitFor(app.buttons["nextUp.look"], 60)
+        pause(4)
+        photo("the bounty")
+        tapOffCentre(app.buttons["nextUp.look"], dx: 0.5)
+        waitFor(app.buttons["encounter.plan"], 30)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "tileKey").firstMatch.waitForExistence(timeout: 20), "Nothing says what a tile is")
+        pause(4)
+        photo("its tiles")
+        tapOffCentre(app.buttons["encounter.plan"], dx: 0.2)
+        ridesCome()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "planner.tiles").firstMatch.waitForExistence(timeout: 10), "The ride shows no tiles")
+        pause(3)
+        photo("a ride that defeats it")
+    }
+
+    func testTilesCanBeShownOnTheWorld() throws {
+        app.launchArguments += ["-showTiles", "NO"]
+        signInAsNewRider(at: Self.rotherhithe)
+        tapOffCentre(waitFor(app.buttons["world.legend"], 30), dx: 0.5)
+        let tiles = app.switches["legend.showTiles"].firstMatch
+        for _ in 0..<6 where !(tiles.exists && tiles.isHittable) { app.swipeUp() }
+        photo("what a tile is")
+        tiles.switches.firstMatch.tap()
+        app.buttons["legend.done"].tap()
+        pause(4)
+        photo("tiles on the World")
+    }
+
     /// A name that is no place is asked about, not planned around.
     func testAPlaceNobodyKnowsIsAskedAbout() throws {
         openEmptyPlanner()
@@ -154,6 +206,12 @@ final class PlannerUITests: RiderUITestCase {
         tapOffCentre(waitFor(app.buttons["world.plan"], 30), dx: 0.7)
         waitFor(app.buttons["planner.find"], 30)
         pause(2)
+    }
+
+    private func type(_ words: String) {
+        let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
+        waitFor(box, 30).tap()
+        box.typeText(words)
     }
 
     private func hold(_ dx: CGFloat, _ dy: CGFloat) {

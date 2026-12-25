@@ -18,7 +18,7 @@ class RiderUITestCase: XCTestCase {
     // MARK: - Helpers
 
     /// Welcome → developer sign-in → character → bike → location, as a new rider.
-    func signInAsNewRider(at location: CLLocation, as subject: String = "ui-\(UUID().uuidString.prefix(8).lowercased())") {
+    func signInAsNewRider(at location: CLLocation, as subject: String = "ui-\(UUID().uuidString.prefix(8).lowercased())", bike: String = "UI test gravel") {
         #if targetEnvironment(simulator)
         XCUIDevice.shared.location = XCUILocation(location: location)
         #endif
@@ -32,11 +32,24 @@ class RiderUITestCase: XCTestCase {
         // How you move: Ride is chosen already; a rider goes on to a bike.
         tapOffCentre(waitFor(app.buttons["onboarding.activity.continue"], 30), dx: 0.1)
 
-        replaceText(in: waitFor(app.textFields["Bike name"], 30), with: "UI test gravel")
+        replaceText(in: waitFor(app.textFields["Bike name"], 30), with: bike)
         app.buttons["Gravel"].tap()
         tapOffCentre(app.buttons["Continue"], dx: 0.1)
 
         tapOffCentre(waitFor(app.buttons["Allow location"], 20), dx: 0.1)
+        allowSystemAlertIfShown()
+        waitFor(app.buttons["Search places"], 30)
+    }
+
+    /// A rider who is there already, with a character and a bike.
+    func signIn(as subject: String, at location: CLLocation) {
+        #if targetEnvironment(simulator)
+        XCUIDevice.shared.location = XCUILocation(location: location)
+        #endif
+        app.launch()
+        replaceText(in: waitFor(app.textFields["Developer subject"]), with: subject)
+        tapOffCentre(app.buttons["Developer sign in"], dx: 0.5)
+        if app.buttons["Allow location"].waitForExistence(timeout: 6) { app.buttons["Allow location"].tap() }
         allowSystemAlertIfShown()
         waitFor(app.buttons["Search places"], 30)
     }

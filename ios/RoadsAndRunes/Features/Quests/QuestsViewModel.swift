@@ -170,6 +170,18 @@ final class QuestDetailModel {
         }
     }
 
+    /// The new tiles the route goes through, for a quest that counts them.
+    private(set) var tiles: [MapTile] = []
+
+    func readTiles() async {
+        guard let route, !SealedQuest.isSealed(quest), quest.objectives.contains(where: \.wantsNewTiles),
+              let box = BoundingBox(along: route.path) else { return tiles = [] }
+        let resolution = container.session.config?.h3Resolution ?? ExplorationDefaults.h3Resolution
+        guard let read = try? await container.api.exploration(in: box), read.h3Resolution == resolution, self.route?.id == route.id else { return }
+        let known = Set(read.cells.filter { $0.state == .visited || $0.state == .explored }.map(\.h3))
+        tiles = MapTiles.new(along: route.path, known: known, resolution: resolution, indexing: container.cellIndexing)
+    }
+
     func retryRoute() async {
         route = nil
         routeState = .idle
