@@ -6,7 +6,7 @@ The newest build is **0.12.0 (20261225.0923)**, from commit `f46c81e`, on TestFl
 
 ## 1. Merge what is built
 
-- [x] #20 to #27, merged on 25 December 2026. The live server runs 0.12.0.
+- [x] #20 to #30, merged on 25 December 2026. The live server runs 0.13.0. The build on TestFlight is still 0.12.0 and works with it. The app's own 0.13.0 changes need a new build.
 - [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
@@ -26,6 +26,7 @@ It runs with development settings today: anyone with its address can make an acc
 - [ ] **First:** open the app on your own phone and check that you signed in with Apple. If you used "Developer sign in", tell Claude before anything changes: that sign-in stops working, and your progress belongs to it.
 - [ ] Production settings: `ENVIRONMENT=production`, developer sign-in off, `pledge` added to the flags so promises stay on.
 - [ ] One machine always awake (`min_machines_running = 1`), so nobody waits for it to start. This adds a little to the Fly bill.
+- [ ] **Credit in the Anthropic console.** It ran out on 25 December 2026, and until it is topped up the Pathfinder cannot read typed sentences. Its buttons still work. Turn on auto-reload before release.
 - [ ] A **monthly spending limit** in the Anthropic console. Every message to the Pathfinder costs you a little, and strangers will send them.
 - [ ] Know the free services behind it: map searches and places come from public OpenStreetMap servers, and routes outside England from a public Valhalla. Their fair-use rules suit a small number of players. A big launch needs our own.
 
