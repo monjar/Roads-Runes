@@ -667,6 +667,21 @@ What the App Store asks for before anyone else can install it. No migration. The
 
 Contract: `DELETE /users/me` is new.
 
+## 0.12.0 Routes that do it
+
+A planned ride has to do what it was planned for, and a player has to see what that is. No migration.
+
+- **Typed words are never ignored.** The main button sends what is in the box.
+- **A distance can belong to a place.** "20-30 km around Richmond Park and end at the station" is ridden in the park, in laps if need be, and then to the station.
+- **A ride to a creature defeats it**, and a quest's route does the quest: through enough new tiles, up enough hill, or round a loop, a square, a triangle or a zigzag that real streets can make. The ride says so: "Defeats the Lamp Sprite: 4 new tiles near it (needs 3)".
+- **Tiles are on the map.** Round a creature that wants new ones, along a ride that explores them, on a quest's page, and everywhere with **Show tiles**. New ones are orange, explored ones green, and a line says what a tile is.
+- **Every quest step says how it is done.**
+- **Shapes are judged kindly.** Any circuit that ends where it began is a loop. A creature asks for new tiles only where there are enough left, and never for a photo.
+
+Contract: a checkpoint's `around` and `osm`, a plan's `quarryId`, an option's `newTiles`, and the check kind `task`. All optional.
+
+**Gate outing:** plan a ride to a creature, ride it as drawn, and see it fall.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.

@@ -52,10 +52,10 @@ The app does not run on iPad, so there is no iPad slot to fill. The folder is no
 Tell the Pathfinder what you fancy, like "a 20 km loop with two nice cafes", and ride it. Then argue with it until the route is exactly how you want it.
 ```
 
-**Description** (2,061 / 4,000)
+**Description** (2,066 / 4,000)
 
 ```
-Roads & Runes turns the streets and lanes around you into a fantasy map. Ride, run or walk through the real world to clear the fog, finish quests, open chests and defeat creatures.
+Roads & Runes turns the streets and lanes around you into a fantasy map. Ride, run or walk through the real world to explore new ground, finish quests, open chests and defeat creatures.
 
 A QUEST AT YOUR FRONT DOOR
 Each quest is one plain sentence: where to go, how far it is and what it pays. Tap Start and follow the route. Your board is built from real places near you, and places you have used take a rest before they come back.
@@ -84,10 +84,10 @@ Roads & Runes needs an internet connection to plan rides and find quests. Quests
 Continued use of GPS running in the background can dramatically decrease battery life. Check that a route is safe and open to you, follow the rules of the road, and look at the screen only when you have stopped.
 ```
 
-**Keywords** (98 / 100 bytes). Words already in the name or subtitle need not be repeated.
+**Keywords** (100 / 100 bytes). Words already in the name or subtitle need not be repeated.
 
 ```
-cycling,cycle,route,planner,rpg,gps,explore,map,fantasy,adventure,gravel,walk,run,fog,fitness,loop
+cycling,cycle,route,planner,rpg,gps,explore,map,fantasy,adventure,gravel,walk,run,trail,fitness,loop
 ```
 
 | Field | Value |

@@ -20,8 +20,8 @@ haptics, and the phone and the Watch talking to each other. Those are for a ride
 | Major | A feature does not do what it says, or gets in the way of riding |
 | Minor | Wrong or untidy, and easy to ride past |
 
-**Status:** *fixed* means fixed in 0.9.3, unless it says 0.10, the new Pathfinder, or 0.11,
-quests and chests. *Open* has no release yet. "Test" names what fails if it comes back.
+**Status:** *fixed* means fixed in 0.9.3, unless it says 0.10, the new Pathfinder, 0.11,
+quests and chests, or 0.12, routes that do it. *Open* has no release yet. "Test" names what fails if it comes back.
 
 ## Riding
 
@@ -79,6 +79,9 @@ longer than 6.7 s.
 | P14 | Minor | The stops on the way are out of order, and one memorial is listed twice | In order, once each | Picture | Fixed in 0.10 |
 | P15 | Minor | A bounty that fails to plan from a quick start opens an empty planner | The bounty is still the destination | Code | Fixed in 0.10 |
 | P16 | Minor | The close button scrolls away | It stays | Pictures | Fixed in 0.10 |
+| P17 | Major | Type a wish and press Find rides without sending it: the words are ignored and any ride comes back | The words are obeyed | Reported from the phone; `testTypedWordsAreNeverIgnored` | Fixed in 0.12 |
+| P18 | Major | "20-30 km around the park, end at the station" is planned as 20 to 30 km in all, and never goes round the park | That distance inside the park, then the station | Reported from the phone; `test_pathfinder_tasks.py` | Fixed in 0.12 |
+| P19 | Major | "Plan a route here" on a creature leads past it and does nothing that defeats it | A ride that defeats it | Reported from the phone; the test rides the plan and the creature falls | Fixed in 0.12 |
 
 ## Quests and chests
 
@@ -102,6 +105,10 @@ longer than 6.7 s.
 | Q16 | Minor | A quest dropped for being far too long still reaches the app, as expired | Never sent | First-journey test, 1 run in about 70; `test_simple_quests.py` | Fixed in 0.11 |
 | Q17 | Minor | A new rider's first board can hold two quests of 44 km: the limit is 1.8 times the 25 km every new rider starts with | A gentler first day, or a question about distance when a character is made | Board dealt on the South Bank | Open, a choice about balance |
 | Q18 | Minor | Finish a quest and tap Done: its page is still there, with "Start quest" on it | Back on the Quests list | Store pictures; `testStorePictures` | Fixed after 0.11.1 |
+| Q19 | Major | A creature asks for "3 new tiles", and nothing says what a tile is or shows one | Tiles on the map, and a line saying what they are | Reported from the phone; `testACreaturesTilesAreOnTheMapAndTheRideTakesThem` | Fixed in 0.12 |
+| Q20 | Major | A creature that wants a loop, a square or a triangle hardly ever falls: real streets do not make the shape strictly enough | Riding round a block counts | 10 places for each shape on real roads | Fixed in 0.12 |
+| Q21 | Major | A creature that wants "a photo and a note" cannot be defeated: the ride screen takes no photo for it | A note is enough | Code | Fixed in 0.12 |
+| Q22 | Minor | Quests say what to do but not how: "Pick up 3 pieces", "Ride 2.4 km of new roads", "in the fog" when there is no fog | A line under each step | `testEveryKindOfStepSaysHow` | Fixed in 0.12 |
 
 ## The rest of the app
 
