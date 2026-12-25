@@ -12,38 +12,65 @@ import XCTest
 final class MainFlowsUITests: RiderUITestCase {
     // MARK: - Quests
 
-    func testAcceptThenDetailsAndContinueFromTheCurrentQuestCard() throws {
-        signInAsNewRider(at: Self.rotherhithe)
-        tapTab("Quests")
-        tapOffCentre(waitFor(app.buttons.matching(identifier: "questRow").firstMatch, 90), dx: 0.9)
-
-        tapOffCentre(waitFor(app.buttons["quest.accept"]), dx: 0.12)
-        XCTAssertTrue(app.buttons["quest.plan"].waitForExistence(timeout: 20), "Accept did not accept the quest")
-
-        // Back on the list, the accepted quest is the current quest.
-        tapOffCentre(app.buttons["quest.back"], dx: 0.5)
-        tapOffCentre(waitFor(app.buttons["currentQuest.details"], 20), dx: 0.15)
-        XCTAssertTrue(app.buttons["quest.plan"].waitForExistence(timeout: 20), "Details did not open the quest")
-        tapOffCentre(app.buttons["quest.back"], dx: 0.5)
-
-        tapOffCentre(waitFor(app.buttons["currentQuest.continue"], 20), dx: 0.08)
-        XCTAssertTrue(app.buttons["planner.start"].waitForExistence(timeout: 90), "Continue did not open the quest route")
-        tapOffCentre(app.buttons["planner.close"], dx: 0.5)
-    }
-
-    func testBeginQuestOpensItsFixedRouteAndRides() throws {
+    /// One Start button (0.11.0): it takes the quest up and rides the route on the page.
+    func testStartQuestRidesTheRouteOnThePage() throws {
         signInAsNewRider(at: Self.rotherhithe)
         tapTab("Quests")
         tapOffCentre(waitFor(app.buttons.matching(identifier: "questRow").firstMatch, 90), dx: 0.05)
 
-        tapOffCentre(waitFor(app.buttons["quest.begin"]), dx: 0.9)
-        let start = waitFor(app.buttons["planner.start"], 90)
+        let start = waitFor(app.buttons["quest.start"], 30)
+        XCTAssertFalse(app.staticTexts["quest.storyText"].exists, "The story is read behind a tap")
+        let story = app.buttons["quest.story"]
+        scrollTo(story)
+        tapOffCentre(story, dx: 0.2)
+        XCTAssertTrue(app.staticTexts["quest.storyText"].waitForExistence(timeout: 5), "Read story did not open it")
+        tapOffCentre(start, dx: 0.9)
+        rideAndSave()
+
+        // Back where the ride began: the quest, now in hand.
+        XCTAssertTrue(waitFor(app.buttons["quest.start"], 30).isEnabled)
+        scrollTo(app.buttons["quest.abandon"])
+        XCTAssertTrue(app.buttons["quest.abandon"].exists, "The ride did not take the quest up")
+        app.swipeDown(velocity: .fast)
+        tapOffCentre(waitFor(app.buttons["quest.back"]), dx: 0.5)
+
+        // It is the current quest; the card opens it, and its button rides it again.
+        tapOffCentre(waitFor(app.buttons["currentQuest.open"], 20), dx: 0.15)
+        tapOffCentre(waitFor(app.buttons["quest.back"], 20), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["currentQuest.start"], 20), dx: 0.08)
+        rideAndSave()
+    }
+
+    /// "Change route" opens the Pathfinder on the quest's own route.
+    func testChangeRouteOpensTheQuestsRoute() throws {
+        signInAsNewRider(at: Self.rotherhithe)
+        tapTab("Quests")
+        tapOffCentre(waitFor(app.buttons.matching(identifier: "questRow").firstMatch, 90), dx: 0.9)
+        tapOffCentre(waitFor(app.buttons["quest.change"], 30), dx: 0.2)
+        waitFor(app.buttons["planner.start"], 90)
         let reply = app.descendants(matching: .any).matching(identifier: "planner.reply").firstMatch
         XCTAssertTrue(reply.label.hasPrefix("This is your quest's route"), "The planner should open on the quest's own route, not '\(reply.label)'")
-        tapOffCentre(start, dx: 0.1)
-        allowSystemAlertIfShown()  // background location for the ride
+        tapOffCentre(app.buttons["planner.close"], dx: 0.5)
+    }
 
-        tapOffCentre(waitFor(app.buttons["ride.pause"], 30), dx: 0.5)
+    /// The tab is short: three new quests at most until more are asked for, the rest under More.
+    func testTheQuestsTabShowsAFewAndTheRestIsUnderMore() throws {
+        signInAsNewRider(at: Self.rotherhithe)
+        tapTab("Quests")
+        waitFor(app.buttons.matching(identifier: "questRow").firstMatch, 90)
+        XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "questRow").count, 3)
+        let more = app.buttons["quests.more"]
+        scrollTo(more)
+        tapOffCentre(more, dx: 0.7)
+        XCTAssertTrue(app.buttons["sealed.20"].waitForExistence(timeout: 10), "Sealed quests are not under More")
+        XCTAssertFalse(app.staticTexts["Party"].exists, "An empty Party section is shown")
+        tapOffCentre(app.buttons["questsMore.back"], dx: 0.5)
+        waitFor(app.buttons["quests.findMore"])
+    }
+
+    private func rideAndSave() {
+        allowSystemAlertIfShown()  // background location for the ride
+        tapOffCentre(waitFor(app.buttons["ride.pause"], 60), dx: 0.5)
         tapOffCentre(waitFor(app.buttons["ride.end"]), dx: 0.15)
         // A confirmation dialog's buttons may not carry their identifiers on every iOS:
         // the label is the fallback.
@@ -51,8 +78,6 @@ final class MainFlowsUITests: RiderUITestCase {
         let collect = app.buttons["summary.collect"]
         XCTAssertTrue(collect.waitForExistence(timeout: 90), "No Journey's end after the ride")
         tapOffCentre(collect, dx: 0.1)
-        // Back where the ride began: the quest, now in progress.
-        XCTAssertTrue(app.buttons["quest.continue"].waitForExistence(timeout: 30), "The ride did not hand back to its quest")
     }
 
     // MARK: - World
@@ -134,7 +159,8 @@ final class MainFlowsUITests: RiderUITestCase {
         signInAsNewRider(at: Self.paris)
         tapTab("Quests")
         XCTAssertTrue(app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 120), "No quests in Paris")
-        tapOffCentre(app.buttons["customAdventure"], dx: 0.7)
+        tapTab("World")
+        tapOffCentre(waitFor(app.buttons["world.plan"], 20), dx: 0.7)
         waitFor(app.buttons["planner.find"], 30)
         ridesCome(find: true)
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)
@@ -147,6 +173,9 @@ final class MainFlowsUITests: RiderUITestCase {
         tapTab("Journal")
         XCTAssertTrue(app.staticTexts["Journal"].waitForExistence(timeout: 20))
         tapTab("Character")
+        let riding = app.buttons["character.riding"]
+        scrollTo(riding)
+        tapOffCentre(riding, dx: 0.6)
         let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "UI test gravel")).firstMatch
         scrollTo(bike)
         tapOffCentre(bike, dx: 0.6)
@@ -178,6 +207,9 @@ final class MainFlowsUITests: RiderUITestCase {
         tapOffCentre(titles, dx: 0.7)
         XCTAssertTrue(app.buttons["title.level-1"].waitForExistence(timeout: 20), "A new character is not a Passer-by")
         XCTAssertTrue(app.staticTexts["Reach level 5."].exists, "A title still to earn does not say how")
+        let deeds = app.descendants(matching: .any)["character.deeds"]
+        for _ in 0..<8 where !deeds.exists { app.swipeUp() }
+        XCTAssertTrue(deeds.waitForExistence(timeout: 10), "The deeds are not with the titles")
         // The codex lives in the Journal; the sheet's door leads to the same pages.
         tapTab("Journal")
         tapOffCentre(waitFor(app.buttons["Codex"]), dx: 0.3)
@@ -193,8 +225,6 @@ final class MainFlowsUITests: RiderUITestCase {
         tapTab("Character")
         let runes = app.buttons["character.runes"]
         scrollTo(runes)
-        // The deeds sit just below the door to the runes.
-        XCTAssertTrue(app.descendants(matching: .any)["character.deeds"].waitForExistence(timeout: 10), "The sheet has no deeds")
         tapOffCentre(runes, dx: 0.7)
         XCTAssertTrue(app.descendants(matching: .any)["runes.slots"].waitForExistence(timeout: 20), "The runes screen has no slots")
         XCTAssertTrue(app.descendants(matching: .any)["runes.empty"].exists, "A new character holds a rune already")

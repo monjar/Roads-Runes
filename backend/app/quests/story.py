@@ -628,6 +628,7 @@ async def offer(
     if not candidates:
         return None
     ctx = await build_context(db, settings, user, character, latitude, longitude, None, activity)
+    ctx = replace(ctx, allow_rested=True)
     waiting = dict(character.story_waiting or {})
 
     step: StoryQuest | None = None
@@ -701,6 +702,7 @@ async def offer(
         title=_authored(step.title, generated.variables),
         description=_authored(words, generated.variables),
         narrative={
+            "summary": generated.narrative.get("summary"),
             "hook": _authored(words, generated.variables),
             "completion": _authored(authored.get("completion") or "", generated.variables) or None,
             "source": "story",

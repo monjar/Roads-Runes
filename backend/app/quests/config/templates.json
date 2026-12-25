@@ -1,5 +1,5 @@
 {
-  "_comment": "Quest templates. distanceKm / newTerritoryKm ranges are scaled by the rider profile. Narrative variants are deterministic fallbacks; an LLM may replace them when llm_narrative is enabled.",
+  "_comment": "Quest templates. distanceKm / newTerritoryKm ranges are scaled by the rider profile. Narrative variants are deterministic fallbacks; an LLM may replace them when llm_narrative is enabled. `summary` is the one plain sentence a quest is told in (0.11.0, docs/VOICE.md); titles and `narrative` are its story, read behind a tap. `open` lends a class's quest to everyone, as a quest for anyone.",
   "templates": [
     {
       "id": "EXPLORER_NEW_TERRITORY",
@@ -17,15 +17,16 @@
           35
         ]
       },
+      "summary": "{activityVerb} {newTerritoryKm} km of new roads",
       "objectives": [
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "{activityVerb} {newTerritoryKm} km of roads you have never travelled",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": true
         },
         {
           "type": "COMPLETE_DISTANCE",
-          "title": "Cover at least {distanceKm} km",
+          "title": "{activityVerb} at least {distanceKm} km",
           "required": false
         }
       ],
@@ -63,10 +64,12 @@
           35
         ]
       },
+      "summary": "Explore 3 places in the fog",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Enter three unexplored regions",
+          "title": "Reach all 3 places in the fog",
           "required": true,
           "count": 3
         }
@@ -102,6 +105,8 @@
         ],
         "requireUnexplored": true
       },
+      "summary": "{activityVerb} to {poiName}, somewhere green and new to you",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -140,6 +145,8 @@
         ],
         "newTerritoryFraction": 0.5
       },
+      "summary": "{activityVerb} a loop, half of it on new roads",
+      "open": true,
       "objectives": [
         {
           "type": "COMPLETE_DISTANCE",
@@ -148,7 +155,7 @@
         },
         {
           "type": "EXPLORE_DISTANCE",
-          "title": "Make more than half of it new territory",
+          "title": "Make half of it new roads",
           "required": true
         },
         {
@@ -185,6 +192,8 @@
         ],
         "requireUnexplored": true
       },
+      "summary": "{activityVerb} to {poiName}, a landmark new to you",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -223,17 +232,19 @@
           6
         ]
       },
+      "summary": "Join two places you know by new roads",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Pass through two regions you already know",
+          "title": "Pass through 2 places you know",
           "required": true,
           "count": 2,
           "explored": true
         },
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "Join them by {newTerritoryKm} km of unknown roads",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": true
         }
       ],
@@ -267,15 +278,17 @@
           5
         ]
       },
+      "summary": "Reach a place in the fog and come home by new roads",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_REGION",
-          "title": "Reach an unexplored region",
+          "title": "Reach the place in the fog",
           "required": true
         },
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "Come back by a different way ({newTerritoryKm} km new)",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": true
         },
         {
@@ -315,6 +328,8 @@
           400
         ]
       },
+      "summary": "{activityVerb} to the view at {poiName}",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -355,10 +370,12 @@
         ],
         "requiresGravel": true
       },
+      "summary": "Ride to the start of {poiName}, off the tarmac",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
-          "title": "Find the start of {poiName}",
+          "title": "Reach the start of {poiName}",
           "required": true,
           "radiusMeters": 80
         },
@@ -396,10 +413,11 @@
           70
         ]
       },
+      "summary": "Reach a place far into the fog",
       "objectives": [
         {
           "type": "VISIT_REGION",
-          "title": "Reach a region far beyond your map",
+          "title": "Reach the place in the fog",
           "required": true
         },
         {
@@ -442,6 +460,8 @@
         ],
         "requireUnexplored": true
       },
+      "summary": "{activityVerb} to the water at {poiName}",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -451,7 +471,7 @@
         },
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "{activityVerb} 3 km of new roads on the way",
+          "title": "{activityVerb} 2 km of new roads on the way",
           "required": false
         }
       ],
@@ -486,6 +506,8 @@
         ],
         "requireUnexplored": true
       },
+      "summary": "Visit {poiName}, a café in the fog",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -527,10 +549,11 @@
           10
         ]
       },
+      "summary": "Explore 4 places along the edge of the fog",
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Push the frontier in four places",
+          "title": "Reach all 4 places at the edge of the fog",
           "required": true,
           "count": 4
         }
@@ -564,10 +587,11 @@
           80
         ]
       },
+      "summary": "Take a long journey, much of it on new roads",
       "objectives": [
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "{activityVerb} {newTerritoryKm} km of unknown roads",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": true
         },
         {
@@ -602,10 +626,12 @@
           18
         ]
       },
+      "summary": "{activityVerb} to the old stones of {poiName}",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
-          "title": "Find {poiName}",
+          "title": "Reach {poiName}",
           "required": true,
           "radiusMeters": 60
         }
@@ -639,6 +665,7 @@
           60
         ]
       },
+      "summary": "Climb {elevationMeters} m on one ride",
       "objectives": [
         {
           "type": "REACH_ELEVATION",
@@ -675,6 +702,7 @@
           15
         ]
       },
+      "summary": "{activityVerb} to {poiName} and take a photo",
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -684,7 +712,7 @@
         },
         {
           "type": "PHOTO_LOCATION",
-          "title": "Stop safely and photograph {poiName}",
+          "title": "Stop safely and take a photo of {poiName}",
           "required": true
         },
         {
@@ -720,17 +748,18 @@
           16
         ]
       },
+      "summary": "Follow the route to a hidden viewpoint. Its name shows when you arrive",
       "objectives": [
         {
           "type": "VISIT_POI",
-          "title": "Find the high place the riddle points to",
+          "title": "Reach the hidden viewpoint",
           "required": true,
           "radiusMeters": 90,
           "hidden": true
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Name it in your journal",
+          "title": "Write a note about the view",
           "required": false
         }
       ],
@@ -767,10 +796,11 @@
           14
         ]
       },
+      "summary": "Follow the route to hidden water. Its name shows when you arrive",
       "objectives": [
         {
           "type": "VISIT_POI",
-          "title": "Reach the water the riddle describes",
+          "title": "Reach the hidden water",
           "required": true,
           "radiusMeters": 120,
           "hidden": true
@@ -802,6 +832,8 @@
           15
         ]
       },
+      "summary": "{activityVerb} to {poiName}, an odd thing worth a look",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -811,7 +843,7 @@
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Write down the oddest detail",
+          "title": "Write a note about it",
           "required": false
         }
       ],
@@ -843,10 +875,12 @@
           11
         ]
       },
+      "summary": "Reach 3 places that stand in a straight line",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Touch all three points of the line",
+          "title": "Reach all 3 places on the line",
           "required": true,
           "count": 3
         }
@@ -882,17 +916,18 @@
           6
         ]
       },
+      "summary": "Follow the route to a hidden old place. Its name shows when you arrive",
       "objectives": [
         {
           "type": "VISIT_POI",
-          "title": "Stand where the old ground is",
+          "title": "Reach the hidden old place",
           "required": true,
           "radiusMeters": 70,
           "hidden": true
         },
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "Take {newTerritoryKm} km of roads you have never travelled",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": false
         }
       ],
@@ -926,6 +961,8 @@
           240
         ]
       },
+      "summary": "Go the distance: one long journey, any way you like",
+      "open": true,
       "objectives": [
         {
           "type": "COMPLETE_DISTANCE",
@@ -1020,6 +1057,8 @@
           55
         ]
       },
+      "summary": "Keep riding for {durationMinutes} minutes",
+      "open": true,
       "objectives": [
         {
           "type": "RIDE_DURATION",
@@ -1028,7 +1067,7 @@
         },
         {
           "type": "COMPLETE_DISTANCE",
-          "title": "Cover {distanceKm} km while you do",
+          "title": "Ride {distanceKm} km",
           "required": false
         }
       ],
@@ -1063,6 +1102,8 @@
           160
         ]
       },
+      "summary": "Climb {elevationMeters} m on one {activityNoun}",
+      "open": true,
       "objectives": [
         {
           "type": "COMPLETE_CLIMB",
@@ -1071,7 +1112,7 @@
         },
         {
           "type": "RIDE_DURATION",
-          "title": "Stay with it for {durationMinutes} minutes",
+          "title": "Stay out for {durationMinutes} minutes",
           "required": false
         }
       ],
@@ -1101,6 +1142,7 @@
           16
         ]
       },
+      "summary": "Visit {poiName}, take a photo and write a note",
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1110,12 +1152,12 @@
         },
         {
           "type": "PHOTO_LOCATION",
-          "title": "Photograph it",
+          "title": "Take a photo of it",
           "required": true
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Write what the photograph misses",
+          "title": "Write a note about it",
           "required": true
         }
       ],
@@ -1152,6 +1194,8 @@
           15
         ]
       },
+      "summary": "Take a photo of the water at {poiName}",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1161,12 +1205,12 @@
         },
         {
           "type": "PHOTO_LOCATION",
-          "title": "Photograph the water",
+          "title": "Take a photo of the water",
           "required": true
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Note what it sounded like",
+          "title": "Write a note about how it sounds",
           "required": false
         }
       ],
@@ -1196,6 +1240,8 @@
           18
         ]
       },
+      "summary": "Stop at {poiName} and write a note about it",
+      "open": true,
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1205,12 +1251,12 @@
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Log the stop: what you had, who was there",
+          "title": "Write a note about your stop",
           "required": true
         },
         {
           "type": "PHOTO_LOCATION",
-          "title": "One photograph for the entry",
+          "title": "Take a photo",
           "required": false
         }
       ],
@@ -1243,20 +1289,21 @@
           40
         ]
       },
+      "summary": "Explore new roads and take a photo on the way",
       "objectives": [
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "Survey {newTerritoryKm} km of unrecorded road",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": true
         },
         {
           "type": "PHOTO_LOCATION",
-          "title": "Photograph one thing worth keeping",
+          "title": "Take a photo of something you like",
           "required": true
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Say whether it is worth doing again",
+          "title": "Write a note about the roads",
           "required": false
         }
       ],
@@ -1290,16 +1337,17 @@
           32
         ]
       },
+      "summary": "Visit 3 new places and write about the best one",
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Visit three unrecorded corners",
+          "title": "Reach all 3 new places",
           "required": true,
           "count": 3
         },
         {
           "type": "WRITE_NOTE",
-          "title": "One line about the best of them",
+          "title": "Write a note about the best one",
           "required": true
         }
       ],
@@ -1343,6 +1391,7 @@
           ]
         }
       },
+      "summary": "{activityVerb} anywhere you like. Only the distance counts",
       "objectives": [
         {
           "type": "COMPLETE_DISTANCE",
@@ -1380,6 +1429,7 @@
           12
         ]
       },
+      "summary": "{activityVerb} to {poiName}, somewhere green",
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1389,7 +1439,7 @@
         },
         {
           "type": "RETURN_TO_START",
-          "title": "Come back the way you did not go",
+          "title": "Come home another way",
           "required": false,
           "radiusMeters": 300
         }
@@ -1429,6 +1479,7 @@
           120
         ]
       },
+      "summary": "{activityVerb} up to the view at {poiName}",
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1482,10 +1533,11 @@
           ]
         }
       },
+      "summary": "{activityVerb} {newTerritoryKm} km of roads you have never been on",
       "objectives": [
         {
           "type": "EXPLORE_NEW_ROADS",
-          "title": "{activityVerb} {newTerritoryKm} km of roads you have never travelled",
+          "title": "{activityVerb} {newTerritoryKm} km of new roads",
           "required": true
         }
       ],
@@ -1518,6 +1570,7 @@
           10
         ]
       },
+      "summary": "{activityVerb} to {poiName} for a coffee, then home",
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1561,6 +1614,7 @@
           "count": 1
         }
       },
+      "summary": "Open the {objectName} at {objectPlace}",
       "objectives": [
         {
           "type": "OPEN_CHEST",
@@ -1598,16 +1652,17 @@
           "kind": "MONSTER"
         }
       },
+      "summary": "Defeat the {objectName} at {objectPlace}",
       "objectives": [
         {
           "type": "SLAY_MONSTER",
-          "title": "See off the {objectName} at {objectPlace}",
+          "title": "Defeat the {objectName} at {objectPlace}",
           "required": true,
           "radiusMeters": 150
         },
         {
           "type": "RETURN_TO_START",
-          "title": "Come home in one piece",
+          "title": "Return home",
           "required": false,
           "radiusMeters": 300
         }
@@ -1642,10 +1697,11 @@
           "count": 3
         }
       },
+      "summary": "Pick up 3 pieces on one journey",
       "objectives": [
         {
           "type": "COLLECT",
-          "title": "Gather three pieces on one outing",
+          "title": "Pick up 3 pieces on one journey",
           "required": true,
           "radiusMeters": 60
         }
@@ -1685,10 +1741,11 @@
           25
         ]
       },
+      "summary": "Explore 3 places in the fog",
       "objectives": [
         {
           "type": "VISIT_MULTIPLE_LOCATIONS",
-          "title": "Go into three patches of unread ground",
+          "title": "Reach all 3 places in the fog",
           "required": true,
           "count": 3
         }
@@ -1725,10 +1782,11 @@
           10
         ]
       },
+      "summary": "{activityVerb} to {poiName}",
       "objectives": [
         {
           "type": "VISIT_POI",
-          "title": "Stand at {poiName}",
+          "title": "Reach {poiName}",
           "required": true,
           "radiusMeters": 70
         }
@@ -1766,6 +1824,7 @@
           8
         ]
       },
+      "summary": "{activityVerb} to {poiName} and write a note there",
       "objectives": [
         {
           "type": "VISIT_POI",
@@ -1775,7 +1834,7 @@
         },
         {
           "type": "WRITE_NOTE",
-          "title": "Stop, and write down what is there",
+          "title": "Stop and write a note about it",
           "required": true
         }
       ],
@@ -1814,10 +1873,11 @@
           "lifeDays": 21
         }
       },
+      "summary": "Defeat the {objectName} at {objectPlace}",
       "objectives": [
         {
           "type": "SLAY_MONSTER",
-          "title": "See off the {objectName} at {objectPlace}",
+          "title": "Defeat the {objectName} at {objectPlace}",
           "required": true,
           "radiusMeters": 150
         }
@@ -1868,15 +1928,16 @@
           ]
         }
       },
+      "summary": "Carry something from {poiName} to {carryToName}",
       "objectives": [
         {
           "type": "CARRY",
-          "title": "From {poiName} to {carryToName}",
+          "title": "Go to {poiName}, then to {carryToName}",
           "required": true
         },
         {
           "type": "RETURN_TO_START",
-          "title": "Come home the other way",
+          "title": "Come home another way",
           "required": false,
           "radiusMeters": 300
         }
@@ -1913,10 +1974,11 @@
           6
         ]
       },
+      "summary": "{activityVerb} the shape of a triangle near {poiName}",
       "objectives": [
         {
           "type": "INSCRIBE_RUNE",
-          "title": "Cut Kenaz round {poiName}: a triangle",
+          "title": "{activityVerb} a triangle near {poiName} (Kenaz)",
           "required": true,
           "roadForm": "TRIANGLE",
           "rune": "kenaz"
@@ -1956,10 +2018,11 @@
           6
         ]
       },
+      "summary": "Stop at {poiName} and write a note there",
       "objectives": [
         {
           "type": "INSCRIBE_RUNE",
-          "title": "Write Ansuz at {poiName}: a few words, standing still",
+          "title": "Stop at {poiName} and write a note (Ansuz)",
           "required": true,
           "roadForm": "NOTE",
           "rune": "ansuz"
@@ -1997,6 +2060,7 @@
           6
         ]
       },
+      "summary": "Stop at {poiName} for five minutes",
       "objectives": [
         {
           "type": "INSCRIBE_RUNE",
@@ -2039,10 +2103,11 @@
           6
         ]
       },
+      "summary": "{activityVerb} the shape of a zigzag near {poiName}",
       "objectives": [
         {
           "type": "INSCRIBE_RUNE",
-          "title": "Cut Sowilo near {poiName}: a zigzag",
+          "title": "{activityVerb} a zigzag near {poiName} (Sowilo)",
           "required": true,
           "roadForm": "ZIGZAG",
           "rune": "sowilo"
@@ -2080,10 +2145,11 @@
           6
         ]
       },
+      "summary": "{activityVerb} the shape of a square near {poiName}",
       "objectives": [
         {
           "type": "INSCRIBE_RUNE",
-          "title": "Cut Dagaz round {poiName}: a square",
+          "title": "{activityVerb} a square near {poiName} (Dagaz)",
           "required": true,
           "roadForm": "SQUARE",
           "rune": "dagaz"
@@ -2116,6 +2182,7 @@
         },
         "lairNeed": 5
       },
+      "summary": "Visit 5 of the 7 tiles of the lair at {objectPlace}",
       "objectives": [
         {
           "type": "LAIR_VISIT",
@@ -2147,6 +2214,7 @@
       "objectiveRules": {
         "legendDamage": 300
       },
+      "summary": "Do {legendDamage} damage to {legendName} on one journey",
       "objectives": [
         {
           "type": "WOUND_BOSS",
@@ -2181,6 +2249,7 @@
           "bounty": true
         }
       },
+      "summary": "Defeat today's bounty, the {objectName} at {objectPlace}",
       "objectives": [
         {
           "type": "SLAY_MONSTER",
@@ -2205,13 +2274,28 @@
       "minLevel": 1,
       "weight": 1,
       "storyOnly": true,
-      "activities": ["RIDE", "RUN", "WALK"],
-      "objectiveRules": {"district": "home", "districtTiles": 10},
+      "activities": [
+        "RIDE",
+        "RUN",
+        "WALK"
+      ],
+      "objectiveRules": {
+        "district": "home",
+        "districtTiles": 10
+      },
+      "summary": "Explore {districtTiles} new tiles in {districtName}",
       "objectives": [
-        {"type": "DISTRICT_TILES", "title": "Explore {districtTiles} new tiles in {districtName}", "required": true}
+        {
+          "type": "DISTRICT_TILES",
+          "title": "Explore {districtTiles} new tiles in {districtName}",
+          "required": true
+        }
       ],
       "narrative": [
-        {"title": "Home Ground", "description": "{districtName} is where you ride the most. Explore {districtTiles} tiles of it you've never been on."}
+        {
+          "title": "Home Ground",
+          "description": "{districtName} is where you ride the most. Explore {districtTiles} tiles of it you've never been on."
+        }
       ],
       "completion": "{districtName} knows you a little better now!",
       "waitingReason": "Waiting for your first district. Go on a journey to find one."
@@ -2223,13 +2307,27 @@
       "minLevel": 1,
       "weight": 1,
       "storyOnly": true,
-      "activities": ["RIDE", "RUN", "WALK"],
-      "objectiveRules": {"edgeShare": 0.6},
+      "activities": [
+        "RIDE",
+        "RUN",
+        "WALK"
+      ],
+      "objectiveRules": {
+        "edgeShare": 0.6
+      },
+      "summary": "Go all the way round the edge of a district",
       "objectives": [
-        {"type": "DISTRICT_LOOP", "title": "Go round the edge of a district and back to where you started", "required": true}
+        {
+          "type": "DISTRICT_LOOP",
+          "title": "Go round the edge of a district and back to the start",
+          "required": true
+        }
       ],
       "narrative": [
-        {"title": "Beating the Bounds", "description": "Pick a district and go all the way round its edge in one loop, ending where you began."}
+        {
+          "title": "Beating the Bounds",
+          "description": "Pick a district and go all the way round its edge in one loop, ending where you began."
+        }
       ],
       "completion": "All the way round! Now you know where it starts and stops."
     },
@@ -2240,13 +2338,28 @@
       "minLevel": 1,
       "weight": 1,
       "storyOnly": true,
-      "activities": ["RIDE", "RUN", "WALK"],
-      "objectiveRules": {"district": "new", "districtPercent": 25},
+      "activities": [
+        "RIDE",
+        "RUN",
+        "WALK"
+      ],
+      "objectiveRules": {
+        "district": "new",
+        "districtPercent": 25
+      },
+      "summary": "Explore {districtPercent}% of a district you've never been to",
       "objectives": [
-        {"type": "DISTRICT_TILES", "title": "Explore {districtPercent}% of a district you've never been to", "required": true}
+        {
+          "type": "DISTRICT_TILES",
+          "title": "Explore {districtPercent}% of a district you've never been to",
+          "required": true
+        }
       ],
       "narrative": [
-        {"title": "The Next District", "description": "Somewhere next door is a district you've never been to. Go and explore {districtPercent}% of it."}
+        {
+          "title": "The Next District",
+          "description": "Somewhere next door is a district you've never been to. Go and explore {districtPercent}% of it."
+        }
       ],
       "completion": "A whole new district on your map!"
     },
@@ -2257,13 +2370,28 @@
       "minLevel": 1,
       "weight": 1,
       "storyOnly": true,
-      "activities": ["RIDE", "RUN", "WALK"],
-      "objectiveRules": {"walkKm": 2},
+      "activities": [
+        "RIDE",
+        "RUN",
+        "WALK"
+      ],
+      "objectiveRules": {
+        "walkKm": 2
+      },
+      "summary": "Take a slow walk of {walkKm} km",
       "objectives": [
-        {"type": "COMPLETE_DISTANCE", "title": "Walk {walkKm} km", "required": true, "activity": "WALK"}
+        {
+          "type": "COMPLETE_DISTANCE",
+          "title": "Walk {walkKm} km",
+          "required": true,
+          "activity": "WALK"
+        }
       ],
       "narrative": [
-        {"title": "Going Quiet", "description": "A rest day. Walk {walkKm} km, nice and slow, and look around."}
+        {
+          "title": "Going Quiet",
+          "description": "A rest day. Walk {walkKm} km, nice and slow, and look around."
+        }
       ],
       "completion": "A good, slow walk. Rest days count too."
     }

@@ -40,17 +40,23 @@ final class ScreenWalkUITests: RiderUITestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.4)).press(forDuration: 1.2)
         pause(2)
         snap("dropped pin")
+        // The pin's card, then the search still open behind it.
+        tap("Close")
+        tap("Close")
+        if tap("world.plan") { planner("custom") }
 
         tapTab("Quests")
         _ = app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 60)
         pages("quests", 7)
         if tap("questRow") {
-            _ = app.buttons["quest.begin"].waitForExistence(timeout: 40)
+            _ = app.buttons["quest.start"].waitForExistence(timeout: 40)
             pause(6)
             pages("quest", 4)
+            if tap("quest.story") { snap("quest story") }
             tap("quest.back")
         }
-        if tap("customAdventure") { planner("custom") }
+        if tap("quests.findMore") { pause(6); pages("quests, more found", 3) }
+        if tap("quests.more") { pause(1); pages("quests more", 6); tap("questsMore.back") }
     }
 
     func testBJournalAndCharacter() throws {
@@ -69,7 +75,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         pause(4)
         pages("journey", 4)
         tap("Back")
-        for id in ["character.levels", "character.gear", "character.runes", "character.titles", "character.look", "character.stall", "character.coins", "character.settings"] {
+        for id in ["character.levels", "character.skills", "character.gear", "character.runes", "character.titles", "character.stall", "character.riding", "character.coins", "character.settings"] {
             // From the top each time: a screen left half way hides what comes before it.
             tapTab("World")
             tapTab("Character")
@@ -119,8 +125,7 @@ final class ScreenWalkUITests: RiderUITestCase {
     /// Leaves the route, asks for a new one, and has the app closed under it mid-ride.
     func testDOffRouteAndClosed() throws {
         enter(keeping: true)
-        tapTab("Quests")
-        guard tap("customAdventure", 30), tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
+        guard tap("world.plan", 30), tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
         pause(2)
         tap("planner.start")
         allowSystemAlertIfShown()
@@ -183,6 +188,45 @@ final class ScreenWalkUITests: RiderUITestCase {
         tapTab("Journal")
         pause(4)
         snap("journal")
+    }
+
+    /// The World as it opens, and with every mark on it.
+    func testHEveryMark() throws {
+        // The switch is kept on the phone: start with it off, whatever the last run left.
+        app.launchArguments += ["-showEverything", "NO"]
+        enter()
+        snap("quests, chests and creatures")
+        guard tap("world.legend") else { return }
+        let everything = app.switches["legend.showEverything"].firstMatch
+        for _ in 0..<6 where !(everything.exists && everything.isHittable) { app.swipeUp() }
+        everything.switches.firstMatch.tap()
+        XCTAssertEqual(everything.value as? String, "1", "Show everything did not turn on")
+        tap("legend.done")
+        pause(3)
+        snap("every mark")
+    }
+
+    /// A quest from its page to the ride and back: the card of the quest in hand.
+    func testGQuestInHand() throws {
+        enter()
+        tapTab("Quests")
+        guard tap("questRow", 60), tap("quest.start", 40) else { return }
+        allowSystemAlertIfShown()
+        guard app.buttons["ride.pause"].waitForExistence(timeout: 60) else { missed.append("ride screen"); snap("no ride"); return }
+        snap("riding the quest")
+        ride(steps: 8, north: 0.0002, east: 0.0001)
+        endAndSave()
+        _ = app.buttons["summary.collect"].waitForExistence(timeout: 60)
+        pages("summary", 3)
+        tap("summary.collect")
+        pause(4)
+        snap("quest in hand")
+        tap("quest.back")
+        pause(2)
+        snap("quests with one in hand")
+        tapTab("World")
+        pause(2)
+        snap("world with a quest")
     }
 
     /// Location turned off for the app, before the run:

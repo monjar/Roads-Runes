@@ -33,6 +33,7 @@ public struct WatchIdleInfo: Codable, Hashable, Sendable {
     /// A quest the rider has taken and can start from the wrist.
     public struct StartableQuest: Codable, Hashable, Identifiable, Sendable {
         public var id: UUID
+        /// What it asks, in one plain sentence (0.11.0).
         public var title: String
         /// A `GameIcon` raw name.
         public var icon: String?
@@ -202,7 +203,7 @@ public extension WatchIdleInfo {
                     guard let position, let next else { return nil }
                     return GeoMath.distance(position, next)
                 }()
-                return StartableQuest(id: quest.id, title: quest.title, icon: questIcon(quest), distanceMeters: meters)
+                return StartableQuest(id: quest.id, title: quest.sentence, icon: questIcon(quest), distanceMeters: meters)
             }
         return WatchIdleInfo(
             streakDays: character?.streakDays ?? 0,

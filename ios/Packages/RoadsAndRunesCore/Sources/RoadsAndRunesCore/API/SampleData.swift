@@ -120,9 +120,9 @@ public enum SampleData {
     public static let sampleQuest = Quest(
         id: questId, questType: "EXPLORE_REGION", characterClass: .explorer, templateId: "EXPLORER_NEW_TERRITORY",
         title: "Beyond the Water", description: "Cross the river and find roads you have never ridden.",
-        narrative: QuestNarrative(hook: "The far bank is unmapped in your journal.", completion: "New lines appear on the map."),
+        narrative: QuestNarrative(summary: "Ride to Old Station on 5 km of new roads", hook: "The far bank is unmapped in your journal.", completion: "New lines appear on the map."),
         difficulty: .moderate, recommendedDistanceKm: 28, estimatedDurationMinutes: 120, baseXP: 350, status: .available,
-        origin: origin, objectives: sampleObjectives, rewards: QuestRewards(xp: 350, items: [], titles: []), createdAt: referenceDate
+        origin: origin, objectives: sampleObjectives, rewards: QuestRewards(xp: 350, ac: 60, items: [], titles: []), createdAt: referenceDate
     )
 
     // MARK: Route

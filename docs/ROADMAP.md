@@ -639,7 +639,20 @@ Contract: `/plans` is new, behind the flag `pathfinder`. `/routes/generate` stay
 
 ## 0.11.0 Simpler quests and chests
 
-Planned. Nothing opened or finished lately comes back, every quest is one plain sentence, and each is listed once.
+Two months of riding found the same chests and quests coming back, told in riddles, on screens that showed everything at once. No migration.
+
+- **Nothing comes back too soon.** A chest's place rests 30 days, a kind of quest 14, a quest's place 30. With nowhere rested nearby there are fewer chests, not the same one.
+- **One sentence each:** what to do, how far, how many coins. The title is a small line, and the story waits behind a tap. Titles and stories are as they were.
+- **One Start button** in place of Accept, Start, Plan route and Continue. It rides the route on the page; Change route opens the Pathfinder.
+- **Goals fit their route.** Every goal can be met by riding the quest's own route, longer quests pay more, and one whose road turns out far too long is swapped before you see it.
+- **The Quests tab** shows the quest in hand, up to three new ones and one story step, each once. The bounty, sealed quests, the week's notice, the festival, the story so far and finished quests are under More. Empty sections are not shown.
+- **The World map** shows quests, chests and creatures. Rune stones (until one is in reach), lairs, hidden places, rune shapes, district names and the arrow to the fog come with **Show everything**, off by default.
+- **Character** has one level bar and a row for each thing. The class level is beside the skills it opens. Look is in Gear, deeds are with titles, and the Codex is in the Journal.
+- **On the Watch:** Next up names a quest by its sentence.
+
+Contract: `narrative.summary` is new and `rewards.ac` is always sent. An older app ignores the first; a newer app on an older server says the quest's first goal and its XP.
+
+**Gate outings:** a week of opening the app, to see whether the board feels new; a quest ridden from Start quest without touching the planner.
 
 ## 1.0 The long way round
 

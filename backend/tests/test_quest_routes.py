@@ -257,6 +257,29 @@ def test_a_route_does_not_go_back_to_what_is_done():
 
 
 @pytest.mark.anyio
+async def test_a_dropped_quest_costs_the_shared_engine_one_more_route_not_two(
+    app, explorer_client: AsyncClient, settings, monkeypatch
+):
+    """The board is dealt twice when a quest leaves unseen, and each time used to draw its own two."""
+    from app.routing import service as routing
+    from app.routing.engine import SyntheticRouter
+
+    drawn: list[str] = []
+
+    def first_one_is(quest, route):
+        drawn.append(quest.template_id)
+        return len(drawn) == 1
+
+    monkeypatch.setattr(routing, "_too_far", first_one_is)
+    monkeypatch.setattr(settings, "routing_engine", "valhalla")
+    app.state.router = SyntheticRouter()
+    board = (await explorer_client.get("/quests", params={"latitude": ORIGIN[0], "longitude": ORIGIN[1]})).json()
+    routed = [q["templateId"] for q in board["items"] if q["suggestedRouteId"]]
+    assert len(drawn) == 3 and sorted(routed) == sorted(drawn[1:])
+    assert len(board["items"]) == 3
+
+
+@pytest.mark.anyio
 async def test_on_the_shared_engine_the_board_routes_two_quests_and_waits_its_turn(
     app, explorer_client: AsyncClient, settings, monkeypatch
 ):

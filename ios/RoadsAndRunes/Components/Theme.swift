@@ -315,6 +315,8 @@ struct InkPillButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(selected ? Theme.Colors.ink : Theme.Colors.surface, in: Capsule())
+            // On a card of its own colour it read as plain text (docs/BUGS.md, A9).
+            .overlay(Capsule().stroke(Theme.Colors.ink.opacity(selected ? 0 : 0.22), lineWidth: 1))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
             .dimmedWhenDisabled()
@@ -476,22 +478,6 @@ struct DiamondMarker: View {
             }
         }
         .frame(width: size, height: size)
-    }
-}
-
-/// "Moderate for you": difficulty judged against the rider's cycling profile.
-struct SuitabilityChip: View {
-    let difficulty: Difficulty
-    var forYou = true
-
-    var body: some View {
-        let raw = difficulty.rawValue
-        Text(forYou ? "\(raw.capitalized) for you" : raw.capitalized)
-            .font(Theme.Typography.captionStrong)
-            .foregroundStyle(Theme.Colors.difficulty(raw))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Theme.Colors.difficultyTint(raw), in: Capsule())
     }
 }
 

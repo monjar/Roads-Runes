@@ -20,7 +20,7 @@ haptics, and the phone and the Watch talking to each other. Those are for a ride
 | Major | A feature does not do what it says, or gets in the way of riding |
 | Minor | Wrong or untidy, and easy to ride past |
 
-**Status:** *fixed* means fixed in 0.9.3, unless it says 0.10, the new Pathfinder. *0.11* is
+**Status:** *fixed* means fixed in 0.9.3, unless it says 0.10, the new Pathfinder, or 0.11,
 quests and chests. *Open* has no release yet. "Test" names what fails if it comes back.
 
 ## Riding
@@ -83,18 +83,22 @@ longer than 6.7 s.
 
 | # | Severity | What happens | Expected | Evidence | Status |
 |---|---|---|---|---|---|
-| Q1 | Major | The same chest comes back. 30 chests in a month came from 10 or 11 places; from another start, one place was opened 13 times | A place rests | Played month; Snitch RR-5 | 0.11 |
-| Q2 | Major | The same quests come back: 13 to 21 kinds returned within 14 days | A kind rests | Played month | 0.11 |
-| Q3 | Major | Climbing quests cannot be finished on their own route: "Climb 343 m", on a route that climbs 177 | The goal fits the route | 168 quests for new riders: all 4 with a required climb fell short | 0.11 |
-| Q4 | Major | A route drawn as all new ground is kept while other rides cover it, so a new-ground quest can fail on its own route | It is drawn again | Played month: 52 to 75% credited | 0.11 |
-| Q5 | Major | The Quests tab lists each quest two or three times | Once | Pictures | 0.11 |
-| Q6 | Major | Quests are told in riddles: "Come back the way you did not go" | One plain sentence | Live quests for four classes | 0.11 |
-| Q7 | Major | The text says at least 13.5 km, the quest and its route say 12.0 | One number | Live quest | 0.11 |
+| Q1 | Major | The same chest comes back. 30 chests in a month came from 10 or 11 places; from another start, one place was opened 13 times | A place rests | Played month; Snitch RR-5 | Fixed in 0.11 |
+| Q2 | Major | The same quests come back: 13 to 21 kinds returned within 14 days | A kind rests | Played month | Fixed in 0.11 |
+| Q3 | Major | Climbing quests cannot be finished on their own route: "Climb 343 m", on a route that climbs 177 | The goal fits the route | 168 quests for new riders: all 4 with a required climb fell short | Fixed in 0.11 |
+| Q4 | Major | A route drawn as all new ground is kept while other rides cover it, so a new-ground quest can fail on its own route | It is drawn again | Played month: 52 to 75% credited | Fixed in 0.11 |
+| Q5 | Major | The Quests tab lists each quest two or three times | Once | Pictures | Fixed in 0.11 |
+| Q6 | Major | Quests are told in riddles: "Come back the way you did not go" | One plain sentence | Live quests for four classes | Fixed in 0.11 |
+| Q7 | Major | The text says at least 13.5 km, the quest and its route say 12.0 | One number | Live quest | Fixed in 0.11 |
 | Q8 | Major | Quests written together just after the server wakes lose Claude's words and fall back to stock lines | Each has its own | Live log; `test_llm_client.py` | Fixed |
-| Q9 | Minor | A 200 m errand and a 24.5 km ride both pay 157 XP | More for more | Picture | 0.11 |
-| Q10 | Minor | A new rider can be given 40 to 55 km quests, labelled by distance only | Sized to the rider | Live quests | 0.11 |
-| Q11 | Minor | The quest page explains ways it does not offer: "Quiet roads would be the loop again here" | Said only if useful | Picture | 0.11 |
+| Q9 | Minor | A 200 m errand and a 24.5 km ride both pay 157 XP | More for more | Picture | Fixed in 0.11 |
+| Q10 | Minor | A new rider can be given 40 to 55 km quests, labelled by distance only | Sized to the rider | Live quests | Fixed in 0.11 |
+| Q11 | Minor | The quest page explains ways it does not offer: "Quiet roads would be the loop again here" | Said only if useful | Picture | Fixed in 0.11 |
 | Q12 | Minor | The last line of a quest showed between its buttons | Hidden behind them | Picture | Fixed |
+| Q13 | Minor | The sixth quest on a new board is listed with its first guess, "Climb 450 m", on a route that climbs 103 | Its route's numbers | 203 quests for new riders; `test_simple_quests.py` | Fixed in 0.11 |
+| Q14 | Minor | "Come home another way" is listed as 186 m away, before the rider has left | No distance | Picture | Fixed in 0.11 |
+| Q15 | Minor | A quest dropped for being far too long can be replaced by itself, dropped again, and leave the board one short | Another quest | 800 boards dealt in the test world: 11 dropped a quest, 7 drew the same kind again, 4 came out short; `test_simple_quests.py` | Fixed in 0.11 |
+| Q16 | Minor | A quest dropped for being far too long still reaches the app, as expired | Never sent | First-journey test, 1 run in about 70; `test_simple_quests.py` | Fixed in 0.11 |
 
 ## The rest of the app
 
@@ -106,11 +110,11 @@ longer than 6.7 s.
 | A4 | Minor | Tab names are cut short; so is the line under the title on the welcome screen | Whole | Pictures | Fixed |
 | A5 | Minor | A Journal line stops at the first decimal point: "6." | The first sentence | Picture | Fixed |
 | A6 | Minor | Scrolling text shows through the clock on Quests and Journal | Hidden behind it | Pictures | Fixed |
-| A7 | Minor | The same on Character | Hidden behind it | Picture | Open |
+| A7 | Minor | The same on Character | Hidden behind it | Picture | Fixed in 0.11 |
 | A8 | Minor | The look you are wearing is greyed out, as if locked | Marked as worn | Picture | Fixed |
-| A9 | Minor | Buttons on the stall and in Gear look like plain text | They look like buttons | Pictures | Open |
-| A10 | Minor | "0 shapes · next at 1 shapes" | "1 shape" | Picture | Open |
-| A11 | Minor | District names are cut short beside "Yours" | Whole | Picture | Open |
+| A9 | Minor | Buttons on the stall and in Gear look like plain text | They look like buttons | Pictures | Fixed in 0.11 |
+| A10 | Minor | "0 shapes · next at 1 shapes" | "1 shape" | Picture | Fixed in 0.11 |
+| A11 | Minor | District names are cut short beside "Yours" | Whole | Picture | Fixed in 0.11 |
 | A12 | Minor | The quests board took 14 to 17 s with four riders at once; 4.8 s alone | A few seconds | Timed on this Mac | Open |
 | A13 | Critical | Open the app with no signal: the sign-in screen, or "create a character". No ride can be started | The rider's own World, ready to ride | `testENoSignal`, server not answering | Fixed in 0.10 |
 | A14 | Critical | Signal drops, or the server restarts, while the hourly sign-in is renewed: signed out for good | Still signed in; tried again later | `testOnlyARefusalEndsTheSession` | Fixed in 0.10 |
@@ -126,5 +130,5 @@ longer than 6.7 s.
 ## Doing it again
 
 - `backend/scripts/pathfinder_benchmark.py` asks the planner 40 things and scores the answers.
-- `backend/scripts/play_month.py` plays 30 days and counts what repeats.
+- `backend/scripts/play_month.py` plays 30 days and counts what repeats. In 0.11: 30 chests from 30 places, and no kind of quest back within 14 days, for all four classes.
 - `ios/RoadsAndRunesUITests/ScreenWalkUITests.swift` walks the app and keeps the pictures.

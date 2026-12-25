@@ -14,6 +14,12 @@ struct DistrictsSection: View {
             Text("A district is yours at 50% explored while you keep visiting. It pays coins every week.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            // The one here, when it is close to a milestone: "Rotherhithe is 47% explored. 3% to make it yours."
+            if let line = store.milestoneLine {
+                Text(line).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("districts.milestone")
+            }
             if let error = store.error, store.districts.isEmpty { ErrorLine(text: error) }
             if store.loaded, store.districts.isEmpty {
                 EmptyState(icon: .village, title: "No districts yet",
@@ -44,10 +50,12 @@ struct DistrictRow: View {
             PercentRing(percent: district.percent, tiles: district.exploredTiles, size: 46, yours: district.yours)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(district.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(1)
+                    Text(district.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     if district.yours { YoursBadge() }
                 }
-                Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
+                Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
             Spacer(minLength: 6)
             if district.yours {

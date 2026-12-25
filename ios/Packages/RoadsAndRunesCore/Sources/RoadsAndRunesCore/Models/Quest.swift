@@ -74,13 +74,17 @@ public struct Objective: Codable, Hashable, Identifiable, Sendable {
 }
 
 public struct QuestNarrative: Codable, Hashable, Sendable {
+    /// The one plain sentence it is told in (0.11.0); nil from an older server.
+    public var summary: String?
+    /// The story, read behind a tap.
     public var hook: String?
     public var completion: String?
     /// Who put the notice up, and one of their lines (0.6.2). Optional: an older
     /// server sends none.
     public var poster: QuestPoster?
 
-    public init(hook: String? = nil, completion: String? = nil, poster: QuestPoster? = nil) {
+    public init(summary: String? = nil, hook: String? = nil, completion: String? = nil, poster: QuestPoster? = nil) {
+        self.summary = summary
         self.hook = hook
         self.completion = completion
         self.poster = poster

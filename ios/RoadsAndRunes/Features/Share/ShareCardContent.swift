@@ -40,7 +40,7 @@ struct ShareCardContent: Equatable {
             characterName: character?.name ?? "A rider",
             characterClass: character?.characterClass ?? .explorer,
             title: character?.title.flatMap { $0.isEmpty ? nil : $0 },
-            classLine: character.map { LoreCopy.classLevel(className, $0.classLevel) },
+            classLine: character.map { "Level \($0.overallLevel) \(className)" },
             activity: activity,
             journeyLine: "\(activity.verb) · \(UnitFormatter(units: units).distance(meters: summary.ride.distanceMeters))",
             date: summary.ride.startedAt,

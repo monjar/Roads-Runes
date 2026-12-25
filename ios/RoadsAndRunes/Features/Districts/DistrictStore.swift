@@ -76,6 +76,6 @@ final class DistrictStore {
         districts.filter { $0.latitude != 0 || $0.longitude != 0 }.map { MapLabel(id: "district-\($0.id)", coordinate: $0.coordinate, text: $0.name) }
     }
 
-    /// Next up's district line: the one here, when it is near a milestone.
+    /// The district here, when it is near a milestone.
     var milestoneLine: String? { here.flatMap { DistrictCopy.nearMilestone($0) } }
 }

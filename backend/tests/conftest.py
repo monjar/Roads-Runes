@@ -55,6 +55,16 @@ def no_festival_today(monkeypatch):
     monkeypatch.setattr(story, "_festival_now", none)
 
 
+@pytest.fixture(autouse=True)
+def no_road_too_long(monkeypatch):
+    """The test world draws about one board in seventy with a quest whose road is far
+    too long, and a quest that leaves is not there to test. None is too long unless a
+    test says so (tests/test_simple_quests.py, tests/test_quest_routes.py)."""
+    from app.routing import service
+
+    monkeypatch.setattr(service, "TOO_FAR", float("inf"))
+
+
 @pytest.fixture
 async def engine(settings):
     # asyncpg connections belong to the event loop that opened them and every test runs in

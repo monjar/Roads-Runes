@@ -265,6 +265,7 @@ struct DeedsCard: View {
 
     private func format(_ value: Double, _ unit: String) -> String {
         let number = value >= 100 || value == value.rounded() ? "\(Int(value.rounded()).formatted())" : String(format: "%.1f", value)
-        return "\(number) \(unit)"
+        // "1 shape", not "1 shapes".
+        return "\(number) \(value == 1 && unit.count > 2 && unit.hasSuffix("s") ? String(unit.dropLast()) : unit)"
     }
 }

@@ -3,8 +3,6 @@ import RoadsAndRunesCore
 import SwiftUI
 
 struct XPBar: View {
-    /// A class name for a class level ("Explorer level 8"); nil for the overall level.
-    let title: String?
     let level: Int
     let xp: Int
     let floorXP: Int
@@ -22,7 +20,7 @@ struct XPBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title.map { LoreCopy.classLevel($0, level) } ?? "Level \(level)").font(Theme.Typography.captionStrong).foregroundStyle(foreground)
+                Text("Level \(level)").font(Theme.Typography.captionStrong).foregroundStyle(foreground)
                 Spacer()
                 Text(nextXP.map { "\(xp.formatted()) / \($0.formatted()) XP" } ?? "\(xp.formatted()) XP · max")
                     .font(Theme.Typography.captionStrong.monospacedDigit()).foregroundStyle(secondary)
@@ -33,18 +31,14 @@ struct XPBar: View {
 }
 
 /// Character sheet header (design 11b): class-coloured block with rings, the
-/// heraldic mark on cream, name, class and level, title, class XP.
+/// heraldic mark on cream, name, class, title, and one level bar (0.11.0). The class
+/// level lives beside the skills it opens (SkillsScreen).
 struct CharacterHeader: View {
     let character: Character
     /// The crest frame worn (0.9.0); nil is the crest alone.
     var crestFrame: String?
 
     private var color: Color { ClassStyle.color(character.characterClass) }
-
-    /// "Explorer level 6": the class and its level. Guild names belong to the Codex.
-    private var classLine: String {
-        LoreCopy.classLevel(ClassStyle.name(character.characterClass), character.classLevel)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -53,7 +47,7 @@ struct CharacterHeader: View {
                     .accessibilityIdentifier("character.crest")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(character.name).font(Theme.Typography.voice(30, relativeTo: .largeTitle)).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(classLine).font(Theme.Typography.text(14, .semibold))
+                    Text(ClassStyle.name(character.characterClass)).font(Theme.Typography.text(14, .semibold))
                     if let title = character.title {
                         TitleRibbon(title: title)
                             .accessibilityIdentifier("character.title")
@@ -83,30 +77,18 @@ struct CharacterHeader: View {
                     .padding(.top, 2)
                 }
             }
-            XPBar(
-                title: ClassStyle.name(character.characterClass),
-                level: character.classLevel,
-                xp: character.classXP,
-                floorXP: character.classLevelFloorXP,
-                nextXP: character.nextClassLevelXP,
-                fill: Theme.Colors.cream,
-                track: Theme.Colors.ink.opacity(0.25),
-                foreground: Theme.Colors.cream,
-                secondary: Theme.Colors.cream
-            )
             // The level opens what each level gives (0.7.2).
             NavigationLink { LevelsScreen() } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     XPBar(
-                        title: nil,
                         level: character.overallLevel,
                         xp: character.overallXP,
                         floorXP: character.overallLevelFloorXP,
                         nextXP: character.nextOverallLevelXP,
-                        fill: Theme.Colors.cream.opacity(0.7),
+                        fill: Theme.Colors.cream,
                         track: Theme.Colors.ink.opacity(0.25),
-                        foreground: Theme.Colors.cream.opacity(0.9),
-                        secondary: Theme.Colors.cream.opacity(0.9)
+                        foreground: Theme.Colors.cream,
+                        secondary: Theme.Colors.cream
                     )
                     HStack(spacing: 4) {
                         Text("What each level gives")
@@ -130,30 +112,6 @@ struct CharacterHeader: View {
                 RingPattern(color: Theme.Colors.cream, opacity: 0.12, step: 12).frame(width: 320, height: 320).offset(x: 40, y: -60)
             }
         )
-    }
-}
-
-/// Compact character chip for the World (design 9a): emblem, "Name · Explorer level 8", XP bar.
-struct CharacterChip: View {
-    let character: Character
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ClassEmblem(characterClass: character.characterClass, size: 32)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(character.name) · \(LoreCopy.classLevel(ClassStyle.name(character.characterClass), character.classLevel))")
-                    .font(Theme.Typography.text(13, .bold))
-                    .foregroundStyle(Theme.Colors.cream)
-                    .lineLimit(1)
-                ProgressTrack(fraction: character.classLevelProgress, fill: ClassStyle.lightColor(character.characterClass), track: Theme.Colors.inkSoft, height: 4)
-                    .frame(width: 110)
-            }
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 14)
-        .padding(.vertical, 6)
-        .background(Theme.Colors.ink, in: Capsule())
-        .shadow(color: Theme.Colors.ink.opacity(0.2), radius: 5, y: 3)
     }
 }
 
@@ -242,42 +200,6 @@ struct SkillRow: View {
         .accessibilityElement(children: .contain)
     }
 }
-
-/// A skill as a pill: filled in class colour when unlocked, dashed with the
-/// unlock level otherwise. Tapping an unlockable one spends the point.
-struct AbilityCard: View {
-    let state: AbilityState
-    var color: Color = Theme.Colors.sage
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if state.unlocked {
-                    Text(state.ability.name)
-                    if state.ability.maxRank > 1 { Text("\(state.rank)/\(state.ability.maxRank)").opacity(0.8) }
-                } else {
-                    Text("\(state.ability.name) · level \(state.ability.requiredClassLevel)")
-                }
-            }
-            .font(Theme.Typography.captionStrong)
-            .foregroundStyle(state.unlocked ? Theme.Colors.cream : (state.canUnlock ? Theme.Colors.terracottaDeep : Theme.Colors.muted))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(state.unlocked ? color : .clear, in: Capsule())
-            .overlay(
-                Capsule().strokeBorder(
-                    state.unlocked ? .clear : (state.canUnlock ? Theme.Colors.terracotta : Theme.Colors.hatch),
-                    style: StrokeStyle(lineWidth: 1.5, dash: state.unlocked || state.canUnlock ? [] : [4, 3])
-                )
-            )
-        }
-        .buttonStyle(.pressable)
-        .disabled(!state.canUnlock)
-        .accessibilityLabel("\(state.ability.name). \(state.ability.description)")
-    }
-}
-
 
 /// "◎ 120": the purse, wherever the character is shown.
 struct CoinPill: View {

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from app.inventory import deeds
 from app.lore.voice import CELEBRATION_KEYS, LABELS, prose, violations
-from app.quests import narrative, week
+from app.quests import week
 
 APP = Path(__file__).parent.parent / "app"
 ALLOWLIST = json.loads((APP / "lore" / "config" / "voice_allowlist.json").read_text())["allow"]
@@ -56,9 +56,12 @@ def test_the_allowlist_only_names_lines_that_still_exist():
     assert not stale, stale
 
 
-def test_the_composed_paragraph_keeps_the_voice():
-    for line in [*narrative.CLASS_LINES.values(), *narrative.EFFORT_LINES.values()]:
-        assert not violations(line), line
+def test_every_quests_sentence_keeps_the_voice():
+    from app.quests.templates import all_templates
+
+    for template in (t for t in all_templates() if not t.get("retired")):
+        for line in [template["summary"], *(o["title"] for o in template["objectives"])]:
+            assert not violations(line, glossary=True), line
 
 
 def test_the_servers_own_labels_keep_the_glossary():

@@ -184,6 +184,12 @@ struct GearScreen: View {
             bag(inventory, model: model)
             consumables(inventory, model: model)
             SectionHeader(title: "More")
+            // Your route ink, marker frame and crest frame (0.9.0), on a server that has them.
+            if inventory.look != nil || inventory.cosmetics != nil {
+                NavigationLink { LookScreen() } label: { GearLinkRow(title: "Look", icon: .inkSwirl) }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("gear.look")
+            }
             NavigationLink { StallScreen() } label: { GearLinkRow(title: "The stall", icon: .shop) }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("gear.stall")

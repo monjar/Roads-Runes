@@ -144,6 +144,21 @@ final class QuickStartCoordinator {
         }
     }
 
+    /// The quest page's one Start button (0.11.0): takes the quest up if it is new and
+    /// rides the route it shows. Without a route yet, it plans one first.
+    func ride(_ quest: Quest, on route: RouteOption?) async -> Bool {
+        guard let container, let route else { return await run(.quest(id: quest.id), autoStart: true) == .started }
+        guard !container.rideRecorder.isActive, !isStarting else { return false }
+        generation += 1
+        let mine = generation
+        request = .quest(id: quest.id)
+        bikeId = await defaultBike(container)
+        guard mine == generation else { return false }
+        plan = Plan(route: route, quest: quest, activity: Self.activity(of: quest, or: container.session.defaultActivity))
+        phase = .ready
+        return await startRide()
+    }
+
     /// Downloads the route, closes the card and starts the journey.
     func startRide() async -> Bool {
         if case .roam(let asked) = request { return await startRoam(asked) }

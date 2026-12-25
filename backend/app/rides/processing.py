@@ -42,7 +42,7 @@ from app.progression.engine import RideRewardInput, compute_ride_xp
 from app.progression.service import grant
 from app.quests import story, week
 from app.quests.models import QuestInstance, QuestObjective
-from app.quests.service import all_required_complete, completion_payload, quest_out
+from app.quests.service import all_required_complete, coins_for, completion_payload, quest_out
 from app.quests.state_machine import assert_transition
 from app.rides.models import Ride, RidePoint, RideRoute
 from app.rides.validation import CleanPoint, as_raw, check_cell_plausibility, validate_points
@@ -700,6 +700,7 @@ async def process_ride(db: AsyncSession, settings: Settings, ride_id: uuid.UUID)
                 new_cells=len(exploration.new_cells),
                 quest_completed=quest_completed,
                 quest_difficulty=quest.difficulty if quest else None,
+                quest_coins=coins_for(quest) if quest else None,
                 claims=[
                     {
                         "id": o.id,

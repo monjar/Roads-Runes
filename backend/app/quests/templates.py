@@ -65,6 +65,11 @@ def template_by_id() -> dict[str, dict[str, Any]]:
     return {t["id"]: t for t in all_templates()}
 
 
+def is_own(template: dict[str, Any], character_class: str) -> bool:
+    """Whether a template is this class's own, not everyone's nor lent by another."""
+    return template["characterClass"] == character_class.upper()
+
+
 def templates_for(
     character_class: str, class_level: int, unlocked: set[str] | None = None, activity: str = "RIDE"
 ) -> list[dict[str, Any]]:
@@ -75,8 +80,9 @@ def templates_for(
         # a story-only one is dealt by its arc and never on the board.
         if t.get("retired") or t.get("storyOnly"):
             continue
-        # A quest for anyone is a quest for this class too.
-        if t["characterClass"] not in (character_class.upper(), ANY_CLASS):
+        # A quest for anyone is a quest for this class too, and so is one another class
+        # lends out (`open`, 0.11.0): fifteen kinds could not fill a month without repeats.
+        if not is_own(t, character_class) and t["characterClass"] != ANY_CLASS and not t.get("open"):
             continue
         # A template written for bikes stays a bike quest unless it says otherwise.
         if activity.upper() not in t.get("activities", ["RIDE"]):

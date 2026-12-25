@@ -186,10 +186,10 @@ final class MapPreferencesStore {
         didSet { defaults.set(batteryMode.rawValue, forKey: "batteryMode") }
     }
 
-    /// The dashed "?" rings for places not yet found. A city has hundreds; some riders
-    /// want the map for the map.
-    var showMysteries: Bool {
-        didSet { defaults.set(showMysteries, forKey: "showMysteries") }
+    /// Every mark on the World map (0.11.0). Off, it shows quests, chests and creatures;
+    /// on, also rune stones, lairs, hidden places, rune shapes ridden and district names.
+    var showEverything: Bool {
+        didSet { defaults.set(showEverything, forKey: "showEverything") }
     }
 
     /// How much of a ride is heard: nothing, chimes, or chimes and a voice. Chimes
@@ -200,7 +200,7 @@ final class MapPreferencesStore {
 
     init() {
         rideSound = RideSound(rawValue: defaults.string(forKey: "rideSound") ?? "") ?? .chimes
-        showMysteries = defaults.object(forKey: "showMysteries") as? Bool ?? true
+        showEverything = defaults.bool(forKey: "showEverything")
         mapStyle = MapStyle(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .adventure
         batteryMode = BatteryMode(rawValue: defaults.string(forKey: "batteryMode") ?? "") ?? .balanced
     }

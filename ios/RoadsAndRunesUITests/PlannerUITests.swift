@@ -56,7 +56,7 @@ final class PlannerUITests: RiderUITestCase {
 
         // Closed and opened again, the plan is as it was left.
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)
-        tapOffCentre(waitFor(app.buttons["customAdventure"], 30), dx: 0.7)
+        tapOffCentre(waitFor(app.buttons["world.plan"], 30), dx: 0.7)
         ridesCome()
         XCTAssertTrue(app.buttons["Remove 2 cafés"].waitForExistence(timeout: 10), "The plan was forgotten")
     }
@@ -151,8 +151,7 @@ final class PlannerUITests: RiderUITestCase {
 
     private func openEmptyPlanner() {
         signInAsNewRider(at: Self.rotherhithe)
-        tapTab("Quests")
-        tapOffCentre(waitFor(app.buttons["customAdventure"], 30), dx: 0.7)
+        tapOffCentre(waitFor(app.buttons["world.plan"], 30), dx: 0.7)
         waitFor(app.buttons["planner.find"], 30)
         pause(2)
     }

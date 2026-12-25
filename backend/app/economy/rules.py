@@ -74,6 +74,7 @@ def compute_ride_ac(
     new_cells: int,
     quest_completed: bool = False,
     quest_difficulty: str | None = None,
+    quest_coins: int | None = None,
     claims: list[dict[str, Any]] | None = None,
     extra_lines: list[ACLine] | None = None,
     coin_pct: dict[str, float] | None = None,
@@ -91,7 +92,8 @@ def compute_ride_ac(
     if new_cells > 0 and rules["newCell"] > 0:
         lines.append(ACLine("NEW_CELLS", new_cells * int(rules["newCell"]), {"cells": new_cells}))
     if quest_completed:
-        lines.append(ACLine("QUEST_COMPLETED", quest_ac(quest_difficulty), {"difficulty": quest_difficulty or "EASY"}))
+        coins = quest_ac(quest_difficulty) if quest_coins is None else quest_coins
+        lines.append(ACLine("QUEST_COMPLETED", coins, {"difficulty": quest_difficulty or "EASY"}))
     kinds = {"CHEST": "CHEST_OPENED", "COLLECTABLE": "COLLECTABLE", "MONSTER": "MONSTER_SLAIN"}
     for claim in claims or []:
         reward = int(claim.get("rewardAC", 0))

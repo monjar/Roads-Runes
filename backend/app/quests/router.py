@@ -11,6 +11,7 @@ from app.core.feature_flags import require_flag
 from app.core.pagination import Page, clamp_limit
 from app.core.schemas import Coordinate
 from app.quests import service, story
+from app.quests.models import QuestInstance
 from app.quests.schemas import (
     QuestCompleteRequest,
     QuestCompletion,
@@ -45,18 +46,36 @@ async def list_quests(
     activity: str | None = None,
 ) -> Page[QuestOut]:
     size = clamp_limit(limit)
-    if latitude is not None and longitude is not None and status in (None, "AVAILABLE"):
-        character = await get_character(db, user)
-        await service.ensure_available(db, settings, llm, user, character, latitude, longitude, activity=activity)  # type: ignore[arg-type]
-    rows = await service.list_quests(db, user, status, latitude, longitude, size)
-    if status in (None, "AVAILABLE", "ACCEPTED"):
+    rows: list[QuestInstance] = []
+    # Twice at most: a quest whose road turned out far too long leaves before it is
+    # seen, and another takes its place. The shared engine then draws only that one.
+    dropped = 0
+    for _ in range(2):
+        if latitude is not None and longitude is not None and status in (None, "AVAILABLE"):
+            character = await get_character(db, user)
+            await service.ensure_available(db, settings, llm, user, character, latitude, longitude, activity=activity)  # type: ignore[arg-type]
+        rows = list(await service.list_quests(db, user, status, latitude, longitude, size))
+        if status not in (None, "AVAILABLE", "ACCEPTED"):
+            break
         # The distance on the card is the distance of the route behind it, from here.
         origin = (
             Coordinate(latitude=latitude, longitude=longitude)
             if latitude is not None and longitude is not None
             else None
         )
-        await routing.settle_quest_routes(db, settings, engine, llm, user, list(rows), origin=origin)  # type: ignore[arg-type]
+        dropped = await routing.settle_quest_routes(
+            db,
+            settings,
+            engine,  # type: ignore[arg-type]
+            llm,  # type: ignore[arg-type]
+            user,
+            rows,
+            origin=origin,
+            on_shared=dropped or routing.PREFETCH_ON_SHARED_ENGINE,
+        )
+        if not dropped:
+            break
+        rows = [q for q in rows if not (q.narrative or {}).get("unseen")]
     return Page(items=[service.quest_out(q) for q in rows], nextCursor=None)
 
 

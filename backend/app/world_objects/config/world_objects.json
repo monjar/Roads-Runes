@@ -9,6 +9,7 @@
   "monsterRingScale": {"RIDE": 1.6, "RUN": 1.25, "WALK": 1.0},
   "rings": ["near", "walkable", "near", "anywhere", "walkable", "near", "anywhere", "walkable"],
   "expiryDays": 3,
+  "restDays": {"CHEST": 30, "COLLECTABLE": 10},
   "claimRadiusMeters": {"CHEST": 40, "COLLECTABLE": 30},
   "monsterNearMeters": 150,
   "tierWeights": [70, 25, 5],

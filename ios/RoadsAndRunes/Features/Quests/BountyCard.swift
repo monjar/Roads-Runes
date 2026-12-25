@@ -16,8 +16,13 @@ struct BountyCard: View {
                 EncounterGlyph(object: bounty, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
                     Eyebrow(text: "Today's bounty", color: Theme.Colors.terracottaDeep)
-                    Text(bounty.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                    Text(facts).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(2)
+                    // An elder is "the Drake of the Back Lane": a capital, and room for all of it.
+                    Text(bounty.name.prefix(1).uppercased() + bounty.name.dropFirst())
+                        .font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
+                        .multilineTextAlignment(.leading).lineLimit(2)
+                    Text(facts).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
