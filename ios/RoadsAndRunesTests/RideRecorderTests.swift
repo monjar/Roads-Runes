@@ -23,6 +23,7 @@ final class RideRecorderTests: XCTestCase {
         let recorder = container.rideRecorder
 
         await recorder.start(package: package, quest: quest, bikeId: SampleData.bikeId)
+        await recorder.opening?.value
         XCTAssertTrue(recorder.isActive)
         XCTAssertEqual(recorder.state, .active)
         XCTAssertNotNil(recorder.ride)
@@ -62,6 +63,7 @@ final class RideRecorderTests: XCTestCase {
         let package = try await container.api.routePackage(id: SampleData.routeId)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         recorder.pause()
         XCTAssertEqual(recorder.state, .paused)
         recorder.handle(fix: fix(package.route.path[0], at: 5))
@@ -79,13 +81,17 @@ final class RideRecorderTests: XCTestCase {
         let package = try await container.api.routePackage(id: SampleData.routeId)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         for (index, coordinate) in package.route.path.prefix(10).enumerated() {
             recorder.handle(fix: fix(coordinate, at: Double(index) * 10))
         }
         // Simulate a crash: the persisted state exists and needs recovery.
-        let saved = try XCTUnwrap(container.activeRideStore.load())
+        var saved = try XCTUnwrap(container.activeRideStore.load())
         XCTAssertTrue(saved.needsRecovery)
         XCTAssertEqual(saved.clientRideId, recorder.clientRideId)
+        // One thing done before the crash: it stays done, and is not asked for again.
+        let done = try XCTUnwrap(package.quest?.sortedObjectives.first?.id)
+        saved.completedObjectiveIDs = [done]
 
         let fresh = AppContainer(api: MockAPI(), inMemory: true)
         try fresh.activeRideStore.save(saved)
@@ -96,6 +102,8 @@ final class RideRecorderTests: XCTestCase {
         XCTAssertTrue(fresh.rideRecorder.isActive)
         XCTAssertEqual(fresh.rideRecorder.state, .active)
         XCTAssertEqual(fresh.rideRecorder.clientRideId, saved.clientRideId)
+        XCTAssertNotNil(fresh.rideRecorder.currentObjective)
+        XCTAssertNotEqual(fresh.rideRecorder.currentObjective?.id, done)
         fresh.rideRecorder.discard()
     }
 
@@ -136,6 +144,7 @@ final class RideRecorderTests: XCTestCase {
             generatedAt: Date()
         )
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         recorder.handle(fix: fix(here, at: 0))
         XCTAssertEqual(recorder.nearbyStop?.name, "The Watch House")
 
@@ -153,5 +162,62 @@ final class RideRecorderTests: XCTestCase {
             routePositionMeters: 0, detourMeters: 10, detourSeconds: 30, estimatedArrivalSeconds: 60,
             relevance: 1, requested: requested
         )
+    }
+
+    // MARK: Paused, and the screen locked (0.9.3)
+
+    /// The card says "resumes when you move". Nothing did: a rider who forgot Resume
+    /// after a café lost the rest of the ride.
+    func testAPausedRideResumesOnceTheRiderIsRidingAgain() async throws {
+        let container = AppContainer(api: MockAPI(), inMemory: true)
+        await container.session.bootstrap()
+        let recorder = container.rideRecorder
+        await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
+        func ride(_ metres: Double, _ second: Double, accuracy: Double = 5) {
+            let at = Coordinate(latitude: 51.49 + metres / 111_195, longitude: -0.04)
+            recorder.handle(fix: LocationFix(coordinate: at, timestamp: SampleData.referenceDate.addingTimeInterval(second), altitude: 10, horizontalAccuracy: accuracy, speed: 5))
+        }
+        for step in 0...10 { ride(Double(step) * 20, Double(step) * 4) }
+        recorder.pause()
+        let before = recorder.stats.distanceMeters
+
+        // Pottering about at the table, and one wild fix: still paused.
+        for step in 0..<20 { ride(200 + Double(step % 3) * 10, 60 + Double(step) * 4) }
+        ride(900, 141, accuracy: 120)
+        ride(205, 145)
+        XCTAssertEqual(recorder.state, .paused)
+        XCTAssertEqual(recorder.stats.distanceMeters, before)
+
+        // Riding off.
+        for step in 0...10 { ride(210 + Double(step) * 20, 200 + Double(step) * 4) }
+        XCTAssertEqual(recorder.state, .active)
+        XCTAssertGreaterThan(recorder.stats.distanceMeters, before + 100)
+    }
+
+    /// The clock on the ride screen stopped whenever the rider did.
+    func testTheClockRunsWhileStandingAndStopsWhenPaused() async throws {
+        let container = AppContainer(api: MockAPI(), inMemory: true)
+        await container.session.bootstrap()
+        let recorder = container.rideRecorder
+        await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
+        XCTAssertEqual(recorder.elapsedSeconds(at: Date().addingTimeInterval(60)), 0, "nothing to time before the first fix")
+        for step in 0...5 {
+            recorder.handle(fix: fix(Coordinate(latitude: 51.49 + Double(step) * 0.0002, longitude: -0.04), at: Double(step) * 5))
+        }
+        XCTAssertEqual(recorder.elapsedSeconds(at: Date().addingTimeInterval(60)), 85, accuracy: 2)
+        recorder.pause()
+        XCTAssertEqual(recorder.elapsedSeconds(at: Date().addingTimeInterval(60)), 25, accuracy: 0.1)
+        recorder.discard()
+    }
+
+    /// "Keep Only While Using" is the answer most people give, and it is enough: iOS
+    /// keeps a ride recording under the lock screen if the app asks it to.
+    func testARideRecordsUnderTheLockScreenWithEitherPermission() {
+        XCTAssertTrue(LocationService.recordsInBackground(.always))
+        XCTAssertTrue(LocationService.recordsInBackground(.whenInUse))
+        XCTAssertFalse(LocationService.recordsInBackground(.denied))
+        XCTAssertFalse(LocationService.recordsInBackground(.notDetermined))
     }
 }

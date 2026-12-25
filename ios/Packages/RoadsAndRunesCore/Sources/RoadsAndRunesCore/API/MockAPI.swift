@@ -18,23 +18,29 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     /// If set, the next call throws this error once.
     public var failNext: APIError?
     /// Every reroute asked for, in order, so a test can see what the ride sent.
-    public private(set) var rerouteRequests: [RerouteRequest] = []
+    public var rerouteRequests: [RerouteRequest] { lock.withLock { _rerouteRequests } }
     /// While set, reroutes fail with this (a planner that cannot be reached), however many are asked for.
     public var rerouteFailure: APIError?
     /// While true every call fails as a phone with no signal does, for the offline paths.
     public var offline = false
     /// Ride anywhere (0.9.2): every `worldAround` asked, a server still fetching places,
     /// and a refusal (the flag off, `FEATURE_DISABLED`) while set.
-    public internal(set) var aroundAsks: [WorldAroundAsk] = []
+    public var aroundAsks: [WorldAroundAsk] { lock.withLock { _aroundAsks } }
     public var aroundImporting = false
     public var aroundRefusal: APIError?
     /// `/config` as a test wants it (a flag off); the sample otherwise.
     public var configOverride: AppConfig?
     /// Every ride asked to be created and every completion sent, in order, for a test to read back.
-    public internal(set) var rideCreates: [RideCreate] = []
-    public internal(set) var rideCompletions: [RideComplete] = []
+    public var rideCreates: [RideCreate] { lock.withLock { _rideCreates } }
+    public var rideCompletions: [RideComplete] { lock.withLock { _rideCompletions } }
 
     let lock = NSLock()
+    // What was asked, written with the lock held and read (above) by taking it: a test
+    // reads them while a request is still being answered.
+    var _rerouteRequests: [RerouteRequest] = []
+    var _aroundAsks: [WorldAroundAsk] = []
+    var _rideCreates: [RideCreate] = []
+    var _rideCompletions: [RideComplete] = []
     var user: User
     var storedCharacter: Character?
     var storedRunes: RunesState = SampleData.sampleRunes
@@ -286,7 +292,7 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     /// `aroundImporting` stands in for a server still fetching places; every ask is counted.
     public func worldAround(near center: Coordinate, rideId: UUID?) async throws -> WorldAround {
         try await run {
-            self.aroundAsks.append(WorldAroundAsk(center: center, rideId: rideId))
+            self._aroundAsks.append(WorldAroundAsk(center: center, rideId: rideId))
             if let refusal = self.aroundRefusal { throw refusal }
             let objects = self.storedObjects.values.filter {
                 $0.status == .spawned && !$0.isLair && GeoMath.distance(center, $0.coordinate) <= 6000
@@ -579,7 +585,7 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     /// new route from the old one, and to follow it.
     public func reroute(routeId: UUID, _ request: RerouteRequest) async throws -> RouteOption {
         try await run {
-            self.rerouteRequests.append(request)
+            self._rerouteRequests.append(request)
             if let failure = self.rerouteFailure { throw failure }
             guard let original = self.storedRoutes[routeId], let end = original.path.last else { throw self.notFound("Route") }
             let steps = 10

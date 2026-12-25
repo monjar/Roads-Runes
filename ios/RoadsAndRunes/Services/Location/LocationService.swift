@@ -52,13 +52,19 @@ final class LocationService: NSObject {
         manager.requestAlwaysAuthorization()
     }
 
+    /// "While Using" is enough to go on recording with the screen locked, for a ride
+    /// begun with the app open (iOS shows its blue indicator).
+    static func recordsInBackground(_ authorization: Authorization) -> Bool {
+        authorization == .always || authorization == .whenInUse
+    }
+
     func startTracking(mode: BatteryMode) {
         guard live else {
             tracking = true
             return
         }
         apply(mode: mode)
-        manager.allowsBackgroundLocationUpdates = authorization == .always
+        manager.allowsBackgroundLocationUpdates = Self.recordsInBackground(authorization)
         manager.startUpdatingLocation()
         manager.startUpdatingHeading()
         tracking = true
@@ -116,6 +122,8 @@ final class LocationService: NSObject {
         case .denied, .restricted: authorization = .denied
         default: authorization = .notDetermined
         }
+        // The question is asked as the first ride starts: the answer is for that ride too.
+        if tracking { manager.allowsBackgroundLocationUpdates = Self.recordsInBackground(authorization) }
     }
 }
 

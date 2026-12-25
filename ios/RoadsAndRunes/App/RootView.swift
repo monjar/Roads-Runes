@@ -180,10 +180,11 @@ struct FloatingTabBar: View {
                                         .accessibilityLabel("A skill point to spend")
                                 }
                             }
-                        Text(tab.title).font(Theme.Typography.tab)
+                        Text(tab.title).font(Theme.Typography.tab).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(selected == tab ? Theme.Colors.cream : Theme.Colors.line)
-                    .padding(.horizontal, selected == tab ? 18 : 12)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 66)
                     .padding(.vertical, 8)
                     .background(selected == tab ? Theme.Colors.terracotta : .clear, in: Capsule())
                     // The whole slot takes the tap, not only the pill.

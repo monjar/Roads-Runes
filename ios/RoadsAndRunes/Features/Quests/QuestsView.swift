@@ -101,6 +101,7 @@ struct QuestsView: View {
                 }
             }
             .background(Theme.Colors.cream)
+            .statusBarBacking()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedQuest) { quest in QuestDetailView(quest: quest) }
             .navigationDestination(isPresented: $showingRunes) { RunesScreen() }
@@ -299,7 +300,7 @@ struct QuestDetailView: View {
                         }
                         HStack(spacing: 8) {
                             FactTile(value: formatter.distance(meters: model.route?.distanceMeters ?? quest.recommendedDistanceKm * 1000), label: "Distance")
-                            FactTile(value: formatter.duration(seconds: model.route.map { Double($0.estimatedDurationSeconds) } ?? Double(quest.estimatedDurationMinutes * 60)), label: "At your pace")
+                            FactTile(value: formatter.duration(seconds: model.route.map { Double($0.estimatedDurationSeconds) } ?? Double(quest.estimatedDurationMinutes * 60)), label: "Time")
                             FactTile(value: "\(quest.rewards.xp ?? quest.baseXP)", label: rewardLabel(quest), valueColor: Theme.Colors.sageDeep)
                         }
                         ForEach(Array(quest.rewards.rewardItems.enumerated()), id: \.offset) { _, item in
@@ -329,7 +330,14 @@ struct QuestDetailView: View {
         }
         actions(model)
             .padding(.horizontal, 20)
+            .padding(.top, 10)
             .padding(.bottom, 8)
+            // Solid, as on the planner: the last line of the quest showed between the buttons.
+            .background(Theme.Colors.cream.ignoresSafeArea())
+            .background(alignment: .top) {
+                LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 20).offset(y: -20).allowsHitTesting(false)
+            }
     }
 
     /// What the map is waiting for, or why it has no route: never a bare map and silence.

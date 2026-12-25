@@ -87,10 +87,7 @@ struct QuestScreen: View {
     }
 
     private var progressText: String {
-        let total = store.summary?.objectives.count ?? 0
-        guard total > 0 else { return "" }
-        let done = store.summary?.objectives.filter { $0.title != store.objectiveTitle }.count ?? 0
-        return "\(min(done + 1, total)) of \(total) objectives"
+        store.objectiveProgress.map { "\($0.number) of \($0.total) objectives" } ?? ""
     }
 
     private func split(_ distance: String) -> (value: String, unit: String) {

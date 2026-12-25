@@ -65,6 +65,7 @@ struct WelcomeView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.Colors.muted)
                 .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if Config.allowsAppleSignIn {
                 SignInWithAppleButton(.signIn) { request in

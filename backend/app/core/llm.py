@@ -94,18 +94,20 @@ class AnthropicLLM:
             config["format"] = {"type": "json_schema", "schema": schema}
         return config
 
-    def _unsupported(self, exc: Exception) -> bool:
+    def _unsupported(self, exc: Exception, sent: dict[str, Any]) -> bool:
         """Did the endpoint reject a parameter rather than the request?
 
         Both controls are recent, and the model is configurable, so a deployment
         can point at something that has neither. One rejection each is the cost of
-        finding out; after that the client stops sending it.
+        finding out; after that the client stops sending it. It is judged by what
+        this call `sent`: calls made together are each rejected, and the first one
+        back has already switched the parameter off for the rest.
         """
         message = str(exc)
-        if self._effort and "effort" in message:
+        if "effort" in sent and "effort" in message:
             self._effort = None
             return True
-        if self._structured and ("output_config" in message or "format" in message or "json_schema" in message):
+        if "format" in sent and ("output_config" in message or "format" in message or "json_schema" in message):
             self._structured = False
             return True
         return False
@@ -117,10 +119,11 @@ class AnthropicLLM:
             if not self._structured:
                 described = system + "\n\nRespond with a single JSON object only, matching this JSON Schema:\n"
                 described += json.dumps(schema)
+            sent = self._output_config(schema)
             try:
-                text = await self._call(described, user, self._output_config(schema))
+                text = await self._call(described, user, sent)
             except Exception as exc:  # noqa: BLE001 - a request must survive a bad model call
-                if self._unsupported(exc):
+                if self._unsupported(exc, sent):
                     continue
                 log.warning("llm_call_failed", model=self._model, error=str(exc))
                 return None
@@ -152,10 +155,11 @@ class AnthropicLLM:
     async def complete_json(self, system: str, user: str, schema_hint: str) -> dict[str, Any] | None:
         described = system + "\n\nRespond with a single JSON object only. Schema: " + schema_hint
         for _ in range(2):
+            sent = self._output_config(None)
             try:
-                text = await self._call(described, user, self._output_config(None))
+                text = await self._call(described, user, sent)
             except Exception as exc:  # noqa: BLE001
-                if self._unsupported(exc):
+                if self._unsupported(exc, sent):
                     continue
                 log.warning("llm_call_failed", model=self._model, error=str(exc))
                 return None

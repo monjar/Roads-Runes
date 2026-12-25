@@ -136,7 +136,9 @@ struct LookScreen: View {
                                     in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                     }
                     .buttonStyle(.pressable)
-                    .disabled(wearing != nil || worn)
+                    .disabled(wearing != nil)
+                    // Not disabled: that greyed out the very one you wear.
+                    .allowsHitTesting(!worn)
                     .accessibilityLabel("\(cosmetic.name)\(worn ? ", worn" : "")")
                     .accessibilityIdentifier("look.\(kind.prefix).\(CosmeticKind.bareId(cosmetic.itemId))")
                 }

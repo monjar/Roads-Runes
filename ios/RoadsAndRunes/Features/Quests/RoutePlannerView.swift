@@ -516,7 +516,12 @@ struct RoutePlannerView: View {
             .padding(.horizontal, 20)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            .background(LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+            // Solid behind the words: over a fade they were printed on top of the card below.
+            .background(Theme.Colors.cream.ignoresSafeArea())
+            .background(alignment: .top) {
+                LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 20).offset(y: -20).allowsHitTesting(false)
+            }
         }
     }
 
@@ -559,7 +564,7 @@ struct RouteDetailPanel: View {
             )
             HStack(spacing: 8) {
                 FactTile(value: formatter.distance(meters: route.distanceMeters), label: "Distance")
-                FactTile(value: formatter.duration(seconds: Double(route.estimatedDurationSeconds)), label: "At your pace")
+                FactTile(value: formatter.duration(seconds: Double(route.estimatedDurationSeconds)), label: "Time")
                 FactTile(value: formatter.elevation(meters: route.elevationGainMeters), label: "Climbing")
                 FactTile(value: "\(Int((route.surface.gravel + route.surface.trail) * 100))%", label: "Gravel")
             }

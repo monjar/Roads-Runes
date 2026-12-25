@@ -255,6 +255,14 @@ extension View {
         modifier(CardStyle(background: background, radius: radius))
     }
 
+    /// The page's cream behind the clock, on a page that scrolls under it with no
+    /// navigation bar: its text was printed over the time.
+    func statusBarBacking() -> some View {
+        overlay(alignment: .top) {
+            Theme.Colors.cream.ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false)
+        }
+    }
+
     /// The cream sheet that rises over a map: top corners rounded, soft shadow upwards.
     func sheetSurface() -> some View {
         background(Theme.Colors.cream, in: UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet, style: .continuous))

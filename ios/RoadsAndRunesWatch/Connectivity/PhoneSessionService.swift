@@ -102,7 +102,7 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
     /// One thing a message from the phone carries. An application context can
     /// carry two: the ride's last message and Next up beside it.
     enum Inbound {
-        case summary(WatchRouteSummary)
+        case summary(WatchRouteSummary, sentAt: Date?)
         case update(WatchNavigationUpdate)
         case objective(WatchObjectiveCompleted)
         case beat(WatchEncounterBeat)
@@ -110,16 +110,21 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
         case startResult(WatchStartResult)
         case idle(WatchIdleInfo)
         case units(String)
+        /// Next up with no ride beside it: the phone has none under way.
+        case noRide
     }
 
     /// What a message carries; a kind this build does not know, or cannot read, is passed over.
     static func read(_ message: [String: Any], logger: Logger? = nil) -> [Inbound] {
         var inbound: [Inbound] = []
-        if let idle = WatchMessages.idleInfo(from: message) { inbound.append(.idle(idle)) }
+        if let idle = WatchMessages.idleInfo(from: message) {
+            inbound.append(.idle(idle))
+            if message[WatchMessageKind.kindKey] == nil { inbound.append(.noRide) }
+        }
         if let kind = WatchMessages.kind(of: message) {
             do {
                 switch kind {
-                case .routeSummary: inbound.append(.summary(try WatchMessages.routeSummary(from: message)))
+                case .routeSummary: inbound.append(.summary(try WatchMessages.routeSummary(from: message), sentAt: WatchMessages.sentAt(from: message)))
                 case .navigationUpdate: inbound.append(.update(try WatchMessages.navigationUpdate(from: message)))
                 case .objectiveCompleted: inbound.append(.objective(try WatchMessages.objectiveCompleted(from: message)))
                 case .encounterBeat: inbound.append(.beat(try WatchMessages.encounterBeat(from: message)))
@@ -139,7 +144,7 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
     func apply(_ inbound: [Inbound], receivedAt: Date = Date()) {
         for item in inbound {
             switch item {
-            case .summary(let summary): store.apply(summary: summary, receivedAt: receivedAt)
+            case .summary(let summary, let sentAt): store.apply(summary: summary, sentAt: sentAt, receivedAt: receivedAt)
             case .update(let update): store.apply(update: update, receivedAt: receivedAt)
             case .objective(let event): store.apply(objective: event, receivedAt: receivedAt)
             case .beat(let beat): TurnHaptics.play(beat.beat)
@@ -147,6 +152,7 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
             case .startResult(let result): store.apply(startResult: result)
             case .idle(let idle): store.apply(idle: idle)
             case .units(let units): store.setUnits(raw: units)
+            case .noRide: store.phoneHasNoRide()
             }
         }
     }

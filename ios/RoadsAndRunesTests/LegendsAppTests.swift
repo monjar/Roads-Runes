@@ -59,6 +59,7 @@ final class LegendsAppTests: XCTestCase {
         api.setLegends(LegendsState(awake: legend))
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         XCTAssertEqual(recorder.legendOnMap?.id, legend.id)
         XCTAssertEqual(recorder.legendOnMap?.monster?.phase, 2)
         XCTAssertFalse(recorder.objectsOnMap.contains { $0.isLegend || $0.isLair })

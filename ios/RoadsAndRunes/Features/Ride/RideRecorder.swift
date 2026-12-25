@@ -195,6 +195,8 @@ final class RideRecorder {
         self.bikeId = bikeId
         self.title = self.quest == nil ? title : nil
         clientRideId = UUID()
+        // The last journey's is not this one's: its points would go to the wrong ride.
+        ride = nil
         startedAt = Date()
         course.reset()
         sequence = 0
@@ -214,32 +216,11 @@ final class RideRecorder {
         transition(to: .ready)
         let here = location.lastFix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= Self.freshStartSeconds ? $0.coordinate : nil }
         configureTrackers(for: package, start: location.lastFix?.coordinate ?? package?.route.path.first ?? package?.route.instructions.first?.coordinate)
-        if let package {
-            await loadEncounters(around: location.lastFix?.coordinate ?? package.route.path.first)
-            await loadUnfoundPlaces(for: package)
-        }
         audio.start()
-
         if location.authorization != .always { location.requestAlways() }
-        await health.requestAuthorization()
-        health.beginWorkout(startDate: startedAt, activity: self.activity)
         location.startTracking(mode: batteryMode)
         watch.configure(batteryMode: batteryMode)
-
-        let routeId = package?.route.id
-        persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: nil, questId: self.quest?.id, routeId: routeId, bikeId: bikeId, startedAt: startedAt, state: .active)
-        ride = try? await api.createRide(serverRide())
-        if let ride {
-            persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: ride.id, questId: self.quest?.id, routeId: routeId, bikeId: bikeId,
-                                         startedAt: startedAt, state: .active)
-        }
-        if let package {
-            await armFights(for: package, start: location.lastFix?.coordinate ?? package.route.path.first)
-        } else if let here {
-            // Ride anywhere with a fix in hand: the world round it now. Without one it
-            // comes with the first fix (`handle(fix:)`).
-            await loadRoamWorld(around: here)
-        }
+        persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: nil, questId: self.quest?.id, routeId: package?.route.id, bikeId: bikeId, startedAt: startedAt, state: .active)
 
         transition(to: .active)
         isActive = true
@@ -248,11 +229,71 @@ final class RideRecorder {
         if let package { analytics.track(.navigationStarted, properties: ["routeId": package.route.id.uuidString]) }
         sendWatchSummary()
         persist(force: true)
-        guard let package else { return }
-        // What the route has on it, said once before the first turn.
-        emit(.briefing(for: objectsOnMap, along: package.route.path), at: startedAt)
-        checkStartIsOnRoute()
+        if package != nil { checkStartIsOnRoute() }
+        opening = Task { [weak self] in await self?.open(package, around: here) }
     }
+
+    /// What a journey asks for once it is under way (0.9.3): Health, the server's ride,
+    /// and the world on the way. Start used to wait for all of it, so on a poor signal
+    /// the ride began a minute after the rider did.
+    @ObservationIgnored private(set) var opening: Task<Void, Never>?
+
+    private func open(_ package: RoutePackage?, around here: Coordinate?) async {
+        let journey = clientRideId
+        // On its own: the first time, Health asks a question, and the phone may be in a
+        // pocket before it is answered. Nothing else waits for that.
+        Task { [weak self] in
+            guard let self else { return }
+            await health.requestAuthorization()
+            guard journey == clientRideId, isActive else { return }
+            health.beginWorkout(startDate: startedAt, activity: activity)
+        }
+        await ensureServerRide()
+        guard journey == clientRideId, isActive else { return }
+        guard let package else {
+            // Ride anywhere with a fix in hand: the world round it now. Without one it
+            // comes with the first fix (`handle(fix:)`).
+            if let here, !roamWorldLoading, !roamWorldLoaded { await loadRoamWorld(around: here) }
+            return
+        }
+        await loadWorld(for: package, around: here ?? location.lastFix?.coordinate ?? package.route.path.first)
+        guard journey == clientRideId, isActive else { return }
+        sendWatchSummary()
+        persist(force: true)
+        // What the route has on it, said once before the first turn, not in the middle of it.
+        if stats.distanceMeters < Self.briefingWithinMeters {
+            emit(.briefing(for: objectsOnMap, along: package.route.path), at: startedAt)
+        }
+    }
+
+    /// Further along than this, what the route has on it is no longer news.
+    private static let briefingWithinMeters = 300.0
+
+    /// The chests, creatures, fights and unfound places of a planned route. Put in place
+    /// in one go, so a fix arriving meanwhile is never lost to a tracker about to be replaced.
+    /// Effort is damage: the phone follows a fight only when it has all it needs to be
+    /// fair to it (the constants, the sheet the ride was started with, and the ground
+    /// already read round the route). Missing any, the server's verdict tells it.
+    private func loadWorld(for package: RoutePackage, around start: Coordinate?) async {
+        let journey = clientRideId
+        guard let start else { return }
+        let loaded = await fetchEncounters(around: start)
+        let all = loaded.objects + [loaded.legend].compactMap { $0 }
+        let setup = await fightSetup(for: all, box: Self.box(of: package, with: start))
+        let places = await unfoundPlaces(for: package)
+        guard journey == clientRideId, isActive else { return }
+        // A bell worn (`SIGHT_M`) or Kenaz inscribed sights things further out.
+        encounterTracker = EncounterTracker(objects: all, activity: activity, fights: setup,
+                                            sightMeters: setup?.sheet.sightMeters ?? loaded.sheet?.sightMeters)
+        fightSetup = setup.map(FightSetupState.init)
+        objectsOnMap = loaded.objects.filter { $0.status == .spawned }
+        legendOnMap = loaded.legend
+        unfoundPlaces = places
+    }
+
+    /// Where a paused ride stands, and how many fixes in a row have been away from it.
+    @ObservationIgnored private var pausedAt: Coordinate?
+    @ObservationIgnored private var fixesClearOfPause = 0
 
     func pause() {
         // A new route being fetched is given up: it would be for where they stopped.
@@ -262,12 +303,26 @@ final class RideRecorder {
         }
         guard transition(to: .paused) else { return }
         stopRerouteTicker()
+        pausedAt = nil  // the first good fix from here on
+        fixesClearOfPause = 0
         // A stop by hand is the rider's own: standing counts again from the resume.
         idleWatch?.restart(at: fixClockNow)
         stillOutPrompt = false
         location.apply(mode: .endurance)
         sendWatchUpdate(force: true)
         persist(force: true)
+    }
+
+    /// Whether a paused rider has set off: two good fixes in a row, well clear of where
+    /// they stopped. One wild fix, or a walk to the counter, is not setting off.
+    private func ridingAgain(_ fix: LocationFix) -> Bool {
+        guard (fix.horizontalAccuracy ?? 0) <= 30 else { return false }
+        guard let stopped = pausedAt else {
+            pausedAt = fix.coordinate
+            return false
+        }
+        fixesClearOfPause = GeoMath.distance(stopped, fix.coordinate) >= 50 ? fixesClearOfPause + 1 : 0
+        return fixesClearOfPause >= 2
     }
 
     func resume() {
@@ -389,6 +444,10 @@ final class RideRecorder {
     // MARK: - Fix handling (spec §35, §36)
 
     func handle(fix: LocationFix) {
+        if isActive, state == .paused, ridingAgain(fix) {
+            resume()
+            show(notice: "You're moving: recording again.")
+        }
         guard isActive, state == .active || state == .offRoute || state == .rerouting else { return }
         var enriched = fix
         enriched.heartRate = lastHeartRate
@@ -482,19 +541,6 @@ final class RideRecorder {
     /// How far the chests, pieces and monsters round the start are looked for.
     static let encounterRadiusMeters = 8000.0
 
-    /// The chests, pieces and monsters around the start, for live feedback on the way.
-    /// With no signal they come from the last world loaded (0.7.2), minus anything
-    /// that has gone since; with signal they are kept there for next time.
-    private func loadEncounters(around coordinate: Coordinate?) async {
-        guard let coordinate else { return }
-        let loaded = await fetchEncounters(around: coordinate)
-        // A bell worn (`SIGHT_M`) or Kenaz inscribed sights things further out.
-        encounterTracker = EncounterTracker(objects: loaded.objects + [loaded.legend].compactMap { $0 }, activity: activity,
-                                            sightMeters: loaded.sheet?.sightMeters)
-        objectsOnMap = loaded.objects.filter { $0.status == .spawned }
-        legendOnMap = loaded.legend
-    }
-
     /// The world's things round a point and the legend awake, without touching the ride.
     private struct LoadedWorld {
         var objects: [WorldObject]
@@ -502,6 +548,9 @@ final class RideRecorder {
         var sheet: CharacterSheet?
     }
 
+    /// The chests, pieces and monsters around the start, for live feedback on the way.
+    /// With no signal they come from the last world loaded (0.7.2), minus anything
+    /// that has gone since; with signal they are kept there for next time.
     private func fetchEncounters(around coordinate: Coordinate) async -> LoadedWorld {
         let cached = worldCache.load()
         let sheet = ride?.loadout ?? session.character?.sheet ?? cached?.sheet
@@ -609,20 +658,12 @@ final class RideRecorder {
         return fresh.awake
     }
 
-    /// Effort is damage: the phone follows a fight only when it has all it needs to
-    /// be fair to it — the constants, the sheet the ride was started with, and the
-    /// ground already read round the route. Missing any, the ride says nothing of
-    /// fights and the reckoning tells the server's verdict.
-    private func armFights(for package: RoutePackage, start: Coordinate?) async {
-        guard let tracker = encounterTracker else { return }
+    /// The ground a planned route's fights are over: the route's, and the way to it.
+    private static func box(of package: RoutePackage, with start: Coordinate) -> BoundingBox {
         var box = package.mapRegion
-        if let start {
-            box.minLat = min(box.minLat, start.latitude); box.maxLat = max(box.maxLat, start.latitude)
-            box.minLon = min(box.minLon, start.longitude); box.maxLon = max(box.maxLon, start.longitude)
-        }
-        guard let setup = await fightSetup(for: tracker.objects, box: box) else { return }
-        fightSetup = FightSetupState(setup)
-        encounterTracker = EncounterTracker(objects: tracker.objects, activity: activity, fights: setup, sightMeters: setup.sheet.sightMeters)
+        box.minLat = min(box.minLat, start.latitude); box.maxLat = max(box.maxLat, start.latitude)
+        box.minLon = min(box.minLon, start.longitude); box.maxLon = max(box.maxLon, start.longitude)
+        return box
     }
 
     /// What the fights need over `box`: the constants, the sheet and the ground already
@@ -710,13 +751,13 @@ final class RideRecorder {
 
     /// Places near the route that the rider has not found, so passing one can be
     /// said at the time and not only read on the summary afterwards.
-    private func loadUnfoundPlaces(for package: RoutePackage) async {
+    private func unfoundPlaces(for package: RoutePackage) async -> [DiscoverySummary] {
         let box = package.mapRegion
         let centre = Coordinate(latitude: (box.minLat + box.maxLat) / 2, longitude: (box.minLon + box.maxLon) / 2)
         let reach = GeoMath.distance(centre, Coordinate(latitude: box.maxLat, longitude: box.maxLon)) + 300
         let asked = Set(package.pois.filter { $0.requested == true }.map(\.discoveryId))
         // The stops the rider asked for have their own card when they come up.
-        unfoundPlaces = await unfoundPlaces(around: centre, radiusMeters: min(20_000, reach), asked: asked)
+        return await unfoundPlaces(around: centre, radiusMeters: min(20_000, reach), asked: asked)
     }
 
     private func unfoundPlaces(around centre: Coordinate, radiusMeters: Double, asked: Set<UUID>) async -> [DiscoverySummary] {
@@ -981,6 +1022,13 @@ final class RideRecorder {
         handleOffRoute(update, from: here.coordinate, at: here.timestamp)
     }
 
+    /// The time out, for the clock on the screen: the totals only move when a fix comes,
+    /// and none come while the rider waits at a light.
+    func elapsedSeconds(at now: Date) -> Double {
+        guard lastFix != nil, stats.acceptedFixCount > 0, state != .paused, state != .completed else { return stats.elapsedSeconds }
+        return stats.elapsedSeconds + max(0, now.timeIntervalSince(lastFixReceivedAt))
+    }
+
     /// "Now", on the fixes' own clock: the time of the last one plus however long ago it came.
     private var fixClockNow: Date {
         guard let lastFix else { return Date() }
@@ -1144,7 +1192,11 @@ final class RideRecorder {
 
     private func ensureServerRide() async {
         guard ride == nil else { return }
-        ride = try? await api.createRide(serverRide())
+        let journey = clientRideId
+        let created = try? await api.createRide(serverRide())
+        // The journey may have ended meanwhile, and another begun.
+        guard journey == clientRideId, isActive, ride == nil else { return }
+        ride = created
         if let ride { persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: ride.id, questId: quest?.id, routeId: package?.route.id, bikeId: bikeId, startedAt: startedAt, state: state) }
     }
 
@@ -1306,7 +1358,8 @@ final class RideRecorder {
             completedObjectiveIDs: Array(completedObjectiveIDs), pendingObjectiveEvents: pendingObjectiveEvents,
             lastFix: lastFix, lastSegmentIndex: progress?.nearestSegmentIndex ?? 0, title: title, activity: activity.rawValue,
             game: encounterTracker?.gameState(quarryId: quarryId, fights: fightSetup),
-            roam: isRoaming ? true : nil
+            roam: isRoaming ? true : nil,
+            newTerritoryMeters: newTerritoryMeters
         )
         try? activeRideStore.save(snapshot)
         persistence.save()
@@ -1328,6 +1381,7 @@ final class RideRecorder {
         activity = saved.activity.flatMap(Activity.init(rawValue:)) ?? .ride
         statistics = RideStatistics(resuming: saved.stats)
         stats = statistics.snapshot
+        newTerritoryMeters = saved.newTerritoryMeters ?? 0
         completedObjectiveIDs = Set(saved.completedObjectiveIDs)
         pendingObjectiveEvents = saved.pendingObjectiveEvents
         sequence = persistence.pointCount(rideClientId: clientRideId)
@@ -1336,14 +1390,16 @@ final class RideRecorder {
         if let routeId = saved.routeId, let package = try? routePackages.load(routeId: routeId) {
             self.package = package
             quest = package.quest
-            configureTrackers(for: package, start: saved.lastFix?.coordinate ?? package.route.path.first)
-            exploration?.restore(visitedCells: saved.visitedCells, pendingUpload: saved.pendingCells)
+            // Home is where the ride began, not where the app closed.
+            let began = persistence.points(rideClientId: clientRideId).first.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) }
+            configureTrackers(for: package, start: began ?? package.route.path.first ?? saved.lastFix?.coordinate)
+            exploration?.restore(visitedCells: saved.visitedCells, pendingUpload: saved.pendingCells, newTerritoryMeters: saved.newTerritoryMeters ?? 0)
             progressTracker?.reset(toSegment: saved.lastSegmentIndex)
         } else if saved.isRoam {
             // Ride anywhere (0.9.2): no route to put back, but the tiles and the world round the rider.
             isRoaming = true
             configureTrackers(for: nil, start: saved.lastFix?.coordinate)
-            exploration?.restore(visitedCells: saved.visitedCells, pendingUpload: saved.pendingCells)
+            exploration?.restore(visitedCells: saved.visitedCells, pendingUpload: saved.pendingCells, newTerritoryMeters: saved.newTerritoryMeters ?? 0)
         }
         restoreGameLayer(saved)
         // A roam whose world was loaded before the crash carries on refreshing it from
@@ -1354,7 +1410,7 @@ final class RideRecorder {
         }
         if let rideId = saved.rideId, let serverRide = try? await api.ride(id: rideId) { ride = serverRide }
         location.startTracking(mode: batteryMode)
-        health.beginWorkout(startDate: Date())
+        health.beginWorkout(startDate: Date(), activity: activity)
         transition(to: .active)
         isActive = true
         // Standing still counts from the next fix after a crash (0.9.2).
@@ -1374,6 +1430,7 @@ final class RideRecorder {
         if let rideId = saved.rideId { ride = try? await api.ride(id: rideId) }
         statistics = RideStatistics(resuming: saved.stats)
         stats = statistics.snapshot
+        newTerritoryMeters = saved.newTerritoryMeters ?? 0
         pendingObjectiveEvents = saved.pendingObjectiveEvents
         quest = nil
         if let routeId = saved.routeId, let package = try? routePackages.load(routeId: routeId) {
@@ -1519,7 +1576,7 @@ final class RideRecorder {
         currentObjective = nil
         let origin = start ?? package?.route.path.first ?? Coordinate(latitude: 0, longitude: 0)
         if let quest = quest ?? package?.quest {
-            objectiveTracker = ObjectiveTracker(objectives: quest.objectives, start: origin)
+            objectiveTracker = ObjectiveTracker(objectives: quest.objectives, start: origin, completed: completedObjectiveIDs)
             currentObjective = objectiveTracker?.pendingObjectives.first
         }
         exploration = ExplorationRecorder(indexing: cellIndexing, resolution: session.config?.h3Resolution ?? ExplorationDefaults.h3Resolution, knownCells: knownCells,

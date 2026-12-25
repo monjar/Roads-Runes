@@ -12,6 +12,8 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     var created: [RideCreate] = []
     var completions: [RideComplete] = []
     var uploadedPoints: [RidePoint] = []
+    /// Called, and waited for, before a ride is made: a server slow to answer.
+    var whileMaking: (@MainActor () async -> Void)?
     /// What happens on the phone while the server is taking the end of a ride.
     var whileEnding: (@MainActor () async -> Void)?
 
@@ -104,6 +106,7 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func downloadRouteExport(id: UUID, format: RouteExportFormat) async throws -> URL { try await inner.downloadRouteExport(id: id, format: format) }
     func downloadRideExport(id: UUID, format: RideExportFormat) async throws -> URL { try await inner.downloadRideExport(id: id, format: format) }
     func createRide(_ request: RideCreate) async throws -> Ride {
+        await whileMaking?()
         try reach()
         created.append(request)
         return try await inner.createRide(request)
@@ -267,6 +270,7 @@ final class SyncServiceTests: XCTestCase {
         let quarry = UUID()
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: nil, bikeId: nil, activity: .run, quarryId: quarry)
+        await recorder.opening?.value
         for index in 0..<150 {
             let at = Coordinate(latitude: 51.49 + Double(index) * 0.0001, longitude: -0.04)
             recorder.handle(fix: LocationFix(coordinate: at, timestamp: SampleData.referenceDate.addingTimeInterval(Double(index) * 4), altitude: 10, horizontalAccuracy: 5, speed: 3))
@@ -281,6 +285,33 @@ final class SyncServiceTests: XCTestCase {
         XCTAssertEqual(api.completions.last?.points.count, kept)
         XCTAssertEqual(api.created.last?.quarryId, quarry)
         XCTAssertEqual(api.created.last?.activity, .run)
+    }
+
+    /// Start waited for the server's ride and the world on the way: on a poor signal the
+    /// ride began long after the rider did, and what they rode meanwhile was not kept.
+    func testARideStartsBeforeTheServerAnswers() async throws {
+        let api = FlakyAPI()
+        let container = AppContainer(api: api, inMemory: true)
+        await container.session.bootstrap()
+        let package = try await api.routePackage(id: SampleData.routeId)
+        let recorder = container.rideRecorder
+        var ridingWhileAsked: Bool?
+        var keptWhileAsked = 0
+        api.whileMaking = {
+            guard ridingWhileAsked == nil else { return }
+            ridingWhileAsked = recorder.isActive
+            for index in 0..<20 {
+                let at = Coordinate(latitude: 51.49 + Double(index) * 0.0001, longitude: -0.04)
+                recorder.handle(fix: LocationFix(coordinate: at, timestamp: Date().addingTimeInterval(Double(index) * 4), altitude: 10, horizontalAccuracy: 5, speed: 3))
+            }
+            keptWhileAsked = container.persistence.points(rideClientId: recorder.clientRideId).count
+        }
+        await recorder.start(package: package, quest: nil, bikeId: nil)
+        XCTAssertTrue(recorder.isActive)
+        await recorder.opening?.value
+        XCTAssertEqual(ridingWhileAsked, true)
+        XCTAssertGreaterThan(keptWhileAsked, 10)
+        XCTAssertNotNil(recorder.ride)
     }
 
     func testRideCompletionPollsSummary() async throws {
@@ -350,6 +381,7 @@ final class SyncServiceTests: XCTestCase {
         let package = try await api.routePackage(id: SampleData.routeId)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: package.quest, bikeId: nil)
+        await recorder.opening?.value
         for (index, point) in package.route.path.prefix(6).enumerated() {
             recorder.handle(fix: LocationFix(coordinate: point, timestamp: SampleData.referenceDate.addingTimeInterval(Double(index) * 20), altitude: 10, horizontalAccuracy: 5, speed: 5))
         }

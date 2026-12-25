@@ -229,11 +229,14 @@ async def stats(db: AsyncSession, user_id: uuid.UUID, resolution: int) -> Explor
             )
         ).all()
     )
-    distance_in_cells = await db.scalar(
-        select(func.coalesce(func.sum(UserExplorationCell.distance_inside_m), 0.0)).where(
-            UserExplorationCell.user_id == user_id
+    # What each ride found new, as its Journal entry says. The metres inside every tile
+    # (`distance_inside_m`) count the same road again each time it is ridden.
+    new_territory_m = await db.scalar(
+        select(func.coalesce(func.sum(Ride.processing_result["newTerritoryMeters"].as_float()), 0.0)).where(
+            Ride.user_id == user_id, Ride.status == "PROCESSED"
         )
     )
+    new_territory_km = round(float(new_territory_m or 0.0) / 1000, 1)
     ride_q = select(
         func.count(Ride.id),
         func.coalesce(func.sum(Ride.distance_meters), 0.0),
@@ -270,8 +273,9 @@ async def stats(db: AsyncSession, user_id: uuid.UUID, resolution: int) -> Explor
         cellsVisited=visited,
         cellsExplored=counts.get("EXPLORED", 0),
         cellsDiscovered=counts.get("DISCOVERED", 0),
-        newTerritoryKm=round(float(distance_in_cells or 0.0) / 1000, 1),
-        uniqueRoadsKm=round(float(distance_in_cells or 0.0) / 1000, 1),
+        newTerritoryKm=new_territory_km,
+        # Older builds show both tiles; roads are not told apart, so it is the same number.
+        uniqueRoadsKm=new_territory_km,
         regionsVisited=len(parents),
         questsCompleted=int(quests_done or 0),
         discoveriesFound=int(discoveries or 0),

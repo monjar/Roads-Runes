@@ -55,6 +55,7 @@ final class RideAnywhereAppTests: XCTestCase {
         let recorder = container.rideRecorder
 
         await recorder.startRoam(activity: .ride, bikeId: SampleData.bikeId)
+        await recorder.opening?.value
         XCTAssertTrue(recorder.isActive)
         XCTAssertTrue(recorder.isRoaming)
         XCTAssertEqual(recorder.state, .active)
@@ -93,7 +94,8 @@ final class RideAnywhereAppTests: XCTestCase {
         api.place([near], replacing: true)
         container.location.deliver(LocationFix(coordinate: start, timestamp: Date(), altitude: 10, horizontalAccuracy: 5, speed: 0))
         await container.rideRecorder.startRoam(activity: .walk, bikeId: nil)
-        XCTAssertTrue(container.rideRecorder.roamWorldLoaded)
+        await container.rideRecorder.opening?.value
+        await eventually("the world loaded") { container.rideRecorder.roamWorldLoaded }
         XCTAssertEqual(container.rideRecorder.objectsOnMap.map(\.id), [near.id])
         XCTAssertEqual(api.rideCreates.last?.activity, .walk)
         container.rideRecorder.discard()
@@ -108,6 +110,7 @@ final class RideAnywhereAppTests: XCTestCase {
         api.place([ahead], replacing: true)
         let recorder = container.rideRecorder
         await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
         ride(recorder, to: start)
         await eventually("the world loaded") { recorder.roamWorldLoaded }
         ride(recorder, from: start, meters: 800)
@@ -153,6 +156,7 @@ final class RideAnywhereAppTests: XCTestCase {
         let start = SampleData.origin
         let recorder = container.rideRecorder
         await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
         ride(recorder, to: start)
         await eventually("the world round the start loaded") { recorder.roamWorldLoaded }
         XCTAssertTrue(recorder.objectsOnMap.isEmpty)
@@ -184,6 +188,7 @@ final class RideAnywhereAppTests: XCTestCase {
         let start = SampleData.origin
         let recorder = container.rideRecorder
         await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
         ride(recorder, to: start)
         await eventually("the world loaded") { recorder.roamWorldLoaded }
         api.aroundRefusal = .server(code: "FEATURE_DISABLED", message: "That isn't switched on yet.", status: 403)
@@ -206,6 +211,7 @@ final class RideAnywhereAppTests: XCTestCase {
         await container.session.bootstrap()
         let recorder = container.rideRecorder
         await recorder.startRoam(activity: .ride, bikeId: nil)
+        await recorder.opening?.value
         // Fixes from now on: the journey ends at one of their times.
         base = Date()
         let start = SampleData.origin
@@ -238,6 +244,7 @@ final class RideAnywhereAppTests: XCTestCase {
         let package = try await container.api.routePackage(id: SampleData.routeId)
         let recorder = container.rideRecorder
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         for point in package.route.path.prefix(3) { ride(recorder, to: point) }
         let lastMoved = base.addingTimeInterval(clock)
         recorder.checkIdle(at: lastMoved.addingTimeInterval(61 * 60))
@@ -281,6 +288,7 @@ final class RideAnywhereAppTests: XCTestCase {
         XCTAssertTrue(container.rideRecorder.isRoaming)
         XCTAssertFalse(coordinator.isPresented)
         XCTAssertEqual(coordinator.phase, .idle)
+        await container.rideRecorder.opening?.value
         XCTAssertEqual(api.rideCreates.last?.activity, .run)
         XCTAssertNil(api.rideCreates.last?.routeId)
         container.rideRecorder.discard()
@@ -294,6 +302,7 @@ final class RideAnywhereAppTests: XCTestCase {
         let outcome = await coordinator.run(start, autoStart: true)
         XCTAssertEqual(outcome, .started)
         XCTAssertTrue(container.rideRecorder.isRoaming)
+        await container.rideRecorder.opening?.value
         XCTAssertEqual(api.rideCreates.last?.activity, container.session.defaultActivity.isUnknown ? .ride : container.session.defaultActivity)
         XCTAssertEqual(api.rideCreates.last?.bikeId == nil, container.rideRecorder.activity != .ride, "a ride takes the usual bike")
         // A second one while it is under way is refused.
@@ -338,6 +347,7 @@ final class RideAnywhereAppTests: XCTestCase {
         let recorder = container.rideRecorder
         recorder.liveActivity = RideActivityController(sink: sink)
         await recorder.startRoam(activity: .run, bikeId: nil)
+        await recorder.opening?.value
         XCTAssertEqual(sink.started.count, 1)
         XCTAssertEqual(sink.started.first?.0.activity, "RUN")
         XCTAssertNil(sink.started.first?.0.questTitle)

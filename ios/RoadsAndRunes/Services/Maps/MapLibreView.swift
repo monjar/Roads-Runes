@@ -204,8 +204,14 @@ struct MapLibreView: UIViewRepresentable {
             reportVisibleRegion(mapView)
         }
 
-        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
-            if mapView.userTrackingMode == .none { userMovedMap = true }
+        private static let byHand: MLNCameraChangeReason = [
+            .gesturePan, .gesturePinch, .gestureRotate, .gestureZoomIn, .gestureZoomOut, .gestureOneFingerZoom, .gestureTilt,
+        ]
+
+        func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            // Only a finger counts. The map's own first position used to, so the rider's
+            // place, arriving a second later, never moved it (0.9.3).
+            if mapView.userTrackingMode == .none, !reason.isDisjoint(with: Self.byHand) { userMovedMap = true }
             let center = Coordinate(latitude: mapView.centerCoordinate.latitude, longitude: mapView.centerCoordinate.longitude)
             parent.onRegionChanged?(center, mapView.zoomLevel)
             reportVisibleRegion(mapView)

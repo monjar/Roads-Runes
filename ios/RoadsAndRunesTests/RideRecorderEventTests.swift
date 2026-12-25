@@ -48,6 +48,7 @@ final class RideRecorderEventTests: XCTestCase {
         api.place([chest, elsewhere], replacing: true)
 
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         XCTAssertEqual(recorder.eventLog.first, .briefing(chests: 1, pieces: 0, monsters: []), "only what lies along the route")
         XCTAssertEqual(recorder.notice, "One chest on this route")
         XCTAssertEqual(Set(recorder.objectsOnMap.map(\.id)), [chest.id, elsewhere.id])
@@ -73,6 +74,7 @@ final class RideRecorderEventTests: XCTestCase {
         let lair = GeoMath.destination(from: path[3], bearingDegrees: 270, distanceMeters: 60)
         api.place([object(.monster, "Fen Troll", at: lair, coins: 60)], replacing: true)
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         for point in path.prefix(4) { ride(to: point) }
         XCTAssertTrue(recorder.eventLog.contains { if case .sighted(let name, .monster, _, _) = $0 { return name == "Fen Troll" } else { return false } })
         XCTAssertFalse(recorder.eventLog.contains(.lost(name: "Fen Troll")))
@@ -85,6 +87,7 @@ final class RideRecorderEventTests: XCTestCase {
         let package = try await api.routePackage(id: SampleData.routeId)
         api.place([], replacing: true)
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         let crown = try XCTUnwrap(SampleData.sampleDiscoveries.first { !$0.discoveredByUser })
         ride(to: package.route.path[0])
         XCTAssertFalse(recorder.eventLog.contains(.newPlace(name: crown.name)))
@@ -106,6 +109,7 @@ final class RideRecorderEventTests: XCTestCase {
         (kenaz.setId, kenaz.piece, kenaz.setName, kenaz.setSize, kenaz.setOwned, kenaz.pieceOwned) = ("RUNES", "Kenaz", "Old Runes", 6, 2, false)
         api.place([raido, kenaz], replacing: true)
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         for point in path.prefix(12) { ride(to: point) }
         XCTAssertTrue(recorder.eventLog.contains(.claimed(name: "Raido", kind: .collectable, coins: 10, set: SetStanding(name: "Old Runes", owned: 3, of: 6))))
         XCTAssertTrue(recorder.eventLog.contains(.claimed(name: "Kenaz", kind: .collectable, coins: 10, set: SetStanding(name: "Old Runes", owned: 4, of: 6))))
@@ -115,6 +119,7 @@ final class RideRecorderEventTests: XCTestCase {
         let package = try await api.routePackage(id: SampleData.routeId)
         api.place([], replacing: true)
         await recorder.start(package: package, quest: nil, bikeId: nil)
+        await recorder.opening?.value
         let path = package.route.path
         for point in path.prefix(3) { ride(to: point, after: 3) }
         let astray = GeoMath.destination(from: path[2], bearingDegrees: 270, distanceMeters: 250)

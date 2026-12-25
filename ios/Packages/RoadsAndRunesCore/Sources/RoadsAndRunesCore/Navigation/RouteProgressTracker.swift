@@ -103,9 +103,8 @@ public struct RouteProgressTracker: Hashable, Sendable {
         let windowEnd = min(segmentCount, lastSegmentIndex + Self.searchWindowSegments)
         var match = bestMatch(in: lastSegmentIndex..<windowEnd, position: position)
         if match.projection.distanceMeters > Self.offRouteThresholdMeters {
-            let global = bestMatch(in: 0..<segmentCount, position: position)
-            if global.projection.distanceMeters <= Self.offRouteThresholdMeters {
-                match = global
+            if let rejoined = nearestAlongMatch(position: position) {
+                match = rejoined
             } else {
                 // Nowhere near any of it: the way back is to the nearest of what is left.
                 match = bestMatch(in: lastSegmentIndex..<segmentCount, position: position)
@@ -158,6 +157,30 @@ public struct RouteProgressTracker: Hashable, Sendable {
     private struct Match {
         var index: Int
         var projection: GeoMath.SegmentProjection
+    }
+
+    /// Where the rider is on the route again. A route that comes home beside its way out
+    /// passes most places twice, so of the stretches in reach it is the one fewest metres
+    /// along from where they were: not the nearest line, which GPS noise picks between.
+    private func nearestAlongMatch(position: Coordinate) -> Match? {
+        var chosen: (match: Match, jump: Double)?
+        var stretch: Match?
+        func close() {
+            guard let found = stretch else { return }
+            let length = cumulative[found.index + 1] - cumulative[found.index]
+            let jump = abs(cumulative[found.index] + found.projection.fraction * length - lastDistanceAlong)
+            if jump < chosen?.jump ?? .infinity { chosen = (found, jump) }
+            stretch = nil
+        }
+        for index in 0..<segmentCount {
+            let projection = GeoMath.project(position, ontoSegment: path[index], path[index + 1])
+            guard projection.distanceMeters <= Self.offRouteThresholdMeters else { close(); continue }
+            if projection.distanceMeters < stretch?.projection.distanceMeters ?? .infinity {
+                stretch = Match(index: index, projection: projection)
+            }
+        }
+        close()
+        return chosen?.match
     }
 
     private func bestMatch(in range: Range<Int>, position: Coordinate) -> Match {

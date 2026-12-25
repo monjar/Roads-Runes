@@ -48,6 +48,7 @@ final class WatchSessionService: NSObject, WCSessionDelegate {
     func send(summary: WatchRouteSummary, units: Units) {
         guard var message = try? WatchMessages.routeSummary(summary) else { return }
         message["units"] = units.rawValue
+        message = WatchMessages.dated(message)
         rideContext = message
         let session = WCSession.default
         guard session.activationState == .activated else { return }

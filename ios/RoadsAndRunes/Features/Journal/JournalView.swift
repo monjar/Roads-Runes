@@ -195,6 +195,7 @@ struct JournalView: View {
                 .padding(.bottom, Theme.Layout.tabBarClearance)
             }
             .background(Theme.Colors.cream)
+            .statusBarBacking()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await model?.load() }
             .confirmationDialog(
@@ -238,7 +239,7 @@ struct JournalView: View {
                     Text("\(month.adventures) \(month.adventures == 1 ? "journey" : "journeys")").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                 }
                 HStack(spacing: 16) {
-                    fact(f.distance(meters: month.newTerritoryMeters), "newly explored")
+                    fact(f.distance(meters: month.newTerritoryMeters), "new")
                     fact("\(month.discoveries)", month.discoveries == 1 ? "place" : "places")
                     fact("\(month.quests)", "quests")
                     fact(f.elevation(meters: month.climbMeters), "")
@@ -380,8 +381,8 @@ struct AdventureRow: View {
                 }
                 Text(meta(f)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
                 // The first line of the entry, for a journal that reads like one.
-                if let written = entry.entryToRead, let first = written.split(separator: ".").first, !first.isEmpty {
-                    Text(first + ".").font(Theme.Typography.caption).italic().foregroundStyle(Theme.Colors.inkSoft).lineLimit(1)
+                if let first = ShareCardContent.firstSentence(of: entry.entryToRead) {
+                    Text(first).font(Theme.Typography.caption).italic().foregroundStyle(Theme.Colors.inkSoft).lineLimit(1)
                 }
             }
         }
@@ -408,12 +409,11 @@ struct StatsView: View {
             let f = UnitFormatter(units: units)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 FactTile(value: f.distance(meters: stats.newTerritoryKm * 1000), label: "Newly explored")
-                FactTile(value: f.distance(meters: stats.uniqueRoadsKm * 1000), label: "Unique roads")
+                FactTile(value: f.distance(meters: stats.totalDistanceMeters), label: "Total distance")
                 FactTile(value: "\(stats.regionsVisited)", label: "Regions visited")
                 FactTile(value: "\(stats.questsCompleted)", label: "Quests completed")
                 FactTile(value: "\(stats.discoveriesFound)", label: "Places found")
                 FactTile(value: "\(stats.storyQuestsCompleted)", label: "Story quests")
-                FactTile(value: f.distance(meters: stats.totalDistanceMeters), label: "Total distance")
                 FactTile(value: f.elevation(meters: stats.totalElevationMeters), label: "Total climb")
             }
             if let avg = stats.averageSpeedMps {
@@ -601,6 +601,7 @@ struct AdventureDetailView: View {
             .padding(.bottom, Theme.Layout.tabBarClearance)
         }
         .background(Theme.Colors.cream)
+        .statusBarBacking()
         .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Delete this journey?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete journey", role: .destructive) {
@@ -695,6 +696,7 @@ struct DiscoveryDetailView: View {
             .padding(.bottom, Theme.Layout.tabBarClearance)
         }
         .background(Theme.Colors.cream)
+        .statusBarBacking()
         .toolbar(.hidden, for: .navigationBar)
         .task {
             discovery = try? await container.api.discovery(id: discoveryId)
