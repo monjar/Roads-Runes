@@ -412,6 +412,45 @@ async def test_location_types_exclusions_and_cutoffs_reach_the_body():
     assert [i["sign"] for i in route.instructions].count("WAYPOINT") == 1
 
 
+@pytest.mark.parametrize(
+    ("count", "stops", "sizes", "legs"),
+    [
+        (10, set(), [10], 1),
+        (11, set(), [10, 2], 1),  # joined back into one leg: no "you have arrived" half way
+        (14, {7}, [8, 7], 2),  # cut at the stop, where the ride has a joint anyway
+        (25, set(), [10, 10, 7], 1),
+    ],
+)
+async def test_a_ride_through_more_points_than_the_server_takes_is_asked_for_in_pieces(count, stops, sizes, legs):
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if len(body["locations"]) > 10:
+            return httpx.Response(400, json={"error_code": 150, "error": "Exceeded max locations: 10"})
+        shape = [(loc["lat"], loc["lon"]) for loc in body["locations"]]
+        payload = route_payload(1.0)
+        payload["trip"]["legs"][0]["shape"] = encode_polyline(shape, precision=6)
+        return httpx.Response(200, json=payload)
+
+    points = [(51.5 + i / 1000, -0.1) for i in range(count)]
+    types = ["break" if i in {0, count - 1} | stops else "through" for i in range(count)]
+    [route] = await client_for(handler).route(EngineRequest(points, "hybrid", location_types=types, details=False))
+
+    assert [len(b["locations"]) for b in bodies] == sizes
+    assert all(b["locations"][0]["type"] == b["locations"][-1]["type"] == "break" for b in bodies)
+    assert [c[1] for c in route.coordinates] == pytest.approx([p[0] for p in points]), "no point lost or ridden twice"
+    assert route.distance_m == 1000 * len(sizes)
+    assert len(route.leg_boundaries) == legs - 1
+    signs = [i["sign"] for i in route.instructions]
+    assert signs.count("FINISH") == 1 and signs[-1] == "FINISH"
+    assert signs.count("WAYPOINT") == legs - 1
+    assert [i["coordinateIndex"] for i in route.instructions] == sorted(
+        i["coordinateIndex"] for i in route.instructions
+    )
+
+
 async def test_two_points_can_ask_for_alternates():
     bodies: list[dict] = []
 
