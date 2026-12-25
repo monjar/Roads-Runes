@@ -130,9 +130,13 @@ There are no purchases, no ads and no tracking.
 
 **Version Release:** choose **Manually release this version**, so you choose the day.
 
-### Taking the pictures
+### What the pictures show, and taking them again
 
-They come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose. Start the local API and the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator. It takes about 20 minutes, since it rides a whole quest.
+iPhone: 1 the World map, 2 the Pathfinder after "Make it go through 2 nice cafes", 3 a quest, 4 riding it, 5 Journey's end, 6 the Quests list. Watch: 1 the next turn, 2 the map, 3 the quest, 4 the ride's numbers, 5 Journey's end.
+
+The iPhone pictures come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose, never near anyone's home. The Watch pictures are the app's own screens showing an example ride on a real route there.
+
+To take the iPhone ones again, start the local API on Postgres and the tunnel to the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 1, 2, 3 and 6 (2 minutes), `testStoreRide` for 4 and 5 (about 15).
 
 ## 3. Age rating
 

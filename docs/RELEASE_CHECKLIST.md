@@ -6,8 +6,8 @@ The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFl
 
 ## 1. Merge what is built
 
-- [x] #20 to #24, merged on 25 December 2026.
-- [ ] The App Store pull request (#25). **Claude** then checks that the live server plans on our own router, and that `https://roadsandrunes.fly.dev/privacy` and `/support` open.
+- [x] #20 to #25, merged on 25 December 2026. The live server runs 0.11.1.
+- [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
 

@@ -177,6 +177,15 @@ struct QuestDetailView: View {
         .onChange(of: container.rideRecorder.isActive) { _, active in
             if !active { Task { await model?.refresh() } }
         }
+        // Only now has the server counted the ride. A finished quest has nothing left to
+        // start, so Journey's end closes on the list and not on this page.
+        .onChange(of: container.sync.latestSummary?.ride.id) { _, ride in
+            guard ride != nil else { return }
+            Task {
+                await model?.refresh()
+                if model?.quest.status == .completed { dismiss() }
+            }
+        }
         .task {
             if model == nil { model = QuestDetailModel(quest: quest, container: container) }
             await model?.refresh()

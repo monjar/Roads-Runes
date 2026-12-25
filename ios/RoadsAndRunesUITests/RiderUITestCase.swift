@@ -18,7 +18,7 @@ class RiderUITestCase: XCTestCase {
     // MARK: - Helpers
 
     /// Welcome → developer sign-in → character → bike → location, as a new rider.
-    func signInAsNewRider(at location: CLLocation, as subject: String = "ui-\(UUID().uuidString.prefix(8).lowercased())") {
+    func signInAsNewRider(at location: CLLocation, as subject: String = "ui-\(UUID().uuidString.prefix(8).lowercased())", bike: String = "UI test gravel") {
         #if targetEnvironment(simulator)
         XCUIDevice.shared.location = XCUILocation(location: location)
         #endif
@@ -32,7 +32,7 @@ class RiderUITestCase: XCTestCase {
         // How you move: Ride is chosen already; a rider goes on to a bike.
         tapOffCentre(waitFor(app.buttons["onboarding.activity.continue"], 30), dx: 0.1)
 
-        replaceText(in: waitFor(app.textFields["Bike name"], 30), with: "UI test gravel")
+        replaceText(in: waitFor(app.textFields["Bike name"], 30), with: bike)
         app.buttons["Gravel"].tap()
         tapOffCentre(app.buttons["Continue"], dx: 0.1)
 
