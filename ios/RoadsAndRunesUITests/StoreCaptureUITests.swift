@@ -21,7 +21,7 @@ final class StoreCaptureUITests: RiderUITestCase {
         pause(2)
         snap("quests")
 
-        app.buttons.matching(identifier: "questRow").firstMatch.tap()
+        shortestQuest.tap()
         let start = waitFor(app.buttons["quest.start"], 60)
         pause(8)
         snap("quest")
@@ -41,7 +41,7 @@ final class StoreCaptureUITests: RiderUITestCase {
 
         // The quest, ridden along its own route.
         tapTab("Quests")
-        app.buttons.matching(identifier: "questRow").firstMatch.tap()
+        shortestQuest.tap()
         waitFor(start, 60).tap()
         allowSystemAlertIfShown()
         waitFor(app.buttons["ride.pause"], 60)
@@ -85,6 +85,17 @@ final class StoreCaptureUITests: RiderUITestCase {
         tapTab("Journal")
         pause(6)
         snap("journal")
+    }
+
+    /// A quest worth a picture that does not take all day: the shortest from 6 km up.
+    private var shortestQuest: XCUIElement {
+        let rows = app.buttons.matching(identifier: "questRow").allElementsBoundByIndex
+        let lengths = rows.map { row -> Double in
+            let words = row.label.components(separatedBy: " km").first?.split(whereSeparator: { " ,·\u{00a0}\n".contains($0) }).last
+            return words.flatMap { Double($0) } ?? .infinity
+        }
+        let best = lengths.indices.filter { lengths[$0] >= 6 }.min { lengths[$0] < lengths[$1] } ?? 0
+        return rows[best]
     }
 
     // MARK: - The route

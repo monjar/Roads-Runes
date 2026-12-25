@@ -1,17 +1,13 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFlight since 25 December 2026. It is **not** the store build: it has no way to delete an account, which Apple requires. That is in 0.11.1, on the branch `feat/app-store`, not built yet.
+The newest build is **0.11.0 (20261225.0133)**, from commit `b15a47c`, on TestFlight since 25 December 2026. It is **not** the store build: it has no way to delete an account, which Apple requires. That is in 0.11.1, not built yet.
 
 "Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
 
 ## 1. Merge what is built
 
-Merging deploys the server, so these are yours. In this order, and wait for each deploy to finish:
-
-- [ ] #20, then #21, #22, #23, #24, then the App Store pull request.
-- [ ] Tell Claude when they are in. Claude first checks that the live server plans on our own router, and that `https://roadsandrunes.fly.dev/privacy` and `/support` open.
-
-Until #23 is merged, planning a ride does not work in the build that is on TestFlight now.
+- [x] #20 to #24, merged on 25 December 2026.
+- [ ] The App Store pull request (#PRNUM). **Claude** then checks that the live server plans on our own router, and that `https://roadsandrunes.fly.dev/privacy` and `/support` open.
 
 ## 2. Decisions only you can make
 

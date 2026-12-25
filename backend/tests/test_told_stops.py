@@ -1,5 +1,8 @@
 """At a stop the rider reads the place's name, and nothing at a point of the planner's own."""
 
+from types import SimpleNamespace
+
+from app.routing.service import _told_places
 from app.routing.stops import tell_stops
 
 
@@ -34,3 +37,30 @@ def test_a_place_is_told_by_name_and_a_shape_point_not_at_all():
     assert sum(i["distanceMeters"] for i in told) == sum(i["distanceMeters"] for i in way)
     assert told[2]["coordinateIndex"] == 20, "each turn still points at its own place on the line"
     assert way[3]["text"] == "Waypoint 2", "the engine's own answer is left as it was"
+
+
+def test_a_quest_with_several_places_is_told_of_at_each():
+    def goal(title, status="PENDING", lat=None, cells=None):
+        extra = {"cells": cells} if cells else {}
+        return SimpleNamespace(title=title, status=status, latitude=lat, longitude=lat and -0.1, extra=extra)
+
+    quest = SimpleNamespace(
+        objectives=[
+            goal("Reach the Old Mill", "COMPLETED", 51.6),
+            goal(
+                "Reach both places",
+                lat=51.5,
+                cells=[{"latitude": 51.51, "longitude": 0}, {"latitude": 51.52, "longitude": 0}],
+            ),
+            goal("Ride 5 km"),
+        ]
+    )
+    pois = [
+        {"name": "Asked Café", "latitude": 51.53, "longitude": 0, "requested": True},
+        {"name": "Passed Café", "latitude": 51.54, "longitude": 0, "requested": False},
+    ]
+    assert _told_places(quest, pois) == [
+        (51.51, 0.0, "Reach both places"),
+        (51.52, 0.0, "Reach both places"),
+        (51.53, 0.0, "Stop at Asked Café"),
+    ]

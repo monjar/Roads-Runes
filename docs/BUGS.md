@@ -100,6 +100,7 @@ longer than 6.7 s.
 | Q14 | Minor | "Come home another way" is listed as 186 m away, before the rider has left | No distance | Picture | Fixed in 0.11 |
 | Q15 | Minor | A quest dropped for being far too long can be replaced by itself, dropped again, and leave the board one short | Another quest | 800 boards dealt in the test world: 11 dropped a quest, 7 drew the same kind again, 4 came out short; `test_simple_quests.py` | Fixed in 0.11 |
 | Q16 | Minor | A quest dropped for being far too long still reaches the app, as expired | Never sent | First-journey test, 1 run in about 70; `test_simple_quests.py` | Fixed in 0.11 |
+| Q17 | Minor | A new rider's first board can hold two quests of 44 km: the limit is 1.8 times the 25 km every new rider starts with | A gentler first day, or a question about distance when a character is made | Board dealt on the South Bank | Open, a choice about balance |
 
 ## The rest of the app
 

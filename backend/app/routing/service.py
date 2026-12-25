@@ -99,11 +99,13 @@ def _quest_targets(quest: QuestInstance | None, done: set[uuid.UUID] | None = No
 
 def _told_places(quest: QuestInstance | None, pois: list[dict[str, Any]]) -> list[tuple[float, float, str]]:
     """The places a rider is told of on the way: the quest's, in its own words, and stops asked for."""
-    goals = [
-        (o.latitude, o.longitude, o.title)
-        for o in (quest.objectives if quest else [])
-        if o.status != "COMPLETED" and o.latitude is not None and o.longitude is not None
-    ]
+    goals: list[tuple[float, float, str]] = []
+    for o in quest.objectives if quest else []:
+        if o.status == "COMPLETED":
+            continue
+        for place in (o.extra or {}).get("cells") or [{"latitude": o.latitude, "longitude": o.longitude}]:
+            if place["latitude"] is not None and place["longitude"] is not None:
+                goals.append((float(place["latitude"]), float(place["longitude"]), o.title))
     return goals + [
         (float(p["latitude"]), float(p["longitude"]), f"Stop at {p['name']}") for p in pois if p.get("requested")
     ]
