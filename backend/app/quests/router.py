@@ -48,7 +48,8 @@ async def list_quests(
     size = clamp_limit(limit)
     rows: list[QuestInstance] = []
     # Twice at most: a quest whose road turned out far too long leaves before it is
-    # seen, and another takes its place.
+    # seen, and another takes its place. The shared engine then draws only that one.
+    dropped = 0
     for _ in range(2):
         if latitude is not None and longitude is not None and status in (None, "AVAILABLE"):
             character = await get_character(db, user)
@@ -62,7 +63,17 @@ async def list_quests(
             if latitude is not None and longitude is not None
             else None
         )
-        if not await routing.settle_quest_routes(db, settings, engine, llm, user, rows, origin=origin):  # type: ignore[arg-type]
+        dropped = await routing.settle_quest_routes(
+            db,
+            settings,
+            engine,  # type: ignore[arg-type]
+            llm,  # type: ignore[arg-type]
+            user,
+            rows,
+            origin=origin,
+            on_shared=dropped or routing.PREFETCH_ON_SHARED_ENGINE,
+        )
+        if not dropped:
             break
         rows = [q for q in rows if not (q.narrative or {}).get("unseen")]
     return Page(items=[service.quest_out(q) for q in rows], nextCursor=None)

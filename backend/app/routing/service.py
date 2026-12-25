@@ -2820,6 +2820,7 @@ async def settle_quest_routes(
     *,
     origin: Coordinate | None = None,
     limit: int = 8,
+    on_shared: int = PREFETCH_ON_SHARED_ENGINE,
 ) -> int:
     """Routes the quests in hand that have no route from about here yet, so their
     distance is real before the rider ever sees it. A quest that cannot be routed
@@ -2830,7 +2831,7 @@ async def settle_quest_routes(
     already caps each one.
 
     On the public Valhalla server every request waits its turn, so the board routes
-    two quests, without the surface details, and steps aside for any rider waiting
+    two quests (`on_shared`), without the surface details, and steps aside for any rider waiting
     on the planner (`budget.background`). The rest are routed when opened.
 
     Returns how many turned out far too long and left the board unseen: a river in
@@ -2839,7 +2840,7 @@ async def settle_quest_routes(
     retired = 0
     shared_engine = settings.routing_engine == "valhalla"
     if shared_engine:
-        limit = min(limit, PREFETCH_ON_SHARED_ENGINE)
+        limit = min(limit, on_shared)
     pending = [
         q
         for q in quests
