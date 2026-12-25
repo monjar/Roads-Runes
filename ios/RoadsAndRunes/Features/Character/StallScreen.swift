@@ -9,6 +9,7 @@ struct StallScreen: View {
     @State private var stall: Stall?
     @State private var error: String?
     @State private var buying: String?
+    @State private var opened: StallOffer?
     @State private var notice: String?
     /// The server has no stall (one from before 0.7.2).
     @State private var missing = false
@@ -16,113 +17,53 @@ struct StallScreen: View {
     private var purse: Int { container.session.character?.activeCoins ?? 0 }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Your purse").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    CoinPill(coins: purse)
-                    Spacer()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("stall.purse")
-                if missing {
-                    EmptyState(icon: .shop, title: "The stall isn't here yet", message: "It arrives with the next server update.")
-                }
-                if let error { ErrorLine(text: error) }
-                if let notice { NoticeLine(text: notice).accessibilityIdentifier("stall.notice") }
-                if let stall {
-                    if stall.open {
-                        Text(weekLine(stall)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        ForEach(stall.offers) { offer in offerRow(offer) }
-                    } else {
-                        EmptyState(icon: .shop, title: "The stall opens at level \(stall.opensAtLevel)",
-                                   message: "Reach level \(stall.opensAtLevel) to buy gear, lamps and map pieces here. New things every week.")
-                            .accessibilityIdentifier("stall.closed")
-                    }
-                } else if !missing, error == nil {
-                    ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
-                }
+        InnerPage(title: "The stall", detail: line, corner: .shop) {
+            if missing {
+                EmptyState(icon: .shop, title: "The stall isn't here yet", message: "It arrives with the next server update.")
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            if let error { ErrorLine(text: error) }
+            if let notice { NoticeLine(text: notice).accessibilityIdentifier("stall.notice") }
+            if let stall {
+                if stall.open {
+                    RowList(stall.offers) { offer in
+                        Button { opened = offer } label: {
+                            InfoRow(icon: offer.gameIcon, title: offer.name, detail: offer.text,
+                                    value: offer.bought ? "Bought" : offer.price.formatted(), dim: offer.bought)
+                        }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint(offer.bought ? "" : LoreCopy.purse(offer.price))
+                        .accessibilityIdentifier("stall.offer.\(offer.id)")
+                    }
+                } else {
+                    EmptyState(icon: .shop, title: "The stall opens at level \(stall.opensAtLevel)",
+                               message: "Reach level \(stall.opensAtLevel) to buy gear, lamps and map pieces here. New things every week.")
+                        .accessibilityIdentifier("stall.closed")
+                }
+            } else if !missing, error == nil {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
+            }
+            VStack(spacing: 0) {
+                if Skin.current != .tabletop { RowRule() }
+                NavigationLink { CoinHistoryScreen() } label: { InfoRow(icon: .coins, title: "Coin history", chevron: true) }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("stall.coins")
+            }
+            .rowGroup()
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("The stall")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
+        .navigationDestination(item: $opened) { offer in
+            OfferPage(offer: offer, purse: purse, buying: buying == offer.id, error: error) { await buy(offer) }
+        }
     }
 
-    /// "Five things this week. New ones in 3 days."
-    private func weekLine(_ stall: Stall) -> String {
-        let words = ["No", "One", "Two", "Three", "Four", "Five", "Six"]
-        let count = words.indices.contains(stall.offers.count) ? words[stall.offers.count] : "\(stall.offers.count)"
-        let things = "\(count) \(stall.offers.count == 1 ? "thing" : "things") this week."
-        guard let resets = stall.resetsAt else { return things }
+    /// "You have 340 coins. New things in 3 days."
+    private var line: String {
+        let have = "You have \(LoreCopy.purse(purse))."
+        guard let stall, stall.open, let resets = stall.resetsAt else { return have }
         let days = max(0, Int(ceil(resets.timeIntervalSinceNow / 86_400)))
-        switch days {
-        case 0, 1: return "\(things) New ones tomorrow."
-        default: return "\(things) New ones in \(days) days."
-        }
-    }
-
-    private func offerRow(_ offer: StallOffer) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Group {
-                    if offer.lookKind == .ink, let hex = CosmeticCatalog.inkHex(offer.itemId, color: offer.color) {
-                        // An ink shows its colour.
-                        Circle().fill(Color(hex: hex)).overlay(Circle().stroke(Theme.Colors.ink.opacity(0.3), lineWidth: 1))
-                            .padding(4)
-                    } else if offer.lookKind == .markerFrame {
-                        MarkerFrameSample(frame: LookStyle.MarkerFrame(offer.itemId))
-                    } else if offer.lookKind == .crestFrame {
-                        FramedCrest(characterClass: container.session.character?.characterClass ?? .explorer, size: 36, frameId: offer.itemId)
-                    } else {
-                        MarkView(.of(offer))
-                    }
-                }
-                .frame(width: 44, height: 44).opacity(offer.bought ? 0.45 : 1)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(offer.name).font(Theme.Typography.text(16, .semibold)).foregroundStyle(Theme.Colors.ink)
-                        RarityTag(rarity: offer.rarity)
-                    }
-                    if let slot = offer.slot {
-                        Text(GearSlotId.name(slot)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    } else if let kind = offer.lookKind {
-                        Text(kind.name).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    }
-                    Text(offer.text).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            if offer.bought {
-                Label("Bought this week", systemImage: "checkmark.circle.fill")
-                    .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageDeep)
-            } else {
-                Button {
-                    Task { await buy(offer) }
-                } label: {
-                    HStack(spacing: 6) {
-                        if buying == offer.id { ProgressView().tint(Theme.Colors.ink) }
-                        Text("Buy item · \(LoreCopy.purse(offer.price))")
-                    }
-                }
-                .buttonStyle(.surfacePill)
-                .disabled(buying != nil || purse < offer.price)
-                .accessibilityIdentifier("stall.buy.\(offer.id)")
-                if purse < offer.price {
-                    Text("You need \(LoreCopy.purse(offer.price - purse)) more. Open chests and defeat creatures to earn them.")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .card()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stall.offer.\(offer.id)")
+        return days <= 1 ? "\(have) New things tomorrow." : "\(have) New things in \(days) days."
     }
 
     private func load() async {
@@ -136,7 +77,8 @@ struct StallScreen: View {
         }
     }
 
-    private func buy(_ offer: StallOffer) async {
+    /// Buys it; true when it is theirs.
+    private func buy(_ offer: StallOffer) async -> Bool {
         buying = offer.id
         defer { buying = nil }
         do {
@@ -149,8 +91,77 @@ struct StallScreen: View {
             error = nil
             await container.session.refreshCharacter()
             await load()
+            return true
         } catch {
             self.error = error.localizedDescription
+            return false
+        }
+    }
+}
+
+extension StallOffer {
+    var gameIcon: GameIcon {
+        if isCosmetic { return GameIcon.named(icon, or: lookKind == .ink ? .inkSwirl : .laurels) }
+        return GameIcon.named(icon, or: isGear ? .forItem(itemId ?? "") : .forConsumable(consumable ?? ""))
+    }
+}
+
+/// One thing at the stall: what it is, what it does, and the button to buy it.
+private struct OfferPage: View {
+    @Environment(AppContainer.self) private var container
+    @Environment(\.dismiss) private var dismiss
+    let offer: StallOffer
+    let purse: Int
+    let buying: Bool
+    let error: String?
+    let buy: () async -> Bool
+
+    private var short: Int { offer.price - purse }
+
+    var body: some View {
+        HeroPage(face: .icon(offer.gameIcon), field: Theme.Colors.terracottaDeep) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(offer.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(offer.text).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            StatStrip(stats)
+            if let kind = offer.lookKind { sample(kind) }
+            if !offer.bought, short > 0 {
+                Text("You need \(LoreCopy.purse(short)) more. Open chests and defeat creatures to earn them.")
+                    .font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if let error { ErrorLine(text: error) }
+        } actions: {
+            Button {
+                Task { if await buy() { dismiss() } }
+            } label: {
+                ZStack {
+                    Text(offer.bought ? "Bought" : "Buy for \(LoreCopy.purse(offer.price))").opacity(buying ? 0 : 1)
+                    if buying { ProgressView().tint(Theme.Colors.onPrimary) }
+                }
+            }
+            .buttonStyle(.primary)
+            .disabled(offer.bought || buying || short > 0)
+            .accessibilityIdentifier("stall.buy.\(offer.id)")
+        }
+    }
+
+    private var stats: [StatStrip.Item] {
+        var out: [StatStrip.Item] = []
+        if let slot = offer.slot { out.append(.init(GearSlotId.name(slot), "Slot")) } else if let kind = offer.lookKind { out.append(.init(kind.name, "Look")) }
+        if let rarity = ItemRarity.name(offer.rarity) { out.append(.init(rarity, "Rarity")) }
+        return out + [.init(offer.price.formatted(), offer.price == 1 ? "Coin" : "Coins")]
+    }
+
+    /// A look is shown as it will look.
+    @ViewBuilder
+    private func sample(_ kind: CosmeticKind) -> some View {
+        switch kind {
+        case .ink:
+            if let hex = CosmeticCatalog.inkHex(offer.itemId, color: offer.color) { RouteSample(color: Color(hex: hex)).frame(height: 40) }
+        case .markerFrame: MarkerFrameSample(frame: LookStyle.MarkerFrame(offer.itemId), size: 52)
+        case .crestFrame: FramedCrest(characterClass: container.session.character?.characterClass ?? .explorer, size: 60, frameId: offer.itemId)
         }
     }
 }
@@ -165,66 +176,92 @@ struct CoinHistoryScreen: View {
     @State private var loadingMore = false
     @State private var error: String?
 
+    private var purse: Int { wallet?.balance ?? container.session.character?.activeCoins ?? 0 }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 8) {
-                    FactTile(value: (wallet?.balance ?? container.session.character?.activeCoins ?? 0).formatted(), label: "In your purse",
-                             valueColor: Theme.Colors.terracottaDeep)
-                    FactTile(value: (wallet?.lifetimeEarned ?? 0).formatted(), label: "Earned in all")
-                }
-                .accessibilityIdentifier("coins.purse")
-                // Real rewards set against the purse (0.7.3), kept on this phone.
-                SavingsGoalsSection(purse: wallet?.balance ?? container.session.character?.activeCoins ?? 0)
-                if let error { ErrorLine(text: error) }
-                if loaded, lines.isEmpty, error == nil {
-                    EmptyState(icon: .purse, title: "No coins yet", message: "Open chests and defeat creatures to fill your purse.")
-                        .accessibilityIdentifier("coins.empty")
-                }
-                if !lines.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(lines) { line in
-                            row(line)
-                            if line.id != lines.last?.id { Divider().overlay(Theme.Colors.line) }
-                        }
+        InnerPage(title: "Coin history", detail: line) {
+            if let error { ErrorLine(text: error) }
+            // Real rewards set against the purse (0.7.3), kept on this phone.
+            VStack(spacing: 0) {
+                if Skin.current != .tabletop { RowRule() }
+                NavigationLink {
+                    InnerPage(title: "Savings goals", detail: "Set a real reward against your coins, like new bar tape at 5,000. Only this phone knows.") {
+                        SavingsGoalsSection(purse: purse)
                     }
-                    .card()
-                }
-                if cursor != nil {
-                    Button(loadingMore ? "Loading…" : "Show more") { Task { await more() } }
-                        .buttonStyle(.surfacePill)
-                        .disabled(loadingMore)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("coins.more")
-                }
-                if !loaded, error == nil { ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity) }
+                } label: { InfoRow(icon: .purse, title: "Savings goals", chevron: true) }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("coins.goals")
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            .rowGroup()
+            if loaded, lines.isEmpty, error == nil {
+                EmptyState(icon: .purse, title: "No coins yet", message: "Open chests and defeat creatures to fill your purse.")
+                    .accessibilityIdentifier("coins.empty")
+            }
+            ForEach(groups, id: \.name) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHeader(title: group.name)
+                    RowList(group.lines) { row($0, today: group.name == "Today") }
+                }
+            }
+            if cursor != nil {
+                Button(loadingMore ? "Loading…" : "Show more") { Task { await more() } }
+                    .buttonStyle(.quiet)
+                    .disabled(loadingMore)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("coins.more")
+            }
+            if !loaded, error == nil { ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity) }
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Coin history")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
     }
 
-    private func row(_ line: WalletTransaction) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(line.kind.label).font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.ink)
-                Text(line.createdAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer(minLength: 8)
-            Text(line.amount >= 0 ? "+\(line.amount.formatted())" : "−\((-line.amount).formatted())")
-                .font(Theme.Typography.text(15, .bold).monospacedDigit())
-                .foregroundStyle(line.amount >= 0 ? Theme.Colors.sageDeep : Theme.Colors.terracottaDeep)
+    private var line: String {
+        guard let earned = wallet?.lifetimeEarned, earned > 0 else { return "\(purse.formatted()) in your purse." }
+        return "\(purse.formatted()) in your purse, \(earned.formatted()) earned in all."
+    }
+
+    private var groups: [(name: String, lines: [WalletTransaction])] {
+        let calendar = Calendar.current
+        func name(_ date: Date) -> String {
+            if calendar.isDateInToday(date) { return "Today" }
+            return calendar.isDate(date, equalTo: .now, toGranularity: .weekOfYear) ? "This week" : "Earlier"
         }
-        .padding(.vertical, 9)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(line.kind.label), \(line.amount >= 0 ? "plus" : "minus") \(LoreCopy.purse(abs(line.amount)))")
-        .accessibilityIdentifier("coins.row")
+        return ["Today", "This week", "Earlier"].compactMap { group in
+            let inside = lines.filter { name($0.createdAt) == group }
+            return inside.isEmpty ? nil : (group, inside)
+        }
+    }
+
+    private func row(_ line: WalletTransaction, today: Bool) -> some View {
+        InfoRow(icon: Self.icon(line.kind), title: line.kind.label,
+                detail: today ? line.createdAt.formatted(date: .omitted, time: .shortened) : line.createdAt.formatted(date: .abbreviated, time: .omitted),
+                value: line.amount >= 0 ? "+\(line.amount.formatted())" : "−\((-line.amount).formatted())",
+                valueColor: line.amount >= 0 ? nil : Theme.Colors.ink)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(line.kind.label), \(line.amount >= 0 ? "plus" : "minus") \(LoreCopy.purse(abs(line.amount)))")
+            .accessibilityIdentifier("coins.row")
+    }
+
+    static func icon(_ kind: WalletTransactionKind) -> GameIcon {
+        switch kind {
+        case .rideDistance: return .road
+        case .newCells: return .foldedMap
+        case .questCompleted: return .scroll
+        case .chestOpened: return .chest
+        case .collectable, .setCompleted: return .sparkles
+        case .monsterSlain: return .sword
+        case .bounty: return .wanted
+        case .streak: return .campfire
+        case .classChange: return .compass
+        case .lure: return .lantern
+        case .storyArc, .weekNotice: return .openBook
+        case .runeRank: return .runeStone
+        case .stall, .itemSold: return .shop
+        case .levelReward: return .levelUp
+        case .district, .districtPay: return .village
+        case .adjustment, .unknown: return .coins
+        }
     }
 
     private func load() async {
@@ -261,38 +298,29 @@ struct LevelsScreen: View {
     @State private var levels: [LevelStep] = []
     @State private var error: String?
     @State private var missing = false
+    @State private var showPast = false
 
     private var current: Int { container.session.character?.overallLevel ?? 1 }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if missing {
-                        EmptyState(icon: .levelUp, title: "Level rewards aren't here yet", message: "They arrive with the next server update.")
-                    }
-                    if let error { ErrorLine(text: error) }
-                    if !levels.isEmpty {
-                        Text("Every level gives something. You're level \(current).")
-                            .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    }
-                    ForEach(levels) { step in
-                        LevelRow(step: step, current: step.level == current).id(step.level)
-                    }
-                    if levels.isEmpty, !missing, error == nil {
-                        ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(22)
-                .padding(.bottom, Theme.Layout.tabBarClearance)
+        InnerPage(title: "What each level gives") {
+            if missing {
+                EmptyState(icon: .levelUp, title: "Level rewards aren't here yet", message: "They arrive with the next server update.")
             }
-            .onChange(of: levels.count) { _, _ in
-                proxy.scrollTo(min(50, current + 1), anchor: .center)
+            if let error { ErrorLine(text: error) }
+            if !levels.isEmpty {
+                RowList(levels.filter { showPast || $0.level >= current }) { step in
+                    LevelRow(step: step, current: step.level == current)
+                }
+                if current > 1, !showPast {
+                    Button("Show the levels behind you") { withAnimation(.snappy) { showPast = true } }
+                        .buttonStyle(.quiet).frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("levels.past")
+                }
+            } else if !missing, error == nil {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("What each level gives")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
@@ -313,27 +341,26 @@ struct LevelRow: View {
     var current = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(step.level)")
-                .font(Theme.Typography.text(16, .bold).monospacedDigit())
-                .foregroundStyle(step.reached ? Theme.Colors.cream : Theme.Colors.muted)
-                .frame(width: 40, height: 40)
-                .background(step.reached ? Theme.Colors.sageDeep : Theme.Colors.track, in: Circle())
-                .overlay(Circle().stroke(current ? Theme.Colors.terracotta : .clear, lineWidth: 2))
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(step.rewards.enumerated()), id: \.offset) { _, reward in
-                    LevelRewardLine(reward: reward, dimmed: !step.reached)
-                }
-            }
-            Spacer(minLength: 0)
+        InfoRow(icon: current ? .levelUp : step.rewards.first?.gameIcon ?? .levelUp, title: "Level \(step.level)",
+                detail: current ? "You are here" : step.rewards.map(\.text).joined(separator: ", "),
+                value: current ? "Now" : nil)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Level \(step.level)\(step.reached ? ", reached" : ""): \(step.rewards.map(\.text).joined(separator: ", "))")
+            .accessibilityIdentifier("levels.row.\(step.level)")
+    }
+}
+
+extension LevelReward {
+    var gameIcon: GameIcon {
+        let fallback: GameIcon
+        switch kind {
+        case "SLOT": fallback = .sparkles
+        case "RUNE_SLOT": fallback = .runeStone
+        case "STALL": fallback = .shop
+        case "TITLE": fallback = .laurels
+        default: fallback = .forConsumable(consumable ?? "")
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(current ? Theme.Colors.terracottaTint : Theme.Colors.surface,
-                    in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Level \(step.level)\(step.reached ? ", reached" : ""): \(step.rewards.map(\.text).joined(separator: ", "))")
-        .accessibilityIdentifier("levels.row.\(step.level)")
+        return .named(icon, or: fallback)
     }
 }
 
@@ -379,7 +406,7 @@ struct LevelRewardsSheet: View {
                 .accessibilityIdentifier("levelRewards.done")
         }
         .padding(22)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("levelRewards")
         .presentationDetents([.medium, .large])

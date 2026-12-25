@@ -20,10 +20,17 @@ enum LookStyle {
     static func inkHex(_ inventory: InventoryState?) -> UInt32 { inkHex(inventory?.look, owned: inventory?.cosmetics) }
 
     /// The route line's colour for a map, from the bag.
-    static func routeColor(_ inventory: InventoryState?) -> UIColor { UIColor(hex: inkHex(inventory)) }
+    /// The plain one is the skin's own route colour, and near-black ink turns to bone at night.
+    static func routeColor(_ inventory: InventoryState?) -> UIColor { UIColor(hex: seen(inkHex(inventory))) }
+
+    static func seen(_ hex: UInt32) -> UInt32 {
+        if hex == plainInk { return SkinMap.worn.route }
+        let light = Double((hex >> 16) & 0xFF) * 0.3 + Double((hex >> 8) & 0xFF) * 0.59 + Double(hex & 0xFF) * 0.11
+        return SkinMap.worn.name == SkinMap.night.name && light < 60 ? 0xEFE4CF : hex
+    }
 
     /// An ink's swatch colour.
-    static func swatch(_ cosmetic: Cosmetic) -> Color { Color(hex: CosmeticCatalog.inkHex(cosmetic.itemId, color: cosmetic.color) ?? plainInk) }
+    static func swatch(_ cosmetic: Cosmetic) -> Color { Color(hex: seen(CosmeticCatalog.inkHex(cosmetic.itemId, color: cosmetic.color) ?? plainInk)) }
 
     // MARK: Marker frames
 
@@ -65,10 +72,10 @@ enum LookStyle {
         }
 
         /// The five deeds' colours.
-        static let deedColors: [String: Color] = [
+        static var deedColors: [String: Color] { [
             "legs": Theme.Colors.terracottaDeep, "lungs": Theme.Colors.sageDeep, "eyes": Theme.Colors.gold,
             "hand": Theme.Colors.wizard, "ink": Theme.Colors.ink,
-        ]
+        ] }
     }
 }
 
@@ -156,7 +163,7 @@ enum RiderFrameDrawing {
         let radius = ring.width / 2
         switch frame {
         case .plain:
-            return [Stroke(path: Path(ellipseIn: ring), color: UIColor(hex: 0xF5EAD8), style: StrokeStyle(lineWidth: 4))]
+            return [Stroke(path: Path(ellipseIn: ring), color: UIColor(hex: SkinMap.worn.riderRing), style: StrokeStyle(lineWidth: 4))]
         case .rope:
             return [
                 Stroke(path: Path(ellipseIn: ring), color: UIColor(hex: 0x8C491A), style: StrokeStyle(lineWidth: 4)),

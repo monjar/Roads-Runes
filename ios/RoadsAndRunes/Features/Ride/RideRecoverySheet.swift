@@ -31,7 +31,7 @@ struct RideRecoverySheet: View {
         }
         .padding(Theme.Spacing.lg)
         .presentationDetents([.medium])
-        .presentationBackground(Theme.Colors.cream)
+        .presentationBackground { PageGround() }
         .interactiveDismissDisabled()
     }
 }

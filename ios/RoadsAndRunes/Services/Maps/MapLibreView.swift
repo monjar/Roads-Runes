@@ -88,6 +88,8 @@ struct MapLibreView: UIViewRepresentable {
     /// The fog as ink (0.7.0, `InkFog.wash`): the outer ring, then the read ground as
     /// holes. Drawn instead of `cells` when given; never on the ride screen.
     var inkWash: [[Coordinate]] = []
+    /// How much of its usual cover the wash has.
+    var inkStrength: CGFloat = 1
     var route: [Coordinate] = []
     /// The rides not chosen, under the one that is.
     var options: [MapOption] = []
@@ -115,6 +117,10 @@ struct MapLibreView: UIViewRepresentable {
     /// False for a route preview inside a scroll view: markers stay tappable, but
     /// the map does not steal the drag that scrolls the page.
     var interactive = true
+    /// The World map leans back in Tabletop, so its blocks stand up from the board.
+    var leans = false
+    /// The skin's own colours. A value here, so a change of skin redraws the map.
+    var skin = SkinMap.worn
     var onRegionChanged: ((Coordinate, Double) -> Void)?
     var onMarkerTap: ((MapMarker) -> Void)?
     var onOptionTap: ((String) -> Void)?
@@ -143,7 +149,8 @@ struct MapLibreView: UIViewRepresentable {
         view.showsUserHeadingIndicator = true
         view.compassView.isHidden = navigationMode
         view.applyInteraction(interactive)
-        view.backgroundColor = UIColor(hex: 0xEBDDC5)
+        view.backgroundColor = UIColor(hex: skin.ground)
+        lean(view)
         if let center {
             view.setCenter(CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude), zoomLevel: zoom, animated: false)
         }
@@ -162,11 +169,27 @@ struct MapLibreView: UIViewRepresentable {
         return view
     }
 
+    /// Leant back at one angle in Tabletop; in the other skins flat, and free to tilt.
+    private func lean(_ view: MLNMapView) {
+        if leans, skin == .tabletop {
+            guard view.minimumPitch != 38 else { return }
+            view.maximumPitch = 38
+            view.minimumPitch = 38
+        } else if view.minimumPitch != 0 {
+            view.minimumPitch = 0
+            view.maximumPitch = 0
+            view.maximumPitch = 60
+        }
+    }
+
     func updateUIView(_ view: MLNMapView, context: Context) {
         context.coordinator.parent = self
         view.applyInteraction(interactive)
+        lean(view)
         if view.styleURL != styleURL {
             view.styleURL = styleURL
+            view.backgroundColor = UIColor(hex: skin.ground)
+            context.coordinator.skinChanged(on: view)
         }
         if followsUser {
             let mode: MLNUserTrackingMode = navigationMode ? .followWithCourse : .follow
@@ -224,6 +247,16 @@ struct MapLibreView: UIViewRepresentable {
             appliedEmphasis = nil
             apply(to: mapView)
             reportVisibleRegion(mapView)
+        }
+
+        /// The marks are pictures and the rider a drawn dot: both are made again in the new skin.
+        func skinChanged(on mapView: MLNMapView) {
+            styleLoaded = false
+            let marks = (mapView.annotations ?? []).filter { $0 is MLNPointAnnotation }
+            mapView.removeAnnotations(marks)
+            mapView.addAnnotations(marks)
+            mapView.showsUserLocation = false
+            mapView.showsUserLocation = true
         }
 
         private static let byHand: MLNCameraChangeReason = [
@@ -371,15 +404,15 @@ struct MapLibreView: UIViewRepresentable {
             if style.layer(withIdentifier: "rr-fog-fill") == nil {
                 // Unexplored ground is cream; discovered cells let the map show through a little more.
                 let fill = MLNFillStyleLayer(identifier: "rr-fog-fill", source: source)
-                fill.fillColor = NSExpression(format: "TERNARY(state == 'DISCOVERED', %@, %@)", UIColor(hex: 0xF5EAD8, alpha: 0.62), UIColor(hex: 0xF5EAD8, alpha: 0.93))
-                fill.fillOutlineColor = NSExpression(forConstantValue: UIColor(hex: 0xA19786, alpha: 0.18))
+                fill.fillColor = NSExpression(format: "TERNARY(state == 'DISCOVERED', %@, %@)", UIColor(hex: parent.skin.cover, alpha: 0.6), UIColor(hex: parent.skin.cover, alpha: parent.skin.coverAlpha))
+                fill.fillOutlineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.edge, alpha: 0.18))
                 style.addLayer(fill)
             }
             let outlineSource = ensureSource(style, id: "rr-explored")
             outlineSource.shape = MLNShapeCollectionFeature(shapes: exploredOutline)
             if style.layer(withIdentifier: "rr-explored-line") == nil {
                 let line = MLNLineStyleLayer(identifier: "rr-explored-line", source: outlineSource)
-                line.lineColor = NSExpression(format: "TERNARY(state == 'EXPLORED', %@, %@)", UIColor(hex: 0x645C50, alpha: 0.7), UIColor(hex: 0x645C50, alpha: 0.35))
+                line.lineColor = NSExpression(format: "TERNARY(state == 'EXPLORED', %@, %@)", UIColor(hex: parent.skin.edge, alpha: 0.7), UIColor(hex: parent.skin.edge, alpha: 0.35))
                 line.lineWidth = NSExpression(forConstantValue: 1.2)
                 line.lineDashPattern = NSExpression(forConstantValue: [4, 3])
                 style.addLayer(line)
@@ -423,16 +456,19 @@ struct MapLibreView: UIViewRepresentable {
             edges.shape = MLNShapeCollectionFeature(shapes: lines)
             if style.layer(withIdentifier: "rr-ink-wash") == nil {
                 let fill = MLNFillStyleLayer(identifier: "rr-ink-wash", source: source)
-                fill.fillColor = NSExpression(forConstantValue: UIColor(hex: 0xF3E7D2, alpha: 0.9))
+                let skin = parent.skin
+                style.setImage(skin.coverImage(), forName: "rr-cover")
+                fill.fillPattern = NSExpression(forConstantValue: "rr-cover")
+                fill.fillOpacity = NSExpression(forConstantValue: skin.coverAlpha * parent.inkStrength)
                 fill.fillAntialiased = NSExpression(forConstantValue: true)
                 let feather = MLNLineStyleLayer(identifier: "rr-ink-feather", source: edges)
-                feather.lineColor = NSExpression(forConstantValue: UIColor(hex: 0xF3E7D2, alpha: 0.75))
-                feather.lineWidth = NSExpression(forConstantValue: 16)
-                feather.lineBlur = NSExpression(forConstantValue: 12)
+                feather.lineColor = NSExpression(forConstantValue: UIColor(hex: skin.cover, alpha: 0.75))
+                feather.lineWidth = NSExpression(forConstantValue: skin.feather)
+                feather.lineBlur = NSExpression(forConstantValue: skin.feather * 0.75)
                 let frontier = MLNLineStyleLayer(identifier: "rr-ink-frontier", source: edges)
-                frontier.lineColor = NSExpression(forConstantValue: UIColor(hex: 0x645C50, alpha: 0.5))
-                frontier.lineWidth = NSExpression(forConstantValue: 1.3)
-                frontier.lineDashPattern = NSExpression(forConstantValue: [0.5, 3])
+                frontier.lineColor = NSExpression(forConstantValue: UIColor(hex: skin.edge, alpha: skin.feather > 0 ? 0.45 : 0.95))
+                frontier.lineWidth = NSExpression(forConstantValue: skin.edgeWidth)
+                frontier.lineJoin = NSExpression(forConstantValue: "round")
                 frontier.lineCap = NSExpression(forConstantValue: "round")
                 // Over the roads, under the labels, so names still read through the paper.
                 if let firstLabel = style.layers.first(where: { $0 is MLNSymbolStyleLayer }) {
@@ -461,16 +497,16 @@ struct MapLibreView: UIViewRepresentable {
                 source.shape = nil
             }
             if style.layer(withIdentifier: "rr-route-line") == nil {
-                let ink = parent.routeColor ?? UIColor(hex: 0xC67139)
+                let ink = parent.routeColor ?? UIColor(hex: parent.skin.route)
                 lastRouteColor = ink
                 let glow = MLNLineStyleLayer(identifier: "rr-route-glow", source: source)
-                glow.lineColor = NSExpression(forConstantValue: ink.withAlphaComponent(0.16))
+                glow.lineColor = NSExpression(forConstantValue: ink.withAlphaComponent(parent.skin.routeGlow))
                 glow.lineWidth = NSExpression(forConstantValue: 18)
                 glow.lineCap = NSExpression(forConstantValue: "round")
                 glow.lineJoin = NSExpression(forConstantValue: "round")
                 style.addLayer(glow)
                 let casing = MLNLineStyleLayer(identifier: "rr-route-casing", source: source)
-                casing.lineColor = NSExpression(forConstantValue: UIColor.white)
+                casing.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.routeCasing))
                 casing.lineWidth = NSExpression(forConstantValue: 9)
                 casing.lineCap = NSExpression(forConstantValue: "round")
                 casing.lineJoin = NSExpression(forConstantValue: "round")
@@ -506,10 +542,10 @@ struct MapLibreView: UIViewRepresentable {
             })
             guard style.layer(withIdentifier: "rr-options-line") == nil else { return }
             let casing = MLNLineStyleLayer(identifier: "rr-options-casing", source: source)
-            casing.lineColor = NSExpression(forConstantValue: UIColor.white.withAlphaComponent(0.9))
+            casing.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.routeCasing, alpha: 0.9))
             casing.lineWidth = NSExpression(forConstantValue: 8)
             let line = MLNLineStyleLayer(identifier: "rr-options-line", source: source)
-            line.lineColor = NSExpression(forConstantValue: UIColor(hex: 0x82796A))
+            line.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.other))
             line.lineWidth = NSExpression(forConstantValue: 4.5)
             for layer in [casing, line] {
                 layer.lineCap = NSExpression(forConstantValue: "round")
@@ -544,7 +580,7 @@ struct MapLibreView: UIViewRepresentable {
                 casing.lineWidth = NSExpression(forConstantValue: 6)
                 style.addLayer(casing)
                 let line = MLNLineStyleLayer(identifier: "rr-guide-line", source: source)
-                line.lineColor = NSExpression(forConstantValue: UIColor(hex: 0x201E1D))
+                line.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.guide))
                 line.lineWidth = NSExpression(forConstantValue: 3)
                 line.lineDashPattern = NSExpression(forConstantValue: [2, 1.5])
                 style.addLayer(line)
@@ -570,10 +606,10 @@ struct MapLibreView: UIViewRepresentable {
             }
             if style.layer(withIdentifier: "rr-reach-fill") == nil {
                 let fill = MLNFillStyleLayer(identifier: "rr-reach-fill", source: source)
-                fill.fillColor = NSExpression(forConstantValue: UIColor(hex: 0x7A8A5E, alpha: 0.12))
+                fill.fillColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.explored, alpha: 0.12))
                 style.addLayer(fill)
                 let line = MLNLineStyleLayer(identifier: "rr-reach-line", source: source)
-                line.lineColor = NSExpression(forConstantValue: UIColor(hex: 0x56633F, alpha: 0.7))
+                line.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.explored, alpha: 0.7))
                 line.lineWidth = NSExpression(forConstantValue: 1.5)
                 line.lineDashPattern = NSExpression(forConstantValue: [3, 2])
                 style.addLayer(line)
@@ -599,10 +635,10 @@ struct MapLibreView: UIViewRepresentable {
             source.shape = MLNShapeCollectionFeature(shapes: tiles)
             if style.layer(withIdentifier: "rr-lair-fill") == nil {
                 let fill = MLNFillStyleLayer(identifier: "rr-lair-fill", source: source)
-                fill.fillColor = NSExpression(forConstantValue: UIColor(hex: 0x7A8A5E, alpha: 0.38))
+                fill.fillColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.explored, alpha: 0.38))
                 fill.predicate = NSPredicate(format: "visited == 1")
                 let line = MLNLineStyleLayer(identifier: "rr-lair-line", source: source)
-                line.lineColor = NSExpression(forConstantValue: UIColor(hex: 0x56633F, alpha: 0.9))
+                line.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.explored, alpha: 0.9))
                 line.lineWidth = NSExpression(forConstantValue: 2)
                 line.lineJoin = NSExpression(forConstantValue: "round")
                 if let firstLabel = style.layers.first(where: { $0 is MLNSymbolStyleLayer }) {
@@ -636,11 +672,11 @@ struct MapLibreView: UIViewRepresentable {
             let fill = MLNFillStyleLayer(identifier: "rr-tiles-fill", source: source)
             fill.fillColor = NSExpression(
                 format: "TERNARY(standing == 'explored', %@, TERNARY(standing == 'onTheWay', %@, %@))",
-                UIColor(hex: 0x7A8A5E, alpha: 0.34), UIColor(hex: 0xC67139, alpha: 0.30), UIColor(hex: 0xC67139, alpha: 0.10)
+                UIColor(hex: parent.skin.explored, alpha: 0.34), UIColor(hex: parent.skin.fresh, alpha: 0.30), UIColor(hex: parent.skin.fresh, alpha: 0.10)
             )
             let line = MLNLineStyleLayer(identifier: "rr-tiles-line", source: source)
             line.lineColor = NSExpression(
-                format: "TERNARY(standing == 'explored', %@, %@)", UIColor(hex: 0x56633F, alpha: 0.55), UIColor(hex: 0xA85A2A, alpha: 0.75)
+                format: "TERNARY(standing == 'explored', %@, %@)", UIColor(hex: parent.skin.explored, alpha: 0.55), UIColor(hex: parent.skin.fresh, alpha: 0.75)
             )
             line.lineWidth = NSExpression(forConstantValue: 1.4)
             line.lineJoin = NSExpression(forConstantValue: "round")
@@ -658,11 +694,11 @@ struct MapLibreView: UIViewRepresentable {
 
         /// The route in the ink worn (0.9.0): the line and its glow take its colour.
         private func applyRouteColor(_ style: MLNStyle) {
-            let color = parent.routeColor ?? UIColor(hex: 0xC67139)
+            let color = parent.routeColor ?? UIColor(hex: parent.skin.route)
             guard color != lastRouteColor else { return }
             lastRouteColor = color
             (style.layer(withIdentifier: "rr-route-line") as? MLNLineStyleLayer)?.lineColor = NSExpression(forConstantValue: color)
-            (style.layer(withIdentifier: "rr-route-glow") as? MLNLineStyleLayer)?.lineColor = NSExpression(forConstantValue: color.withAlphaComponent(0.16))
+            (style.layer(withIdentifier: "rr-route-glow") as? MLNLineStyleLayer)?.lineColor = NSExpression(forConstantValue: color.withAlphaComponent(parent.skin.routeGlow))
             (style.layer(withIdentifier: "rr-traces-line") as? MLNLineStyleLayer)?.lineColor = NSExpression(forConstantValue: color.withAlphaComponent(0.75))
         }
 
@@ -686,12 +722,12 @@ struct MapLibreView: UIViewRepresentable {
             source.shape = MLNShapeCollectionFeature(shapes: lines)
             if style.layer(withIdentifier: "rr-traces-line") == nil {
                 let casing = MLNLineStyleLayer(identifier: "rr-traces-casing", source: source)
-                casing.lineColor = NSExpression(forConstantValue: UIColor.white.withAlphaComponent(0.6))
+                casing.lineColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.routeCasing, alpha: 0.6))
                 casing.lineWidth = NSExpression(forConstantValue: 4)
                 casing.lineCap = NSExpression(forConstantValue: "round")
                 casing.lineJoin = NSExpression(forConstantValue: "round")
                 let line = MLNLineStyleLayer(identifier: "rr-traces-line", source: source)
-                line.lineColor = NSExpression(forConstantValue: (parent.routeColor ?? UIColor(hex: 0xC67139)).withAlphaComponent(0.75))
+                line.lineColor = NSExpression(forConstantValue: (parent.routeColor ?? UIColor(hex: parent.skin.route)).withAlphaComponent(0.75))
                 line.lineWidth = NSExpression(forConstantValue: 2.2)
                 line.lineCap = NSExpression(forConstantValue: "round")
                 line.lineJoin = NSExpression(forConstantValue: "round")
@@ -725,8 +761,8 @@ struct MapLibreView: UIViewRepresentable {
                 layer.textFontNames = fonts
             }
             layer.textFontSize = NSExpression(forConstantValue: 13)
-            layer.textColor = NSExpression(forConstantValue: UIColor(hex: 0x474238, alpha: 0.85))
-            layer.textHaloColor = NSExpression(forConstantValue: UIColor(hex: 0xF5EAD8, alpha: 0.9))
+            layer.textColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.text, alpha: 0.85))
+            layer.textHaloColor = NSExpression(forConstantValue: UIColor(hex: parent.skin.halo, alpha: 0.9))
             layer.textHaloWidth = NSExpression(forConstantValue: 1.5)
             layer.textLetterSpacing = NSExpression(forConstantValue: 0.08)
             layer.textTransform = NSExpression(forConstantValue: "uppercase")
@@ -794,7 +830,7 @@ struct MapLibreView: UIViewRepresentable {
                 }
                 return pin
             }
-            let identifier = "marker-\(marker.kind.rawValue)-\(marker.mark?.id ?? "none")\(marker.inReach ? "-reach" : "")"
+            let identifier = "\(parent.skin.name)-marker-\(marker.kind.rawValue)-\(marker.mark?.id ?? "none")\(marker.inReach ? "-reach" : "")"
             return mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
                 ?? MarkerAnnotationView(reuseIdentifier: identifier, kind: marker.kind, inReach: marker.inReach, mark: marker.mark)
         }
@@ -944,11 +980,11 @@ final class PlanPinView: MLNAnnotationView {
         frame = CGRect(x: 0, y: 0, width: 44, height: 44)
         face.frame = bounds.insetBy(dx: 5, dy: 5)
         face.textAlignment = .center
-        face.textColor = UIColor(hex: 0xF5EAD8)
-        face.font = UIFont(name: Theme.Fonts.figtreeBold, size: 16) ?? .boldSystemFont(ofSize: 16)
-        face.backgroundColor = kind == .planStart ? UIColor(hex: 0x56633F) : UIColor(hex: 0x201E1D)
+        face.textColor = UIColor(hex: SkinMap.worn.riderRing)
+        face.font = UIFont(name: "Figtree-Bold", size: 16) ?? .boldSystemFont(ofSize: 16)
+        face.backgroundColor = UIColor(hex: kind == .planStart ? (SkinMap.worn.explored) : (SkinMap.worn.guide == 0xFFF6E4 ? 0xFFB454 : SkinMap.worn.guide))
         face.layer.cornerRadius = 17
-        face.layer.borderColor = UIColor(hex: 0xF5EAD8).cgColor
+        face.layer.borderColor = UIColor(hex: SkinMap.worn.riderRing).cgColor
         face.layer.borderWidth = 2.5
         face.layer.masksToBounds = true
         switch kind {
@@ -957,7 +993,7 @@ final class PlanPinView: MLNAnnotationView {
             let flag = NSTextAttachment()
             let size = UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)
             flag.image = UIImage(systemName: kind == .planStart ? "flag.fill" : "flag.checkered", withConfiguration: size)?
-                .withTintColor(UIColor(hex: 0xF5EAD8), renderingMode: .alwaysOriginal)
+                .withTintColor(UIColor(hex: SkinMap.worn.riderRing), renderingMode: .alwaysOriginal)
             face.attributedText = NSAttributedString(attachment: flag)
         }
         addSubview(face)
@@ -1000,20 +1036,20 @@ final class RiderLocationView: MLNUserLocationAnnotationView {
         super.init(frame: CGRect(x: 0, y: 0, width: 52, height: 52))
         halo.frame = bounds.insetBy(dx: 4, dy: 4)
         halo.cornerRadius = 22
-        halo.backgroundColor = UIColor(hex: 0xC67139, alpha: 0.22).cgColor
+        halo.backgroundColor = UIColor(hex: SkinMap.worn.rider, alpha: 0.28).cgColor
         // Added before the dot so the dot covers its base; rotated about the centre,
         // which is the coordinate itself.
         beak.frame = bounds
         beak.path = Self.beak(in: bounds)
-        beak.fillColor = UIColor(hex: 0xC67139).cgColor
-        beak.strokeColor = UIColor(hex: 0xF5EAD8).cgColor
+        beak.fillColor = UIColor(hex: SkinMap.worn.rider).cgColor
+        beak.strokeColor = UIColor(hex: SkinMap.worn.riderRing).cgColor
         beak.lineWidth = 2
         beak.lineJoin = .round
         beak.isHidden = true
         dot.frame = CGRect(x: 15, y: 15, width: 22, height: 22)
         dot.cornerRadius = 11
-        dot.backgroundColor = UIColor(hex: 0xC67139).cgColor
-        dot.borderColor = UIColor(hex: 0xF5EAD8).cgColor
+        dot.backgroundColor = UIColor(hex: SkinMap.worn.rider).cgColor
+        dot.borderColor = UIColor(hex: SkinMap.worn.riderRing).cgColor
         dot.borderWidth = 4
         dot.shadowColor = UIColor(hex: 0x201E1D).cgColor
         dot.shadowOpacity = 0.9

@@ -13,21 +13,14 @@ struct SavingsGoalsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Savings goals", subtitle: goals.isEmpty ? nil : "\(goals.count)")
-            if goals.isEmpty {
-                Text("Set a real reward against your coins, like new bar tape at 5,000.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
             ForEach(goals) { goal in
                 row(goal)
                     .contextMenu {
                         Button(role: .destructive) { remove(goal) } label: { Label("Remove goal", systemImage: "trash") }
                     }
             }
-            Button { adding = true } label: {
-                Label("Add a savings goal", systemImage: "plus")
-            }
-            .buttonStyle(.surfacePill)
+            Button("Add a savings goal") { adding = true }
+            .buttonStyle(.secondaryWide)
             .accessibilityIdentifier("savings.add")
         }
         .onAppear { goals = store.load() }
@@ -88,7 +81,7 @@ struct AddSavingsGoalSheet: View {
             TextField("New bar tape", text: $name)
                 .font(Theme.Typography.text(17))
                 .padding(14)
-                .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                .panel(radius: Theme.Radius.tile)
                 .accessibilityIdentifier("savings.name")
             HStack(spacing: 8) {
                 MarkView(.coin).frame(width: 20, height: 20)
@@ -99,7 +92,7 @@ struct AddSavingsGoalSheet: View {
                 Text("coins").font(Theme.Typography.text(15)).foregroundStyle(Theme.Colors.muted)
             }
             .padding(14)
-            .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .panel(radius: Theme.Radius.tile)
             Text("It stays on this phone, as a bar against your purse.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
             Spacer(minLength: 0)
@@ -111,6 +104,6 @@ struct AddSavingsGoalSheet: View {
             .accessibilityIdentifier("savings.save")
         }
         .padding(22)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
     }
 }

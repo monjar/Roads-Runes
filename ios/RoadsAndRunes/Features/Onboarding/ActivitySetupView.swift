@@ -1,3 +1,4 @@
+import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
@@ -11,11 +12,7 @@ struct ActivitySetupView: View {
     @State private var saving = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Eyebrow(text: "How you move", color: Theme.Colors.sageDeep)
-            Text("How do you\nmostly get around?").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-            Text("Runs and walks count as much as rides: the same map and the same quests, sized for your feet. You can change it for any journey.")
-                .font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.muted).lineSpacing(2)
+        OnboardingPage(title: "How do you mostly get around?", detail: "Runs and walks count as much as rides. You can change it for any journey.") {
             ForEach([Activity.ride, .run, .walk], id: \.self) { activity in
                 Button {
                     withAnimation(.snappy) { selected = activity }
@@ -23,24 +20,22 @@ struct ActivitySetupView: View {
                     ActivityCard(activity: activity, selected: selected == activity)
                 }
                 .buttonStyle(.pressable)
+                .accessibilityAddTraits(selected == activity ? .isSelected : [])
                 .accessibilityIdentifier("onboarding.activity.\(activity.rawValue.lowercased())")
             }
-            Spacer()
-            Button {
+        } actions: {
+            Button(saving ? "Saving…" : "Continue") {
                 saving = true
                 Task {
                     await container.session.setDefaultActivity(selected)
                     saving = false
                     onDone(selected)
                 }
-            } label: { Text(saving ? "Saving…" : "Continue") }
-                .buttonStyle(.primary)
-                .disabled(saving)
-                .accessibilityIdentifier("onboarding.activity.continue")
-                .padding(.bottom, 8)
+            }
+            .buttonStyle(.primary)
+            .disabled(saving)
+            .accessibilityIdentifier("onboarding.activity.continue")
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 24)
     }
 }
 
@@ -48,32 +43,38 @@ struct ActivityCard: View {
     let activity: Activity
     let selected: Bool
 
-    private var line: String {
+    private var words: (icon: GameIcon, tone: IconTone, title: String, line: String) {
         switch activity {
-        case .run: return "Run-sized quests, with creatures to defeat on the way."
-        case .walk: return "Short loops, parks and places worth a wander."
-        default: return "The whole map, with routes that suit your bike."
+        case .run: return (.run, .teal, "Running", "Run-sized quests, with creatures on the way.")
+        case .walk: return (.hiking, .wood, "Walking", "Short loops, parks and places worth a wander.")
+        default: return (.cycling, .green, "By bike", "The whole map, with routes that suit your bike.")
         }
     }
 
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                Circle().fill(selected ? Theme.Colors.sage : Theme.Colors.cream).frame(width: 56, height: 56)
-                Image(systemName: activity.symbol).font(.system(size: 24, weight: .semibold)).foregroundStyle(selected ? Theme.Colors.cream : Theme.Colors.ink)
+            if Skin.current == .today {
+                IconShape(words.icon).fill(Theme.Colors.ink).padding(11).frame(width: 52, height: 52)
+                    .background(Circle().fill(Theme.Colors.cream))
+                    .overlay(Circle().strokeBorder(Theme.Colors.ink, lineWidth: 1.5))
+            } else {
+                RowIcon(words.icon, tone: words.tone, size: 52)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(activity.verb).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                    Spacer()
-                    if selected { Eyebrow(text: "Chosen", color: Theme.Colors.sageDeep) }
-                }
-                Text(line).font(Theme.Typography.text(13)).foregroundStyle(Theme.Colors.inkSoft).lineSpacing(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(words.title).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                Text(words.line).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if selected {
+                Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.Colors.value).accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .padding(.horizontal, 16)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(selected ? Theme.Colors.sage : .clear, lineWidth: 2))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel(radius: 26, selected: selected)
+        .contentShape(Rectangle())
     }
 }

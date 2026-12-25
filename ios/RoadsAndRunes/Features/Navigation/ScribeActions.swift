@@ -55,11 +55,11 @@ struct ScribeActions: View {
                 Image(systemName: symbol).font(.system(size: 14, weight: .bold))
                 Text(title).font(Theme.Typography.text(14, .semibold))
             }
-            .foregroundStyle(Theme.Colors.cream)
+            .foregroundStyle(Theme.Colors.onAccent)
             .padding(.horizontal, 16)
             .frame(height: 44)
-            .background(Theme.Colors.sage, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.Colors.sage, in: PillShape())
+            .contentShape(PillShape())
         }
         .buttonStyle(.pressable)
         .accessibilityIdentifier("scribe.\(symbol == "camera.fill" ? "photo" : "note")")
@@ -89,7 +89,7 @@ struct NoteSheet: View {
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(22)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .presentationDetents([.medium])
         .onAppear { focused = true }
     }

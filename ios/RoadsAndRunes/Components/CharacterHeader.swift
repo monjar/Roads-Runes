@@ -2,202 +2,101 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-struct XPBar: View {
-    let level: Int
-    let xp: Int
-    let floorXP: Int
-    let nextXP: Int?
-    var fill: Color = Theme.Colors.sage
-    var track: Color = Theme.Colors.track
-    var foreground: Color = Theme.Colors.ink
-    var secondary: Color = Theme.Colors.muted
-
-    private var fraction: Double {
-        guard let nextXP, nextXP > floorXP else { return 1 }
-        return min(1, max(0, Double(xp - floorXP) / Double(nextXP - floorXP)))
+extension Character {
+    /// How far through this level: 0 to 1.
+    var levelFraction: Double {
+        guard let next = nextOverallLevelXP, next > overallLevelFloorXP else { return 1 }
+        return min(1, max(0, Double(overallXP - overallLevelFloorXP) / Double(next - overallLevelFloorXP)))
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Level \(level)").font(Theme.Typography.captionStrong).foregroundStyle(foreground)
-                Spacer()
-                Text(nextXP.map { "\(xp.formatted()) / \($0.formatted()) XP" } ?? "\(xp.formatted()) XP · max")
-                    .font(Theme.Typography.captionStrong.monospacedDigit()).foregroundStyle(secondary)
-            }
-            ProgressTrack(fraction: fraction, fill: fill, track: track, height: 8)
-        }
+    var xpLine: String {
+        nextOverallLevelXP.map { "\(overallXP.formatted()) / \($0.formatted()) XP" } ?? "\(overallXP.formatted()) XP, the top level"
     }
 }
 
-/// Character sheet header (design 11b): class-coloured block with rings, the
-/// heraldic mark on cream, name, class, title, and one level bar (0.11.0). The class
-/// level lives beside the skills it opens (SkillsScreen).
+/// The top of the Character screen (0.14.0): the name, the class and level, the crest,
+/// and under them the level's bar with the purse. The bar opens what each level gives.
 struct CharacterHeader: View {
     let character: Character
     /// The crest frame worn (0.9.0); nil is the crest alone.
     var crestFrame: String?
 
-    private var color: Color { ClassStyle.color(character.characterClass) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 16) {
-                FramedCrest(characterClass: character.characterClass, size: crestFrame == nil ? 84 : 76, frameId: crestFrame)
-                    .accessibilityIdentifier("character.crest")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(character.name).font(Theme.Typography.voice(30, relativeTo: .largeTitle)).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(ClassStyle.name(character.characterClass)).font(Theme.Typography.text(14, .semibold))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(character.name).font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(ClassStyle.name(character.characterClass)), level \(character.overallLevel)")
+                        .font(Theme.Typography.text(16)).foregroundStyle(Theme.Colors.muted)
                     if let title = character.title {
-                        TitleRibbon(title: title)
+                        Text(title).font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.terracottaDeep)
+                            .accessibilityLabel("Title: \(title)")
                             .accessibilityIdentifier("character.title")
                     }
-                    HStack(spacing: 8) {
-                        if let coins = character.activeCoins {
-                            // The purse opens its coin history (0.7.2).
-                            NavigationLink { CoinHistoryScreen() } label: {
-                                CoinPill(coins: coins, foreground: Theme.Colors.cream)
-                            }
-                            .buttonStyle(.pressable)
-                            .accessibilityHint("Shows your coin history")
-                            .accessibilityIdentifier("character.coins")
-                        }
-                        if let days = character.streakDays, days > 0 {
-                            HStack(spacing: 4) {
-                                MarkView(.icon(.campfire, spot: .paper)).frame(width: 13, height: 13)
-                                Text(LoreCopy.streak(days)).font(Theme.Typography.text(12, .semibold))
-                            }
-                            .foregroundStyle(Theme.Colors.cream)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .overlay(Capsule().stroke(Theme.Colors.cream.opacity(0.35), lineWidth: 1))
-                            .accessibilityLabel(LoreCopy.streak(days))
-                            .accessibilityIdentifier("character.streak")
-                        }
-                    }
-                    .padding(.top, 2)
+                }
+                Spacer(minLength: 8)
+                crest
+            }
+            progress
+        }
+    }
+
+    /// Lanternlight's crest stands in a ring that fills with the level.
+    private var crest: some View {
+        FramedCrest(characterClass: character.characterClass, size: crestFrame == nil ? 84 : 74, frameId: crestFrame)
+            .overlay {
+                if Skin.current == .lanternlight, crestFrame == nil {
+                    Circle().stroke(Theme.Colors.edge, lineWidth: 5)
+                    Circle().trim(from: 0, to: character.levelFraction)
+                        .stroke(Theme.Colors.lamp, style: StrokeStyle(lineWidth: 5)).rotationEffect(.degrees(-90)).lampGlow(6)
                 }
             }
-            // The level opens what each level gives (0.7.2).
+            .accessibilityIdentifier("character.crest")
+    }
+
+    private var progress: some View {
+        VStack(spacing: 8) {
             NavigationLink { LevelsScreen() } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    XPBar(
-                        level: character.overallLevel,
-                        xp: character.overallXP,
-                        floorXP: character.overallLevelFloorXP,
-                        nextXP: character.nextOverallLevelXP,
-                        fill: Theme.Colors.cream,
-                        track: Theme.Colors.ink.opacity(0.25),
-                        foreground: Theme.Colors.cream,
-                        secondary: Theme.Colors.cream
-                    )
-                    HStack(spacing: 4) {
-                        Text("What each level gives")
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
-                    }
-                    .font(Theme.Typography.captionStrong)
-                    .foregroundStyle(Theme.Colors.cream.opacity(0.9))
-                }
+                ProgressTrack(fraction: character.levelFraction, height: 10).padding(.vertical, 4).contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
+            .accessibilityLabel("Level \(character.overallLevel), \(character.xpLine)")
+            .accessibilityHint("Shows what each level gives")
             .accessibilityIdentifier("character.levels")
-        }
-        .foregroundStyle(Theme.Colors.cream)
-        .padding(.horizontal, 22)
-        .padding(.top, 12)
-        .padding(.bottom, 44)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            ZStack(alignment: .topTrailing) {
-                color
-                RingPattern(color: Theme.Colors.cream, opacity: 0.12, step: 12).frame(width: 320, height: 320).offset(x: 40, y: -60)
-            }
-        )
-    }
-}
-
-/// What the board calls you, on a ribbon with cut ends.
-struct TitleRibbon: View {
-    let title: String
-    var ink: Color = Theme.Colors.ink
-    var paper: Color = Theme.Colors.cream
-
-    var body: some View {
-        Text(title)
-            .font(Theme.Typography.text(12.5, .semibold))
-            .foregroundStyle(ink)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .background(RibbonShape().fill(paper))
-            .accessibilityLabel("Title: \(title)")
-    }
-}
-
-/// A banner with a swallow-tail notch at each end.
-struct RibbonShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let notch = min(8, rect.height * 0.45)
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - notch, y: rect.midY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + notch, y: rect.midY))
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// A skill as a row you can read: its name, its ranks, what it does, and plainly
-/// whether the server acts on it yet. Most were promised before they did
-/// anything (docs/ROADMAP.md, 0.6.2); the sheet says "Coming soon" rather than
-/// advertise them.
-struct SkillRow: View {
-    let state: AbilityState
-    var color: Color = Theme.Colors.sage
-    /// "Wizard", for "Unlocks at Wizard level 3".
-    var className = "class"
-    let learn: () -> Void
-
-    /// The server says whether it acts on a skill; one from before 0.6.0 does not, and
-    /// read only these two effects.
-    private var working: Bool {
-        state.ability.working ?? state.ability.effects.contains { ["QUEST_POI_VISIBILITY", "UNLOCK_TEMPLATE"].contains($0.type) }
-    }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Circle()
-                .fill(state.unlocked ? color : Color.clear)
-                .overlay(Circle().strokeBorder(state.unlocked ? .clear : Theme.Colors.hatch, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])))
-                .frame(width: 14, height: 14)
-                .padding(.top, 3)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(state.ability.name).font(Theme.Typography.bodyStrong).foregroundStyle(Theme.Colors.ink)
-                    if state.ability.maxRank > 1 {
-                        Text("\(state.rank) of \(state.ability.maxRank)").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            HStack {
+                Text(character.xpLine).accessibilityHidden(true)
+                Spacer()
+                if let coins = character.activeCoins {
+                    // The purse opens its coin history (0.7.2).
+                    NavigationLink { CoinHistoryScreen() } label: {
+                        HStack(spacing: 4) {
+                            Text(LoreCopy.purse(coins))
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                        }
+                        .padding(.vertical, 12).padding(.leading, 24)
+                        .contentShape(Rectangle())
                     }
-                    if !working {
-                        Text("Coming soon").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted)
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .overlay(Capsule().stroke(Theme.Colors.hatch, lineWidth: 1))
-                    }
-                }
-                Text(state.ability.description).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !state.unlocked, !state.canUnlock {
-                    Text("Unlocks at \(LoreCopy.classLevel(className, state.ability.requiredClassLevel))").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                    .buttonStyle(.pressable)
+                    .padding(.vertical, -12)
+                    .accessibilityHint("Shows your coin history")
+                    .accessibilityIdentifier("character.coins")
                 }
             }
-            Spacer(minLength: 8)
-            if state.canUnlock {
-                Button("Learn skill", action: learn).buttonStyle(.surfacePill)
-                    .accessibilityLabel("Learn \(state.ability.name)")
-                    .accessibilityIdentifier("skill.\(state.ability.id).learn")
-            }
+            .font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.muted)
         }
-        .accessibilityElement(children: .contain)
+        .modifier(OnTabletopCard())
+    }
+}
+
+/// On Tabletop the bar stands on a card; elsewhere straight on the page.
+private struct OnTabletopCard: ViewModifier {
+    func body(content: Content) -> some View {
+        if Skin.current == .tabletop {
+            content.padding(.horizontal, 16).padding(.vertical, 12).panel(radius: 18)
+        } else {
+            content
+        }
     }
 }
 
@@ -213,7 +112,7 @@ struct CoinPill: View {
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .overlay(Capsule().stroke(foreground.opacity(0.35), lineWidth: 1))
+        .overlay(PillShape().stroke(foreground.opacity(0.35), lineWidth: 1))
         .accessibilityLabel(LoreCopy.purse(coins))
     }
 }

@@ -22,14 +22,14 @@ struct LocationOffCard: View {
             Button("Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
-            .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.cream)
+            .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.onAccent)
             .padding(.horizontal, 14).frame(height: 44)
-            .background(Theme.Colors.terracottaDeep, in: Capsule())
+            .background(Theme.Colors.terracottaDeep, in: PillShape())
             .buttonStyle(.pressable)
             .accessibilityIdentifier("location.settings")
         }
         .padding(12)
-        .background(Theme.Colors.terracottaTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Theme.Colors.terracottaTint, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(20), style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("location.off")
     }

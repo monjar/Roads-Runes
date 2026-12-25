@@ -76,7 +76,6 @@ struct AtlasSection: View {
         VStack(alignment: .leading, spacing: 14) {
             if let model {
                 if let error = model.error { ErrorLine(text: error) }
-                yearPicker(model)
                 mapCard(model)
                 calendar(model)
                 yourYear(model)
@@ -119,30 +118,6 @@ struct AtlasSection: View {
 
     // MARK: Parts
 
-    private func yearPicker(_ model: AtlasModel) -> some View {
-        HStack(spacing: 12) {
-            Button { Task { await model.show(year: model.year - 1) } } label: {
-                Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold))
-            }
-            .buttonStyle(.pressable)
-            .accessibilityLabel("Year before")
-            .accessibilityIdentifier("atlas.yearBefore")
-            Text("Your \(String(model.year))").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                .accessibilityIdentifier("atlas.year")
-            Button { Task { await model.show(year: model.year + 1) } } label: {
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold))
-            }
-            .buttonStyle(.pressable)
-            .disabled(model.year >= model.thisYear)
-            .opacity(model.year >= model.thisYear ? 0.3 : 1)
-            .accessibilityLabel("Year after")
-            .accessibilityIdentifier("atlas.yearAfter")
-            Spacer()
-            if model.loading { ProgressView().tint(Theme.Colors.terracotta) }
-        }
-        .foregroundStyle(Theme.Colors.ink)
-    }
-
     private func mapCard(_ model: AtlasModel) -> some View {
         ZStack(alignment: .bottomLeading) {
             MapLibreView(
@@ -163,15 +138,13 @@ struct AtlasSection: View {
                     .padding(12)
             }
         }
-        .frame(height: 360)
-        .background(Theme.Colors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .frame(height: 260)
+        .mapFrame()
         .accessibilityIdentifier("atlas.map")
     }
 
     /// The parchment map when it is on, else the usual Outdoors map.
     private var styleURL: URL {
-        if container.session.isEnabled(FeatureFlag.parchmentMap), let parchment = Config.parchmentStyleURL { return parchment }
         return Config.mapStyleURL(for: .adventure)
     }
 
@@ -182,46 +155,56 @@ struct AtlasSection: View {
     private func calendar(_ model: AtlasModel) -> some View {
         let days = model.atlas?.daysByKey ?? [:]
         let month = model.month
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(monthTitle(month)).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                    .accessibilityIdentifier("atlas.month")
+        let out = days.filter { $0.key.hasPrefix(String(format: "%04d-%02d", month.year, month.month)) }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(monthTitle(month)).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("atlas.month")
+                    Text(out == 0 ? "No days out yet" : "\(out) \(out == 1 ? "day" : "days") out. Tap one to see it.")
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                }
                 Spacer()
-                Button { Task { await model.showMonth(month.previous) } } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold)).frame(width: 32, height: 32)
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("Month before")
-                .accessibilityIdentifier("atlas.monthBefore")
-                Button { Task { await model.showMonth(month.next) } } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).frame(width: 32, height: 32)
-                }
-                .buttonStyle(.pressable)
-                .disabled(month.year >= model.thisYear && month.next.year > model.thisYear)
-                .accessibilityLabel("Month after")
-                .accessibilityIdentifier("atlas.monthAfter")
+                if model.loading { ProgressView().tint(Theme.Colors.terracotta) }
+                step("chevron.left", "Month before", "atlas.monthBefore") { await model.showMonth(month.previous) }
+                step("chevron.right", "Month after", "atlas.monthAfter") { await model.showMonth(month.next) }
+                    .disabled(month.year >= model.thisYear && month.next.year > model.thisYear)
             }
-            .foregroundStyle(Theme.Colors.ink)
-            HStack(spacing: 0) {
-                ForEach(Array(Self.weekdays.enumerated()), id: \.offset) { _, letter in
-                    Text(letter).font(Theme.Typography.eyebrow).foregroundStyle(Theme.Colors.muted).frame(maxWidth: .infinity)
-                }
-            }
-            ForEach(Array(AtlasCalendar.grid(month).enumerated()), id: \.offset) { _, week in
+            VStack(spacing: 4) {
                 HStack(spacing: 0) {
-                    ForEach(Array(week.enumerated()), id: \.offset) { _, day in
-                        dayCell(day.map { AtlasCalendar.key(month, day: $0) }, number: day, days: days)
-                            .frame(maxWidth: .infinity)
+                    ForEach(Array(Self.weekdays.enumerated()), id: \.offset) { _, letter in
+                        Text(letter).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).frame(maxWidth: .infinity)
+                    }
+                }
+                .accessibilityHidden(true)
+                ForEach(Array(AtlasCalendar.grid(month).enumerated()), id: \.offset) { _, week in
+                    HStack(spacing: 0) {
+                        ForEach(Array(week.enumerated()), id: \.offset) { _, day in
+                            dayCell(day.map { AtlasCalendar.key(month, day: $0) }, number: day, days: days)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                 }
             }
-            let count = days.filter { $0.key.hasPrefix(String(format: "%04d-%02d", month.year, month.month)) }.count
-            Text(count == 0 ? "No journeys this month." : "Out on \(count) \(count == 1 ? "day" : "days") this month. Tap a day to see it.")
-                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            .padding(Skin.current == .lanternlight ? 0 : 12)
+            .background {
+                if Skin.current != .lanternlight { Color.clear.panel(radius: 22) }
+            }
+            .onCard()
         }
-        .card()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("atlas.calendar")
+    }
+
+    private func step(_ symbol: String, _ label: String, _ id: String, _ go: @escaping () async -> Void) -> some View {
+        Button { Task { await go() } } label: {
+            Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.ink)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     @ViewBuilder
@@ -230,24 +213,26 @@ struct AtlasSection: View {
             let out = days[key]
             Button { if out != nil { openDay = key } } label: {
                 ZStack {
-                    if let out {
-                        Circle().fill(out.journeys > 1 ? Theme.Colors.terracotta : Theme.Colors.terracottaLight)
-                            .frame(width: 32, height: 32)
+                    if out != nil {
+                        // Two journeys in a day are said to VoiceOver and shown on the day's page.
+                        KnobShape().fill(Skin.current == .tabletop ? Color(hex: 0xFFC93C) : Theme.Colors.terracotta).frame(width: 36, height: 36)
                     }
                     Text("\(number)")
                         .font(Theme.Typography.text(13, out != nil ? .bold : .regular).monospacedDigit())
-                        .foregroundStyle(out != nil ? Theme.Colors.cream : Theme.Colors.inkSoft)
+                        .foregroundStyle(out == nil ? Theme.Colors.inkSoft : Skin.current == .tabletop ? Color(hex: 0x4A2A00) : Theme.Colors.onAccent)
                 }
-                .frame(height: 36)
+                .frame(height: 38)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
-            .disabled(out == nil)
+            // Not disabled: that greyed the whole month out.
+            .allowsHitTesting(out != nil)
+            .accessibilityRemoveTraits(out == nil ? .isButton : [])
             .accessibilityLabel(out.map { "\(key), \($0.journeys) \($0.journeys == 1 ? "journey" : "journeys")" } ?? key)
             .accessibilityIdentifier(out != nil ? "atlas.day.\(key)" : "atlas.empty.\(key)")
         } else {
-            Color.clear.frame(height: 36)
+            Color.clear.frame(height: 38)
         }
     }
 
@@ -266,55 +251,32 @@ struct AtlasSection: View {
     private func yourYear(_ model: AtlasModel) -> some View {
         if let year = model.atlas?.year {
             let f = UnitFormatter(units: journal.units)
-            VStack(alignment: .leading, spacing: 8) {
-                SectionHeader(title: "Your year", subtitle: String(model.year))
-                VStack(spacing: 0) {
-                    yearRow("Journeys", "\(year.journeys)")
-                    yearRow("Distance", f.distance(meters: year.distanceMeters))
-                    yearRow("New tiles explored", "\(year.newTiles)")
-                    yearRow("Creatures defeated", "\(year.creaturesDefeated)")
-                    yearRow("Legends defeated", "\(year.legendsDefeated)")
-                    yearRow("Rune rides", "\(year.runesCut)")
-                    yearRow("Districts yours", "\(year.districtsYours)", last: year.deedsReached.isEmpty)
-                    if !year.deedsReached.isEmpty {
-                        yearRow("Deeds reached", year.deedsReached.joined(separator: ", "), last: true)
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Your \(String(model.year))")
+                RowList([
+                    Fact(label: "Journeys", value: "\(year.journeys)"),
+                    Fact(label: "Distance", value: f.distance(meters: year.distanceMeters)),
+                    Fact(label: "New tiles explored", value: "\(year.newTiles)"),
+                    Fact(label: "Creatures defeated", value: "\(year.creaturesDefeated)"),
+                    Fact(label: "Legends defeated", value: "\(year.legendsDefeated)"),
+                    Fact(label: "Rune rides", value: "\(year.runesCut)"),
+                    Fact(label: "Districts yours", value: "\(year.districtsYours)"),
+                ] + (year.deedsReached.isEmpty ? [] : [Fact(label: "Deeds reached", value: year.deedsReached.joined(separator: ", "))])) { fact in
+                    InfoRow(title: fact.label, value: fact.value).accessibilityElement(children: .combine)
                 }
-                .padding(.horizontal, 14)
-                .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                 .accessibilityIdentifier("atlas.yourYear")
-                if !year.firsts.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Eyebrow(text: "Firsts", color: Theme.Colors.sageDeep)
-                        ForEach(Array(year.firsts.enumerated()), id: \.offset) { _, first in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                MarkView(.icon(.star, spot: .gold)).frame(width: 14, height: 14)
-                                Text(first.text).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 4)
-                                if let day = first.day { Text(Self.shortDay(day)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted) }
-                            }
-                        }
+            }
+            if !year.firsts.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHeader(title: "Firsts")
+                    RowList(year.firsts.enumerated().map { Fact(icon: .star, label: $1.text, value: $1.day.map(Self.shortDay) ?? "", spot: "first-\($0)") }) { fact in
+                        InfoRow(icon: fact.icon, title: fact.label, value: fact.value).accessibilityElement(children: .combine)
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("atlas.firsts")
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("atlas.firsts")
             }
         }
-    }
-
-    private func yearRow(_ label: String, _ value: String, last: Bool = false) -> some View {
-        HStack {
-            Text(label).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft)
-            Spacer(minLength: 8)
-            Text(value).font(Theme.Typography.text(14, .bold).monospacedDigit()).foregroundStyle(Theme.Colors.ink)
-                .multilineTextAlignment(.trailing)
-        }
-        .padding(.vertical, 9)
-        .overlay(alignment: .bottom) {
-            if !last { Rectangle().fill(Theme.Colors.track).frame(height: 1) }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     /// "3 Oct" from "2026-10-03".
@@ -343,14 +305,14 @@ struct AtlasDaySheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     SheetHandle().frame(maxWidth: .infinity)
-                    Text(title).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                    Text(title).font(Theme.Typography.title).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
                     let paths = traces.map(\.path).filter { $0.count >= 2 }
                     if !paths.isEmpty {
                         MapLibreView(styleURL: Config.mapStyleURL(for: .adventure), center: paths.first?.first, zoom: 12,
                                      route: [], routeColor: ink, traces: paths, interactive: false,
                                      camera: MapCamera(fit: paths.flatMap { $0 }, padding: UIEdgeInsets(top: 30, left: 30, bottom: 30, right: 30)))
                             .frame(height: 200)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .mapFrame()
                     }
                     if adventures.isEmpty {
                         Text("\(traces.count) \(traces.count == 1 ? "journey" : "journeys") this day.")
@@ -366,7 +328,7 @@ struct AtlasDaySheet: View {
                 .padding(.top, 10)
                 .padding(.bottom, 24)
             }
-            .background(Theme.Colors.cream)
+            .pageGround()
             .toolbar(.hidden, for: .navigationBar)
         }
         .accessibilityIdentifier("atlas.daySheet")

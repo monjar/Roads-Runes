@@ -47,8 +47,19 @@ public struct InkPalette: Hashable, Sendable {
     public var inkSoft: InkColor
     public var hatch: InkColor
     public var spots: [Spot: InkColor]
+    /// How a thing on a token is made: printed on paper, or cut out as a playing piece.
+    public var finish: Finish
 
-    public init(paper: InkColor, paperDeep: InkColor, ink: InkColor, inkSoft: InkColor, hatch: InkColor, spots: [Spot: InkColor]) {
+    public enum Finish: Hashable, Sendable {
+        /// A paper disc with a ring, the icon printed on it.
+        case token
+        /// No disc: the icon with a coloured rim and a white edge, standing on a wooden base (0.14.0).
+        case piece
+    }
+
+    public init(paper: InkColor, paperDeep: InkColor, ink: InkColor, inkSoft: InkColor, hatch: InkColor, spots: [Spot: InkColor],
+                finish: Finish = .token) {
+        self.finish = finish
         self.paper = paper
         self.paperDeep = paperDeep
         self.ink = ink
@@ -78,6 +89,40 @@ public struct InkPalette: Hashable, Sendable {
             .stone: InkColor(hex: 0xDCD3C4),
         ]
     )
+
+    /// Lanternlight's night (0.14.0): amber line on the dark.
+    public static let lanternNight = InkPalette(
+        paper: InkColor(hex: 0x120D26), paperDeep: InkColor(hex: 0x2A2145), ink: InkColor(hex: 0xFFB454),
+        inkSoft: InkColor(hex: 0xC9BEDB), hatch: InkColor(hex: 0x6E62A0),
+        spots: [
+            .terracotta: InkColor(hex: 0xFF9C45), .sage: InkColor(hex: 0x9CC79A), .wizard: InkColor(hex: 0xB9A6F0),
+            .scribe: InkColor(hex: 0x8CC8D8), .gold: InkColor(hex: 0xFFD98A), .stone: InkColor(hex: 0x4B4170),
+        ]
+    )
+
+    /// Lanternlight by day: burnt orange on white.
+    public static let lanternDay = InkPalette(
+        paper: InkColor(hex: 0xFFFFFF), paperDeep: InkColor(hex: 0xEBE4F3), ink: InkColor(hex: 0x944700),
+        inkSoft: InkColor(hex: 0x5D4668), hatch: InkColor(hex: 0x9A8DB5),
+        spots: [
+            .terracotta: InkColor(hex: 0xC25E00), .sage: InkColor(hex: 0x3F7550), .wizard: InkColor(hex: 0x5B45A0),
+            .scribe: InkColor(hex: 0x2F7F8C), .gold: InkColor(hex: 0xE09A20), .stone: InkColor(hex: 0xCFC5DE),
+        ]
+    )
+
+    /// Tabletop: playing pieces.
+    public static let tabletop = InkPalette(
+        paper: InkColor(hex: 0xFFFFFF), paperDeep: InkColor(hex: 0xEAF1FC), ink: InkColor(hex: 0x1D3F80),
+        inkSoft: InkColor(hex: 0x3B5A96), hatch: InkColor(hex: 0x8AA6D3),
+        spots: [
+            .terracotta: InkColor(hex: 0xF0523D), .sage: InkColor(hex: 0x1F7F43), .wizard: InkColor(hex: 0x7A4FD0),
+            .scribe: InkColor(hex: 0x0F9BAA), .gold: InkColor(hex: 0xFFC93C), .stone: InkColor(hex: 0xD5E1F5),
+        ],
+        finish: .piece
+    )
+
+    /// What a mark is drawn in when nobody says: the app points this at the skin worn.
+    public static var standard: @Sendable () -> InkPalette = { .phone }
 
     /// The Watch: the same art inverted, cream line on black, so it reads on an
     /// OLED face and costs little light.

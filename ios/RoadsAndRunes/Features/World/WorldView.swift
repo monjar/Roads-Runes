@@ -10,6 +10,7 @@ struct WorldView: View {
     @State private var model: WorldViewModel?
     @State private var searching = false
     @State private var directionsTo: Place?
+    @State private var planAfterClosing: Place?
     @State private var planningFreeRide = false
     @State private var onScreen = false
     @State private var showingLegend = false
@@ -25,7 +26,7 @@ struct WorldView: View {
                     content(model)
                 } else {
                     ZStack {
-                        Theme.Colors.cream.ignoresSafeArea()
+                        PageGround().ignoresSafeArea()
                         ProgressView().tint(Theme.Colors.terracotta)
                     }
                 }
@@ -75,6 +76,7 @@ struct WorldView: View {
             }
         }
         .onChange(of: container.rideRecorder.localCellStates) { _, _ in model?.rebuildCells() }
+        .onChange(of: container.mapPreferences.showFog) { _, _ in model?.rebuildCells() }
         .onChange(of: container.mapPreferences.showTiles) { _, _ in model?.readTiles() }
         .onChange(of: model?.openedQuestMarker) { _, quest in
             guard let quest else { return }
@@ -101,6 +103,8 @@ struct WorldView: View {
                 zoom: 14,
                 cells: model.cells,
                 inkWash: model.inkWash,
+                // Thinner than in the Journal: the streets under it are still to be ridden.
+                inkStrength: 0.8,
                 reach: model.reach,
                 lairTiles: model.lairTiles,
                 tiles: model.tiles,
@@ -109,6 +113,7 @@ struct WorldView: View {
                 labels: container.mapPreferences.showEverything ? container.districts.labels : [],
                 riderFrame: container.session.inventory?.look?.markerFrame,
                 emphasis: styleKey.emphasis,
+                leans: true,
                 onRegionChanged: { center, _ in Task { await model.load(around: center) } },
                 onMarkerTap: { marker in withAnimation(.snappy) { model.tapMarker(marker) } },
                 camera: model.camera,
@@ -122,34 +127,17 @@ struct WorldView: View {
                 )
             )
             .ignoresSafeArea()
+            .clockShade()
+
+            NightEdges(deep: model.selectedPlace == nil && model.selectedObject == nil && model.resultsTitle == nil)
 
             VStack(spacing: 10) {
                 WorldSearchBar(character: container.session.character, onSearch: { searching = true }, onCharacter: onOpenCharacter)
                     .padding(.horizontal, 16)
-                PlaceShortcutChips(active: model.activeShortcut) { shortcut in
-                    Task { await model.runShortcut(shortcut) }
-                }
                 if container.location.authorization == .denied {
                     LocationOffCard(line: "Turn it on to see yourself on the map and record rides.")
                         .padding(.horizontal, 16)
                 }
-                HStack(spacing: 10) {
-                    Spacer()
-                    // What every mark on the map is (MapLegend).
-                    Button { showingLegend = true } label: {
-                        Image(systemName: "questionmark")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Theme.Colors.ink)
-                            .frame(width: 42, height: 42)
-                            .background(Theme.Colors.cream.opacity(0.96), in: Circle())
-                            .shadow(color: Theme.Colors.ink.opacity(0.14), radius: 2, y: 1)
-                    }
-                    .buttonStyle(.pressable)
-                    .accessibilityLabel("What's on the map")
-                    .accessibilityIdentifier("world.legend")
-                    MapStyleMenu()
-                }
-                .padding(.horizontal, 16)
                 Spacer(minLength: 0)
                 bottomStack(model)
             }
@@ -157,7 +145,7 @@ struct WorldView: View {
             // The floating tab bar is drawn over the content, not inset from it.
             .padding(.bottom, Theme.Layout.tabBarClearance)
         }
-        .background(Theme.Colors.cream)
+        .pageGround()
         .fullScreenCover(isPresented: $searching) {
             PlaceSearchScreen(
                 search: model.search,
@@ -181,34 +169,41 @@ struct WorldView: View {
             LegendPage(legendId: legend.id)
         }
         .sheet(isPresented: $showingLegend) { MapLegend() }
+        // A creature has a page of its own (0.14.0); a chest or a piece keeps its card over the map.
+        .fullScreenCover(item: Binding(
+            get: { model.selectedObject.flatMap { $0.kind == .monster && !$0.isLair ? $0 : nil } },
+            set: { if $0 == nil { model.closeObject() } }
+        ), onDismiss: {
+            // The planner cannot rise while the page is still closing.
+            if let place = planAfterClosing { planAfterClosing = nil; directionsTo = place }
+        }) { object in
+            EncounterPage(
+                object: object,
+                distanceMeters: model.position.map { GeoMath.distance($0, object.coordinate) },
+                units: model.units,
+                groundRound: model.groundRound?.objectId == object.id ? model.groundRound : nil,
+                onPlan: {
+                    planAfterClosing = WorldViewModel.place(for: object)
+                    model.closeObject()
+                },
+                onClose: { model.closeObject() }
+            )
+        }
         .fullScreenCover(isPresented: $planningFreeRide) { PathfinderView() }
     }
 
     /// Everything that floats over the bottom of the map, as one stack above the tab
-    /// bar: one margin, one spacing, every card and the action row the same width.
-    /// The map's own buttons stand at the trailing edge, beside the streak, rather
-    /// than in a row of their own over the middle of the map.
+    /// bar: one margin, one spacing, every card the same width.
+    /// The map's own buttons stand at the trailing edge. Going for a ride is the tab
+    /// bar's, and the streak is on Character (0.14.0).
     @ViewBuilder
     private func bottomStack(_ model: WorldViewModel) -> some View {
         let showsToday = model.selectedPlace == nil && model.selectedObject == nil && model.resultsTitle == nil
         VStack(spacing: 10) {
             HStack(alignment: .bottom, spacing: 10) {
-                if showsToday {
-                    // The streak; what is near is the Next up card's to say.
-                    TodayStrip(
-                        character: container.session.character,
-                        nearest: nil,
-                        activity: container.session.defaultActivity,
-                        units: model.units,
-                        onNearest: {}
-                    )
-                    .transition(.opacity)
-                }
                 Spacer(minLength: 0)
                 mapButtons(model)
             }
-            // A place or a list has its own button, and needs the room on a small phone.
-            if showsToday { actionRow }
             if let claimed = model.recentClaim {
                 VStack(spacing: 6) {
                     ClaimToast(object: claimed)
@@ -240,7 +235,7 @@ struct WorldView: View {
         .padding(.horizontal, Theme.Spacing.md)
     }
 
-    /// The frontier chevron over the locate button, at the trailing edge.
+    /// The frontier chevron, the map's layers and the locate button, at the trailing edge.
     private func mapButtons(_ model: WorldViewModel) -> some View {
         VStack(spacing: 10) {
             // The frontier chevron (0.7.0, ink fog): which way the nearest unexplored tile lies.
@@ -250,65 +245,17 @@ struct WorldView: View {
                         .font(.system(size: 18, weight: .heavy))
                         .foregroundStyle(Theme.Colors.ink)
                         .rotationEffect(.degrees(bearing))
-                        .frame(width: 48, height: 48)
-                        .background(Theme.Colors.cream, in: Circle())
-                        .overlay(Circle().stroke(Theme.Colors.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [1, 3])))
+                        .frame(width: 44, height: 44)
+                        .floating(in: KnobShape())
+                        .overlay(KnobShape().stroke(Theme.Colors.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [1, 3])))
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("Nearest unexplored area")
                 .accessibilityIdentifier("world.frontier")
             }
-            IconCircleButton(symbol: "location.fill", size: 48) { model.locateMe() }
+            MapStyleMenu { showingLegend = true }
+            IconCircleButton(symbol: "location.fill", foreground: Skin.current == .today ? nil : Theme.Colors.terracotta) { model.locateMe() }
                 .accessibilityLabel("Show my location")
-        }
-    }
-
-    /// Ride anywhere and Plan a ride, sharing the stack's width between them.
-    private var actionRow: some View {
-        HStack(spacing: 10) {
-            // Ride anywhere (0.9.2): a journey with no route, behind the server's flag.
-            if container.session.isEnabled(FeatureFlag.rideAnywhere) {
-                Button {
-                    QuickStartCoordinator.shared.handle(.roam(activity: container.session.defaultActivity), autoStart: false)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "location.north.line.fill")
-                            .font(.system(size: 16, weight: .bold))
-                        Text(LoreCopy.anywhere(container.session.defaultActivity))
-                            .font(Theme.Typography.text(15, .bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(Theme.Colors.terracottaDeep)
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(Theme.Colors.cream, in: Capsule())
-                    .overlay(Capsule().stroke(Theme.Colors.terracotta.opacity(0.5), lineWidth: 1.5))
-                    .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 5, y: 2)
-                }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("world.rideAnywhere")
-            }
-            // The main thing to do, said in words: an icon alone did not say it.
-            Button { planningFreeRide = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                        .font(.system(size: 18, weight: .bold))
-                    Text("Plan a \(container.session.defaultActivity.noun)")
-                        .font(Theme.Typography.text(15, .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(Theme.Colors.cream)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(Theme.Colors.terracotta, in: Capsule())
-                .shadow(color: Theme.Colors.ink.opacity(0.25), radius: 6, y: 3)
-            }
-            .buttonStyle(.pressable)
-            .accessibilityIdentifier("world.plan")
         }
     }
 
@@ -344,7 +291,7 @@ struct WorldView: View {
                 onClose: { withAnimation(.snappy) { model.closeObject() } }
             )
             .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else if let object = model.selectedObject {
+        } else if let object = model.selectedObject, object.kind != .monster {
             EncounterCard(
                 object: object,
                 distanceMeters: model.position.map { GeoMath.distance($0, object.coordinate) },
@@ -391,14 +338,7 @@ struct WorldView: View {
         }
     }
 
-    /// The Outdoors style becomes the parchment map on the World tab only, behind
-    /// `parchment_map` (0.7.3); every other style and tab is as it was.
-    private var worldStyleURL: URL {
-        if styleKey == .adventure, container.session.isEnabled("parchment_map"), let parchment = Config.parchmentStyleURL {
-            return parchment
-        }
-        return Config.mapStyleURL(for: styleKey)
-    }
+    private var worldStyleURL: URL { Config.mapStyleURL(for: styleKey) }
 
     private var styleKey: Config.MapStyleKey {
         switch container.mapPreferences.mapStyle {
@@ -412,9 +352,13 @@ struct WorldView: View {
 
 struct MapStyleMenu: View {
     @Environment(AppContainer.self) private var container
+    /// Opens the key to the marks (MapLegend).
+    var onLegend: () -> Void = {}
 
     var body: some View {
         Menu {
+            Button(action: onLegend) { Label("What's on the map", systemImage: "questionmark.circle") }
+                .accessibilityIdentifier("world.legend")
             Section("Map") {
                 ForEach([MapStyle.minimal, .cycling, .adventure, .detailed], id: \.self) { style in
                     Button {
@@ -440,13 +384,9 @@ struct MapStyleMenu: View {
                 .accessibilityIdentifier("map.showTiles")
             }
         } label: {
-            Image(systemName: "square.3.layers.3d")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Theme.Colors.ink)
-                .frame(width: 42, height: 42)
-                .background(Theme.Colors.cream.opacity(0.96), in: Circle())
-                .shadow(color: Theme.Colors.ink.opacity(0.14), radius: 2, y: 1)
+            KnobFace(symbol: "square.3.layers.3d")
         }
+        .accessibilityIdentifier("world.layers")
         .accessibilityLabel("Map style")
     }
 
@@ -464,5 +404,26 @@ struct MapStyleMenu: View {
     /// The style's short name: "Outdoors" for the trails-and-parks style.
     static func name(for style: MapStyle) -> String {
         style == .adventure ? "Outdoors" : style.rawValue.capitalized
+    }
+}
+
+/// Lanternlight's map has no cards on it: the night closes in at the top and the bottom,
+/// so the words there can be read.
+private struct NightEdges: View {
+    /// The bottom one too, behind the title of what is next.
+    let deep: Bool
+
+    var body: some View {
+        if Skin.current == .lanternlight {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Theme.Colors.cream.opacity(0.7), Theme.Colors.cream.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 130)
+                Spacer(minLength: 0)
+                if deep {
+                    LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream.opacity(0.9), Theme.Colors.cream], startPoint: .top, endPoint: .bottom).frame(height: 320)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
     }
 }

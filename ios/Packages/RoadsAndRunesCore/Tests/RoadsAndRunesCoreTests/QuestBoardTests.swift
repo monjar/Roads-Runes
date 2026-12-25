@@ -69,7 +69,7 @@ final class QuestBoardTests: XCTestCase {
         var quest = SampleData.sampleQuest
         quest.recommendedDistanceKm = 12
         quest.rewards.ac = 40
-        XCTAssertEqual(quest.facts(units: .metric), "12.0 km · 40 coins")
+        XCTAssertEqual(quest.facts(units: .metric), "12.0 km, 40 coins")
         quest.rewards.ac = 1
         XCTAssertTrue(quest.facts(units: .metric).hasSuffix("1 coin"))
         quest.rewards.ac = nil

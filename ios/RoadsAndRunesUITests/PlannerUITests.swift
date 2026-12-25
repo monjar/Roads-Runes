@@ -56,7 +56,7 @@ final class PlannerUITests: RiderUITestCase {
 
         // Closed and opened again, the plan is as it was left.
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)
-        tapOffCentre(waitFor(app.buttons["world.plan"], 30), dx: 0.7)
+        openPlanner()
         ridesCome()
         XCTAssertTrue(app.buttons["Remove 2 cafés"].waitForExistence(timeout: 10), "The plan was forgotten")
     }
@@ -112,7 +112,7 @@ final class PlannerUITests: RiderUITestCase {
     func testTilesCanBeShownOnTheWorld() throws {
         app.launchArguments += ["-showTiles", "NO"]
         signInAsNewRider(at: Self.rotherhithe)
-        tapOffCentre(waitFor(app.buttons["world.legend"], 30), dx: 0.5)
+        XCTAssertTrue(openLegend(), "No key to the marks")
         let tiles = app.switches["legend.showTiles"].firstMatch
         for _ in 0..<6 where !(tiles.exists && tiles.isHittable) { app.swipeUp() }
         photo("what a tile is")
@@ -227,14 +227,14 @@ final class PlannerUITests: RiderUITestCase {
 
     private func openEmptyPlanner() {
         signInAsNewRider(at: Self.rotherhithe)
-        tapOffCentre(waitFor(app.buttons["world.plan"], 30), dx: 0.7)
+        openPlanner()
         waitFor(app.buttons["planner.find"], 30)
         pause(2)
     }
 
     private func type(_ words: String) {
         let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
-        waitFor(box, 30).tap()
+        writeIn(box)
         box.typeText(words)
     }
 

@@ -92,7 +92,7 @@ struct EncounterCard: View {
                             Text(object.kind == .chest ? "Open chest" : "Pick up \(object.piece ?? "piece")")
                         }
                         .opacity(claiming ? 0 : 1)
-                        if claiming { ProgressView().tint(Theme.Colors.cream) }
+                        if claiming { ProgressView().tint(Theme.Colors.onPrimary) }
                     }
                 }
                 .buttonStyle(.primary)
@@ -114,8 +114,7 @@ struct EncounterCard: View {
             }
         }
         .padding(18)
-        .background(Theme.Colors.cream, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 6)
+        .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.card), style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("encounterCard")
     }

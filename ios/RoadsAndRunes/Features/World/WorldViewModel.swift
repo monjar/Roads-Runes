@@ -91,11 +91,12 @@ final class WorldViewModel {
     func rebuildCells() {
         readTiles()
         // The fog as ink (0.7.0, `ink_fog`): the hexagons give way to one wash.
-        if container.session.isEnabled("ink_fog") {
+        if drawsInk {
             cells = []
             Task { await loadInk() }
             return
         }
+        inkWash = []
         guard let snapshot, snapshot.isEnabled(FeatureFlag.fogOfWar) else {
             cells = []
             return
@@ -111,17 +112,37 @@ final class WorldViewModel {
     private(set) var cuts: [RuneCutInfo] = []
     private var inkCentre: Coordinate?
 
+    /// What the server has said is explored round `inkCentre`, and what of it is drawn.
+    private var inkRead: Set<String> = []
+    private var inkDrawn: Set<String>?
+    private var readingInk = false
+
+    private var drawsInk: Bool {
+        container.session.isEnabled("ink_fog") || (SkinStore.isOffered && container.mapPreferences.showFog)
+    }
+
     private func loadInk() async {
         guard let here = center ?? position else { return }
-        if let last = inkCentre, GeoMath.distance(last, here) < 1500, !inkWash.isEmpty { return }
-        inkCentre = here
-        let dLat = 6000 / 111_195.0, dLon = 6000 / (111_195.0 * max(0.2, cos(here.latitude * .pi / 180)))
-        let box = BoundingBox(minLat: here.latitude - dLat, minLon: here.longitude - dLon,
-                              maxLat: here.latitude + dLat, maxLon: here.longitude + dLon)
-        guard let read = try? await container.api.exploration(in: box) else { return }
-        let ridden = Set(container.rideRecorder.localCellStates.keys)
-        let cellsRead = Set(read.cells.map(\.h3)).union(ridden)
-        inkWash = InkFog.wash(bounds: InkFog.padded(box), outlines: container.cellIndexing.outlines(of: Array(cellsRead)))
+        if inkCentre.map({ GeoMath.distance($0, here) > 8000 }) ?? true {
+            let dLat = 25_000 / 111_195.0, dLon = 25_000 / (111_195.0 * max(0.2, cos(here.latitude * .pi / 180)))
+            let box = BoundingBox(minLat: here.latitude - dLat, minLon: here.longitude - dLon,
+                                  maxLat: here.latitude + dLat, maxLon: here.longitude + dLon)
+            guard !readingInk else { return }
+            readingInk = true
+            defer { readingInk = false }
+            guard let read = try? await container.api.exploration(in: box) else { return }
+            inkCentre = here
+            inkRead = Set(read.cells.map(\.h3))
+        }
+        // Switched off while the server was answering.
+        guard drawsInk, let inkCentre else { return }
+        let cellsRead = inkRead.union(container.rideRecorder.localCellStates.keys)
+        guard cellsRead != inkDrawn || inkWash.isEmpty else { return }
+        inkDrawn = cellsRead
+        // Far wider than any map shows, so its edge is never seen however far out one zooms.
+        let sheet = BoundingBox(minLat: max(-84, inkCentre.latitude - 8), minLon: inkCentre.longitude - 12,
+                                maxLat: min(84, inkCentre.latitude + 8), maxLon: inkCentre.longitude + 12)
+        inkWash = InkFog.wash(bounds: sheet, outlines: container.cellIndexing.outlines(of: Array(cellsRead)))
         if let position {
             frontier = InkFog.nearestUnread(from: position, read: cellsRead, indexing: container.cellIndexing)
         }

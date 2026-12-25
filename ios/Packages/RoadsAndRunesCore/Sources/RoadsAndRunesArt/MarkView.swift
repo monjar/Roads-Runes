@@ -16,9 +16,9 @@ public struct MarkView: View {
     let palette: InkPalette
     let label: String?
 
-    public init(_ mark: Mark, palette: InkPalette = .phone, label: String? = nil) {
+    public init(_ mark: Mark, palette: InkPalette? = nil, label: String? = nil) {
         self.mark = mark
-        self.palette = palette
+        self.palette = palette ?? InkPalette.standard()
         self.label = label
     }
 
@@ -50,9 +50,9 @@ public struct HoldRing: View {
     let palette: InkPalette
     let lineWidth: CGFloat
 
-    public init(fraction: Double, palette: InkPalette = .phone, lineWidth: CGFloat = 3) {
+    public init(fraction: Double, palette: InkPalette? = nil, lineWidth: CGFloat = 3) {
         self.fraction = fraction
-        self.palette = palette
+        self.palette = palette ?? InkPalette.standard()
         self.lineWidth = lineWidth
     }
 
@@ -101,4 +101,27 @@ public struct IconShape: Shape {
         let square = CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
         return Path(ink.cgPath(grid: CGSize(width: GameIcon.grid, height: GameIcon.grid), in: square))
     }
+}
+
+/// A rune's strokes as a shape, to be drawn in any colour. Unknown runes are empty.
+public struct RuneGlyph: Shape {
+    let id: String
+
+    public init(_ id: String) {
+        self.id = id.lowercased()
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        guard let source = GlyphBook.runes[id], let ink = PathCache.shared.path(source) else { return Path() }
+        let grid = GlyphBook.runeGrid
+        let scale = min(rect.width / grid.width, rect.height / grid.height)
+        let box = CGRect(x: rect.midX - grid.width * scale / 2, y: rect.midY - grid.height * scale / 2,
+                         width: grid.width * scale, height: grid.height * scale)
+        return Path(ink.cgPath(grid: grid, in: box))
+    }
+}
+
+public extension GameIcon {
+    /// The picture on a class's crest.
+    static func crest(_ characterClass: String) -> GameIcon { .forClass(characterClass.lowercased()) }
 }

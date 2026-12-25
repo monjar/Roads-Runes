@@ -17,7 +17,7 @@ struct QuickStartSheet: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Theme.Colors.cream.ignoresSafeArea()
+            PageGround().ignoresSafeArea()
             switch coordinator.phase {
             case .failed(let line):
                 // The plain error, then the planner to do it by hand.
@@ -94,7 +94,7 @@ struct QuickStartSheet: View {
                 Task { _ = await coordinator.startRide() }
             } label: {
                 HStack(spacing: 10) {
-                    if coordinator.isStarting { ProgressView().tint(Theme.Colors.cream) } else { Image(systemName: "play.fill") }
+                    if coordinator.isStarting { ProgressView().tint(Theme.Colors.onPrimary) } else { Image(systemName: "play.fill") }
                     Text("Start \(activity.noun)")
                 }
             }
@@ -158,7 +158,7 @@ struct QuickStartSheet: View {
                 Task { _ = await coordinator.startRide() }
             } label: {
                 HStack(spacing: 10) {
-                    if coordinator.isStarting { ProgressView().tint(Theme.Colors.cream) } else { Image(systemName: "play.fill") }
+                    if coordinator.isStarting { ProgressView().tint(Theme.Colors.onPrimary) } else { Image(systemName: "play.fill") }
                     Text(coordinator.isStarting ? "Downloading route…" : "Start \(plan.activity.noun)")
                 }
             }

@@ -9,6 +9,7 @@ final class SocialViewModel {
     private(set) var requests = FriendRequests()
     private(set) var feed: [FeedEvent] = []
     private(set) var parties: [Party] = []
+    private(set) var loaded = false
     var error: String?
     private let container: AppContainer
 
@@ -22,6 +23,7 @@ final class SocialViewModel {
             if container.session.isEnabled("party_quests") { parties = (try? await container.api.parties()) ?? [] }
             error = nil
         } catch { self.error = error.localizedDescription }
+        loaded = true
     }
 
     func sendRequest(userId: UUID) async {
@@ -82,158 +84,97 @@ final class SocialViewModel {
     }
 }
 
-/// Friends (design 15b): the light feed — "look where people went". Nearby
-/// adventurers as a count only; exact locations are never shared.
+/// Friends: what they did lately, who you ride with, and finding more. Exact places
+/// are never shared.
 struct FriendsView: View {
-    @ViewBuilder
-    private func searchAction(_ person: FriendSummary, _ model: SocialViewModel) -> some View {
-        switch model.standing(of: person) {
-        case .friends:
-            Text("Friends").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-        case .requestSent:
-            Text("Sent").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-        case .requestReceived:
-            Button("Accept") {
-                Task {
-                    if let request = model.requests.incoming.first(where: { $0.user.id == person.id }) { await model.respond(request, accept: true) }
-                }
-            }
-            .buttonStyle(.inkPill)
-        default:
-            Button("Add") { Task { await model.sendRequest(userId: person.id) } }.buttonStyle(.inkPill)
-        }
-    }
-
     @Environment(AppContainer.self) private var container
-    @Environment(\.dismiss) private var dismiss
     @State private var model: SocialViewModel?
-    @State private var query = ""
-    @State private var showAdd = false
+    @State private var finding = false
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        InnerPage(title: "Friends") {
             if let model {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .firstTextBaseline) {
-                        IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                        Text("Friends").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                        Spacer()
-                        Button(showAdd ? "Done" : "Add") { withAnimation(.snappy) { showAdd.toggle() } }
-                            .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.terracottaDeep)
+                if let error = model.error { ErrorLine(text: error) }
+                asked(model)
+                if !model.friends.isEmpty {
+                    SectionHeader(title: "Lately")
+                    RowList(model.friends) { friend in
+                        NavigationLink { ProfileView(userId: friend.id) } label: {
+                            InfoRow(icon: .forClass(friend.characterClass?.rawValue ?? ""), title: friend.displayName, detail: lately(friend, model), chevron: true)
+                        }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("friends.friend")
                     }
-                    if let error = model.error { ErrorLine(text: error) }
-
-                    privacyCard
-
-                    if showAdd {
-                        TextField("Search by name", text: $query)
-                            .textFieldStyle(CreamFieldStyle())
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .onChange(of: query) { _, text in Task { await model.search(text) } }
-                        if model.found.isEmpty, query.trimmingCharacters(in: .whitespaces).count >= 2, !model.searching {
-                            Text("Nobody by that name yet.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        }
-                        ForEach(model.found) { person in
-                            HStack(spacing: 8) {
-                                FriendAvatar(name: person.displayName, characterClass: person.characterClass, size: 40)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(person.displayName).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                                    if let level = person.overallLevel {
-                                        Text("Level \(level)\(person.characterClass.map { " · \(ClassStyle.name($0))" } ?? "")")
-                                            .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                                    }
-                                }
-                                Spacer()
-                                searchAction(person, model)
-                            }
-                            .card(radius: Theme.Radius.row)
-                        }
-                        if !model.requests.outgoing.isEmpty {
-                            Text("\(model.requests.outgoing.count) request\(model.requests.outgoing.count == 1 ? "" : "s") pending").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        }
-                    }
-
-                    if container.session.isEnabled("party_quests"), !model.invitations.isEmpty {
-                        SectionHeader(title: "You're invited")
-                        ForEach(model.invitations) { party in
-                            NavigationLink { PartyDetailView(partyId: party.id) } label: {
-                                PartyCard(party: party)
-                            }
-                            .buttonStyle(.pressable)
-                        }
-                    }
-
-                    if !model.requests.incoming.isEmpty {
-                        SectionHeader(title: "Requests")
-                        ForEach(model.requests.incoming) { request in
-                            HStack(spacing: 8) {
-                                FriendAvatar(name: request.user.displayName, characterClass: request.user.characterClass, size: 40)
-                                Text(request.user.displayName).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                                Spacer()
-                                Button("Accept") { Task { await model.respond(request, accept: true) } }.buttonStyle(.inkPill)
-                                Button("Decline") { Task { await model.respond(request, accept: false) } }.buttonStyle(.surfacePill)
-                            }
-                            .card(radius: Theme.Radius.row)
-                        }
-                    }
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(model.friends) { friend in
-                                NavigationLink { ProfileView(userId: friend.id) } label: {
-                                    VStack(spacing: 6) {
-                                        FriendAvatar(name: friend.displayName, characterClass: friend.characterClass)
-                                        Text(friend.displayName).font(Theme.Typography.text(12, relativeTo: .caption)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                                    }
-                                    .frame(width: 64)
-                                }
-                                .buttonStyle(.pressable)
-                                .contextMenu { Button("Remove friend", role: .destructive) { Task { await model.remove(friend) } } }
-                            }
-                            Button { withAnimation(.snappy) { showAdd = true } } label: {
-                                VStack(spacing: 6) {
-                                    ZStack {
-                                        Circle().strokeBorder(Theme.Colors.hatch, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                                        Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.Colors.muted)
-                                    }
-                                    .frame(width: 52, height: 52)
-                                    Text("Invite").font(Theme.Typography.text(12, relativeTo: .caption)).foregroundStyle(Theme.Colors.muted)
-                                }
-                                .frame(width: 64)
-                            }
-                            .buttonStyle(.pressable)
-                        }
-                    }
-                    if model.friends.isEmpty {
-                        Text("Find friends by name to share quests and see where they went.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    }
-
-                    if !model.feed.isEmpty {
-                        Text("Look where people went").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink).padding(.top, 4)
-                        ForEach(model.feed) { event in
-                            FeedRow(event: event)
-                        }
-                    }
-                    if container.session.isEnabled("party_quests"), !model.parties.isEmpty {
-                        SectionHeader(title: "Parties")
-                        ForEach(model.parties.filter { party in !model.invitations.contains { $0.id == party.id } }) { party in
-                            NavigationLink { PartyDetailView(partyId: party.id) } label: { PartyCard(party: party) }
-                                .buttonStyle(.pressable)
-                        }
+                } else if model.loaded {
+                    EmptyState(icon: .campfire, title: "No friends here yet", message: "Find friends by name to share quests and see where they went.")
+                }
+                let parties = model.parties.filter { party in party.isOn && !model.invitations.contains { $0.id == party.id } }
+                if container.session.isEnabled("party_quests"), !parties.isEmpty {
+                    SectionHeader(title: "Riding together")
+                    RowList(parties) { party in partyRow(party) }
+                }
+                Toggle(isOn: visibleToFriends) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Show friends my journeys").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                        Text("Friends see finished journeys, never where you are.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 8)
-                .padding(.bottom, Theme.Layout.tabBarClearance)
+                .tint(Theme.Colors.sageDeep)
+                .card()
+            } else {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
+        } actions: {
+            Button("Find a friend") { finding = true }.buttonStyle(.secondaryWide).accessibilityIdentifier("friends.find")
         }
-        .background(Theme.Colors.cream)
-        .toolbar(.hidden, for: .navigationBar)
         .task {
             if model == nil { model = SocialViewModel(container: container) }
             await model?.load()
         }
+        .refreshable { await model?.load() }
+        .sheet(isPresented: $finding) {
+            if let model { FindFriendSheet(model: model) }
+        }
+    }
+
+    /// Requests and invitations: what waits for an answer.
+    @ViewBuilder
+    private func asked(_ model: SocialViewModel) -> some View {
+        if container.session.isEnabled("party_quests"), !model.invitations.isEmpty {
+            SectionHeader(title: "You're invited")
+            RowList(model.invitations) { party in partyRow(party) }
+        }
+        ForEach(model.requests.incoming) { request in
+            VStack(alignment: .leading, spacing: 12) {
+                InfoRow(icon: .forClass(request.user.characterClass?.rawValue ?? ""), title: request.user.displayName, detail: "Wants to be friends")
+                HStack(spacing: 10) {
+                    Button("Accept") { Task { await model.respond(request, accept: true) } }.buttonStyle(.inkPill)
+                    Button("Decline") { Task { await model.respond(request, accept: false) } }.buttonStyle(.quiet)
+                }
+            }
+            .card()
+        }
+    }
+
+    private func partyRow(_ party: Party) -> some View {
+        NavigationLink { PartyDetailView(partyId: party.id) } label: {
+            InfoRow(icon: .cycling, title: party.othersLine(me: container.session.user?.id), detail: party.readyLine, chevron: true)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Found Stave Hill, yesterday", or who they are when nothing has happened.
+    private func lately(_ friend: FriendSummary, _ model: SocialViewModel) -> String {
+        if let event = model.feed.filter({ $0.user.id == friend.id }).max(by: { $0.createdAt < $1.createdAt }) {
+            return "\(event.line), \(event.createdAt.formatted(.relative(presentation: .named)))"
+        }
+        var parts: [String] = []
+        if let characterClass = friend.characterClass { parts.append(ClassStyle.name(characterClass)) }
+        if let level = friend.overallLevel { parts.append("level \(level)") }
+        return parts.isEmpty ? "Adventurer" : parts.joined(separator: ", ")
     }
 
     private var visibleToFriends: Binding<Bool> {
@@ -246,73 +187,97 @@ struct FriendsView: View {
             }
         )
     }
-
-    private var privacyCard: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Exact locations are never shared").font(Theme.Typography.label).foregroundStyle(Theme.Colors.ink)
-                Text("Friends see finished journeys, never where you are.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer()
-            VStack(spacing: 4) {
-                Toggle("Journeys visible to friends", isOn: visibleToFriends).labelsHidden().tint(Theme.Colors.sage)
-                Text("Visible").font(Theme.Typography.text(11, .semibold, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted)
-            }
-        }
-        .card(radius: Theme.Radius.row)
-    }
 }
 
-struct FeedRow: View {
-    let event: FeedEvent
+/// Finding people by name.
+private struct FindFriendSheet: View {
+    let model: SocialViewModel
+    @State private var query = ""
+    @FocusState private var typing: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            FriendAvatar(name: event.user.displayName, characterClass: event.user.characterClass, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                (Text(event.user.displayName).font(Theme.Typography.text(13.5, .bold)) + Text(" \(verb) ").font(Theme.Typography.text(13.5)) + Text(object).font(Theme.Typography.text(13.5, .bold)))
-                    .foregroundStyle(Theme.Colors.ink)
-                    .lineLimit(2)
-                Text(event.createdAt.formatted(.relative(presentation: .named))).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+        InnerPage(title: "Find a friend", detail: "Search by the name they go by here.", closes: true) {
+            TextField("Their name", text: $query)
+                .textFieldStyle(CreamFieldStyle())
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .focused($typing)
+                .onChange(of: query) { _, text in Task { await model.search(text) } }
+                .accessibilityIdentifier("friends.search")
+            if model.found.isEmpty, query.trimmingCharacters(in: .whitespaces).count >= 2, !model.searching {
+                Text("Nobody by that name yet.").font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
             }
-            Spacer(minLength: 0)
+            if !model.found.isEmpty {
+                RowList(model.found) { person in
+                    HStack(spacing: 8) {
+                        InfoRow(icon: .forClass(person.characterClass?.rawValue ?? ""), title: person.displayName, detail: person.overallLevel.map { "Level \($0)" })
+                        action(person)
+                    }
+                }
+            }
+            if !model.requests.outgoing.isEmpty {
+                Text("\(model.requests.outgoing.count) \(model.requests.outgoing.count == 1 ? "request" : "requests") waiting for an answer.")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            }
+            if let error = model.error { ErrorLine(text: error) }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        .onAppear { typing = true }
     }
 
-    private var verb: String {
-        switch event.eventType {
-        case .friendQuestCompleted: return "completed"
-        case .friendDiscovery: return "found"
-        case .friendLevelUp: return "reached"
-        case .friendNewRegion: return "explored"
-        default: return "did"
-        }
-    }
-
-    private var object: String {
-        switch event.eventType {
-        case .friendQuestCompleted:
-            if case .string(let title)? = event.payload["questTitle"] { return title }
-            return "a quest"
-        case .friendDiscovery:
-            if case .string(let name)? = event.payload["name"] { return name }
-            return "a new place"
-        case .friendLevelUp:
-            if case .number(let level)? = event.payload["to"] { return "level \(Int(level))" }
-            return "a new level"
-        case .friendNewRegion:
-            if case .string(let region)? = event.payload["region"] { return region }
-            return "a new region"
-        default: return "something"
+    @ViewBuilder
+    private func action(_ person: FriendSummary) -> some View {
+        switch model.standing(of: person) {
+        case .friends:
+            Text("Friends").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+        case .requestSent:
+            Text("Asked").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+        case .requestReceived:
+            Button("Accept") {
+                Task {
+                    if let request = model.requests.incoming.first(where: { $0.user.id == person.id }) { await model.respond(request, accept: true) }
+                }
+            }
+            .buttonStyle(.inkPill)
+        default:
+            Button("Add") { Task { await model.sendRequest(userId: person.id) } }.buttonStyle(.inkPill)
         }
     }
 }
 
-/// A friend's profile (design 15a): exploration personality, no pace anywhere.
-/// One action: invite to a quest. Location is never shown.
+extension FeedEvent {
+    /// "Found Stave Hill", "Defeated a Bridge Ogre", "Finished First Light".
+    var line: String {
+        func word(_ key: String) -> String? { if case .string(let value)? = payload[key] { return value } else { return nil } }
+        switch eventType {
+        case .friendQuestCompleted: return "Finished \(word("questTitle") ?? "a quest")"
+        case .friendDiscovery: return "Found \(word("name") ?? "a new place")"
+        case .friendLevelUp:
+            if case .number(let level)? = payload["to"] { return "Reached level \(Int(level))" }
+            return "Reached a new level"
+        case .friendNewRegion: return "Explored \(word("region") ?? "a new region")"
+        default: return "Went out"
+        }
+    }
+}
+
+extension Party {
+    var isOn: Bool { status == .forming || status == .ready || status == .active }
+
+    /// Who you ride with: "Moss and Tarn".
+    func othersLine(me: UUID?) -> String {
+        let names = members.filter { $0.user.id != me && $0.status != "LEFT" }.map(\.user.displayName)
+        return names.isEmpty ? "Your party" : names.formatted(.list(type: .and))
+    }
+
+    var readyLine: String {
+        if status == .active { return "Under way" }
+        let inIt = members.filter { $0.status != "LEFT" }
+        return "\(inIt.filter { $0.status == "READY" || $0.role == "OWNER" }.count) of \(inIt.count) ready"
+    }
+}
+
+/// A friend's page: exploration, no pace anywhere. One action, invite to a quest.
+/// Where they are is never shown.
 struct ProfileView: View {
     @Environment(AppContainer.self) private var container
     @Environment(\.dismiss) private var dismiss
@@ -321,63 +286,39 @@ struct ProfileView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var confirmingBlock = false
+    @State private var confirmingRemoval = false
     @State private var showInvite = false
 
-    private var color: Color { ClassStyle.color(profile?.characterClass ?? .unknown) }
-
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Theme.Colors.cream.ignoresSafeArea()
-            VStack(spacing: 0) {
-                color.frame(height: 260).frame(maxWidth: .infinity).ignoresSafeArea(edges: .top)
-                Spacer(minLength: 0)
-            }
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    header
-                    if let profile {
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack(spacing: 8) {
-                                FactTile(value: "\(profile.questsCompleted)", label: "Quests")
-                                FactTile(value: "\(profile.discoveriesFound)", label: "Places found")
-                                FactTile(value: profile.overallLevel.map { "\($0)" } ?? "—", label: "Level")
-                            }
-                            HStack(spacing: 10) {
-                                smallTile("Favourite terrain", profile.favouriteTerrain?.capitalized ?? "Unknown yet")
-                                smallTile("Friendship", friendshipText(profile.friendship))
-                            }
-                            if !profile.recentAdventures.isEmpty {
-                                SectionHeader(title: "Recent journeys", subtitle: "\(profile.recentAdventures.count)")
-                                ForEach(profile.recentAdventures, id: \.rideId) { adventure in
-                                    recentRow(adventure)
-                                }
-                            }
-                            if let error { ErrorLine(text: error) }
-                            if profile.friendship != .blocked {
-                                HStack(spacing: 24) {
-                                    Button("Block") { confirmingBlock = true }.accessibilityIdentifier("profile.block")
-                                    Link("Report", destination: Config.supportURL).accessibilityIdentifier("profile.report")
-                                }
-                                .font(Theme.Typography.text(14, .semibold))
-                                .foregroundStyle(Theme.Colors.muted)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                            }
+        InnerPage(title: profile?.displayName ?? "", detail: profile.map(line), corner: profile?.characterClass.map { .forClass($0.rawValue) }) {
+            if let profile {
+                StatStrip([.init(profile.overallLevel.map { "\($0)" } ?? "?", "Level"), .init("\(profile.discoveriesFound)", "Places"), .init("\(profile.questsCompleted)", "Quests")])
+                if !profile.recentAdventures.isEmpty {
+                    SectionHeader(title: "Recent journeys")
+                    VStack(spacing: 0) {
+                        ForEach(Array(profile.recentAdventures.enumerated()), id: \.element.rideId) { index, adventure in
+                            if index > 0 || Skin.current != .tabletop { RowRule() }
+                            journey(adventure)
                         }
-                        .padding(.horizontal, 22)
-                        .padding(.top, 18)
-                        .padding(.bottom, 110)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .sheetSurface()
-                        .offset(y: -26)
-                    } else {
-                        ProgressView().tint(Theme.Colors.terracotta).padding(.top, 40)
                     }
+                    .rowGroup()
                 }
+                if let error { ErrorLine(text: error) }
+                if profile.friendship != .blocked {
+                    HStack(spacing: 28) {
+                        Button("Block") { confirmingBlock = true }.accessibilityIdentifier("profile.block")
+                        Link("Report", destination: Config.supportURL).accessibilityIdentifier("profile.report")
+                    }
+                    .font(Theme.Typography.text(14, .semibold))
+                    .foregroundStyle(Theme.Colors.muted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            } else {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
-            if let profile { actionButton(profile).padding(.horizontal, 20).padding(.bottom, 8) }
+        } actions: {
+            if let profile { actionButton(profile) }
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .hidesTabBar()
         .task { profile = try? await container.api.profile(userId: userId) }
         .sheet(isPresented: $showInvite) { PartyInviteSheet(userId: userId) }
         .confirmationDialog("Block \(profile?.displayName ?? "this player")?", isPresented: $confirmingBlock, titleVisibility: .visible) {
@@ -393,92 +334,32 @@ struct ProfileView: View {
         } message: {
             Text("They can't find you, ask to be friends or see your journeys. They aren't told.")
         }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                IconCircleButton(symbol: "chevron.left", background: Theme.Colors.cream.opacity(0.18), foreground: Theme.Colors.cream) { dismiss() }
-                Spacer()
-                Text(sinceText).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.cream.opacity(0.85))
-            }
-            HStack(spacing: 16) {
-                if let profile {
-                    if let characterClass = profile.characterClass, characterClass != .unknown {
-                        ClassEmblem(characterClass: characterClass, size: 76, inverted: true)
-                    } else {
-                        ZStack {
-                            Circle().fill(Theme.Colors.cream)
-                            Text(String(profile.displayName.prefix(1)).uppercased()).font(Theme.Typography.voice(30)).foregroundStyle(color)
-                        }
-                        .frame(width: 76, height: 76)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(profile.displayName).font(Theme.Typography.voice(30, relativeTo: .largeTitle)).lineLimit(1).minimumScaleFactor(0.7)
-                        if let characterClass = profile.characterClass, let level = profile.overallLevel {
-                            Text("\(ClassStyle.name(characterClass)) — Level \(level)").font(Theme.Typography.text(14, .semibold))
-                        }
-                        if let title = profile.title { Text("“\(title)”").font(Theme.Typography.caption).opacity(0.85) }
-                    }
+        .confirmationDialog("Remove \(profile?.displayName ?? "this friend")?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+            Button("Remove friend", role: .destructive) {
+                Task {
+                    do {
+                        try await container.api.removeFriend(userId: userId)
+                        dismiss()
+                    } catch { self.error = error.localizedDescription }
                 }
             }
-        }
-        .foregroundStyle(Theme.Colors.cream)
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
-        .padding(.bottom, 44)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var sinceText: String {
-        guard let profile else { return "" }
-        switch profile.friendship {
-        case .friends: return "Friends"
-        case .requestSent: return "Request sent"
-        case .requestReceived: return "Wants to be friends"
-        default: return "Adventurer"
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You stop seeing each other's journeys. They aren't told.")
         }
     }
 
-    private func friendshipText(_ state: FriendshipState) -> String {
-        switch state {
-        case .friends: return "Friends"
-        case .requestSent: return "Request sent"
-        case .requestReceived: return "Request received"
-        case .blocked: return "Blocked"
-        default: return "Not yet"
-        }
+    /// Wizard. “Stone Reader”
+    private func line(_ profile: PublicProfile) -> String {
+        let name = profile.characterClass.map(ClassStyle.name) ?? "Adventurer"
+        return profile.title.map { "\(name). “\($0)”" } ?? "\(name)."
     }
 
-    private func smallTile(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(Theme.Typography.text(11, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted)
-            Text(value).font(Theme.Typography.text(13.5, .bold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-    }
-
-    private func recentRow(_ adventure: AdventureSummaryPublic) -> some View {
+    private func journey(_ adventure: AdventureSummaryPublic) -> some View {
         let f = UnitFormatter(units: container.session.units)
-        return HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.Colors.track)
-                IconShape(.star).foregroundStyle(Theme.Colors.muted).frame(width: 20, height: 20)
-            }
-            .frame(width: 56, height: 56)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(adventure.questTitle ?? LoreCopy.free(nil)).font(Theme.Typography.voice(16, relativeTo: .headline)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                Text("\(adventure.completedAt.formatted(.relative(presentation: .named))) · \(f.distance(meters: adventure.distanceMeters)) · \(f.distance(meters: adventure.newTerritoryMeters)) new · +\(adventure.xpAwarded) XP")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        return InfoRow(icon: adventure.questTitle == nil ? .road : .scroll, title: adventure.questTitle ?? LoreCopy.free(nil),
+                       detail: "\(adventure.completedAt.formatted(.relative(presentation: .named)).capitalizedFirst), \(f.distance(meters: adventure.distanceMeters))")
+            .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -488,6 +369,7 @@ struct ProfileView: View {
             if container.session.isEnabled("party_quests") {
                 Button("Invite to a quest") { showInvite = true }.buttonStyle(.primary)
             }
+            Button("Remove friend") { confirmingRemoval = true }.buttonStyle(.quiet).accessibilityIdentifier("profile.remove")
         case .none, .unknown:
             Button(busy ? "Sending…" : "Send a friend request") {
                 busy = true
@@ -552,7 +434,7 @@ struct PartyInviteSheet: View {
         }
         .padding(22)
         .presentationDetents([.medium, .large])
-        .presentationBackground(Theme.Colors.cream)
+        .presentationBackground { PageGround() }
         .task {
             let origin = container.location.lastFix?.coordinate ?? SampleData.origin
             let accepted = (try? await container.api.quests(near: origin, status: .accepted, limit: 10, cursor: nil))?.items ?? []
@@ -586,47 +468,33 @@ struct PartyDetailView: View {
     private var leading: Bool { party?.ownerId == me }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                    Text("Party").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                    Spacer()
-                    if let party { Eyebrow(text: statusWord(party.status), color: Theme.Colors.terracottaDeep) }
-                }
-                if let error { ErrorLine(text: error) }
-                if let party {
-                    if let quest {
-                        QuestCard(quest: quest, compact: true, units: container.session.units)
+        InnerPage(title: party?.othersLine(me: me) ?? "Your party", detail: party.map { statusWord($0.status) }) {
+            if let error { ErrorLine(text: error) }
+            if let party {
+                if let quest {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Quest").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.value)
+                        Text(quest.title).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(quest.facts(units: container.session.units)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                     }
-                    Text(party.completionRule == .group ? "Everyone finishes together: the quest completes when the last of you does." : "Each of you finishes on your own journey; the party is company.")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-
-                    SectionHeader(title: "Party members")
-                    ForEach(party.members) { member in
-                        HStack(spacing: 10) {
-                            FriendAvatar(name: member.user.displayName, characterClass: member.user.characterClass, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(member.user.displayName + (member.user.id == me ? " (you)" : "")).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                                Text(member.role == "OWNER" ? "Leads the party" : memberWord(member.status)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                            }
-                            Spacer()
-                            Image(systemName: memberSymbol(member.status)).foregroundStyle(member.status == "READY" ? Theme.Colors.sageDeep : Theme.Colors.muted)
-                        }
-                        .card(radius: Theme.Radius.row)
-                    }
-
-                    actions(party)
-                } else {
-                    ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
+                    .card()
+                    .accessibilityElement(children: .combine)
                 }
+                RowList(party.members) { member in
+                    let waiting = member.status == "INVITED" || member.status == "LEFT"
+                    InfoRow(icon: .forClass(member.user.characterClass?.rawValue ?? ""), title: member.user.displayName,
+                            detail: member.user.id == me ? "You" : member.role == "OWNER" ? "Leads the party" : waiting ? memberWord(member.status) : nil,
+                            value: waiting ? nil : member.status == "READY" || member.role == "OWNER" ? "Ready" : "Not ready yet", dim: waiting)
+                        .accessibilityElement(children: .combine)
+                }
+                Text(party.completionRule == .group ? "Everyone finishes together: the quest completes when the last of you does." : "Each of you finishes on your own journey; the party is company.")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+            } else if error == nil {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+        } actions: {
+            if let party { actions(party) }
         }
-        .background(Theme.Colors.cream)
-        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Leave this party?", isPresented: $confirmingLeave, titleVisibility: .visible) {
             Button(leading ? "Cancel the party" : "Leave", role: .destructive) { Task { await act { try await container.api.leaveParty(id: partyId) } } }
             Button("Stay", role: .cancel) {}
@@ -639,7 +507,7 @@ struct PartyDetailView: View {
 
     @ViewBuilder
     private func actions(_ party: Party) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             if mine?.status == "INVITED", party.status == .forming {
                 Button("Join the party") { Task { await act { try await container.api.acceptPartyInvite(id: partyId) } } }.buttonStyle(.primary)
             } else if mine?.status == "JOINED", party.status == .forming {
@@ -654,11 +522,10 @@ struct PartyDetailView: View {
                 .disabled(joined < 1)
             }
             if party.status == .forming || party.status == .ready || party.status == .active {
-                Button(leading ? "Cancel the party" : "Leave the party", role: .destructive) { confirmingLeave = true }.buttonStyle(.surfacePill)
+                Button(leading ? "Cancel the party" : "Leave the party", role: .destructive) { confirmingLeave = true }.buttonStyle(.quiet)
             }
         }
         .disabled(busy)
-        .padding(.top, 6)
     }
 
     private func act(_ call: () async throws -> Party) async {
@@ -693,16 +560,6 @@ struct PartyDetailView: View {
         case "READY": return "Ready to go"
         case "LEFT": return "Left"
         default: return status.capitalized
-        }
-    }
-
-    private func memberSymbol(_ status: String) -> String {
-        switch status {
-        case "INVITED": return "envelope"
-        case "JOINED": return "person.fill"
-        case "READY": return "checkmark.circle.fill"
-        case "LEFT": return "figure.walk.departure"
-        default: return "person"
         }
     }
 }

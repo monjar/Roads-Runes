@@ -13,6 +13,9 @@ class RiderUITestCase: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment["RR_UI_TEST"] = "1"
+        // Any test in any skin (docs/SKINS.md): TEST_RUNNER_RR_SKIN and TEST_RUNNER_RR_LANTERN.
+        let environment = ProcessInfo.processInfo.environment
+        app.launchArguments += ["-skin", environment["RR_SKIN"] ?? "today", "-lanternHours", environment["RR_LANTERN"] ?? "night"]
     }
 
     // MARK: - Helpers
@@ -70,9 +73,22 @@ class RiderUITestCase: XCTestCase {
     /// A tap made while a system dialog is still closing can be swallowed, so it is
     /// made once more if the tab did not open.
     func tapTab(_ title: String) {
+        backToTabs(title)
         let tab = waitFor(app.buttons[title])
         tapOffCentre(tab, dx: 0.8)
         if !tab.wait(for: \.isSelected, toEqual: true, timeout: 5) { tapOffCentre(tab, dx: 0.8) }
+    }
+
+    /// An inner page covers the tab bar, so it is left by its own Back button first.
+    private func backToTabs(_ title: String) {
+        for _ in 0..<4 where !app.buttons[title].exists {
+            let back = app.buttons["Back"].firstMatch
+            guard back.waitForExistence(timeout: 3) else { return }
+            // A page read to its end has its Back button above the screen.
+            for _ in 0..<8 where !back.isHittable { app.swipeDown(velocity: .fast) }
+            back.tap()
+            _ = app.buttons[title].waitForExistence(timeout: 3)
+        }
     }
 
     /// Taps inside the element but away from its centre, where a label's text is
@@ -115,12 +131,47 @@ class RiderUITestCase: XCTestCase {
         return element
     }
 
+    // MARK: - Going out
+
+    /// The Ride button, then "Plan a ride": the planner with nothing in it.
+    func openPlanner() {
+        tapOffCentre(waitFor(app.buttons["tab.ride"], 30), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.plan"], 10), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.go"], 10), dx: 0.3)
+    }
+
+    /// The Ride button, then "Anywhere": the ride starts at once.
+    func rideAnywhere() {
+        tapOffCentre(waitFor(app.buttons["tab.ride"], 30), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.anywhere"], 10), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.go"], 10), dx: 0.3)
+    }
+
+    /// The key to the marks, in the map's layers menu.
+    @discardableResult
+    func openLegend() -> Bool {
+        let layers = app.buttons["world.layers"]
+        guard layers.waitForExistence(timeout: 20), layers.isHittable else { return false }
+        layers.tap()
+        let key = app.buttons["What's on the map"]
+        guard key.waitForExistence(timeout: 5) else { return false }
+        key.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        return true
+    }
+
     // MARK: - The planner
+
+    /// Puts the cursor in the planner's box; a tap while the planner is still sliding in can be lost.
+    func writeIn(_ box: XCUIElement) {
+        tapOffCentre(waitFor(box, 30), dx: 0.3)
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { tapOffCentre(box, dx: 0.3) }
+    }
 
     /// Tells the Pathfinder something and sends it.
     func say(_ words: String, withReturn: Bool = false) {
         let box = app.descendants(matching: .any).matching(identifier: "planner.text").firstMatch
-        waitFor(box, 30).tap()
+        writeIn(box)
         box.typeText(withReturn ? words + "\n" : words)
         if !withReturn { tapOffCentre(app.buttons["planner.send"], dx: 0.5) }
     }

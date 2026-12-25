@@ -26,7 +26,7 @@ final class ScreenWalkUITests: RiderUITestCase {
     func testAWorldAndQuests() throws {
         enter()
         snap("world")
-        visit("What's on the map", "legend")
+        if openLegend() { snap("legend"); app.swipeDown(velocity: .fast); pause(1) }
         if tap("Search places") {
             snap("search")
             app.typeText("cafe\n")
@@ -43,7 +43,8 @@ final class ScreenWalkUITests: RiderUITestCase {
         // The pin's card, then the search still open behind it.
         tap("Close")
         tap("Close")
-        if tap("world.plan") { planner("custom") }
+        openPlanner()
+        planner("custom")
 
         tapTab("Quests")
         _ = app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 60)
@@ -75,7 +76,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         pause(4)
         pages("journey", 4)
         tap("Back")
-        for id in ["character.levels", "character.skills", "character.gear", "character.runes", "character.titles", "character.stall", "character.riding", "character.coins", "character.settings"] {
+        for id in ["character.levels", "character.skills", "character.gear", "character.runes", "character.titles", "character.stall", "character.riding", "character.friends", "character.coins", "character.settings"] {
             // From the top each time: a screen left half way hides what comes before it.
             tapTab("World")
             tapTab("Character")
@@ -88,11 +89,8 @@ final class ScreenWalkUITests: RiderUITestCase {
     /// A journey with no route, driven along the river at a rider's pace.
     func testCRide() throws {
         enter()
-        guard tap("world.rideAnywhere") else { return }
+        rideAnywhere()
         allowSystemAlertIfShown()
-        pause(3)
-        snap("before riding anywhere")
-        if tap("quickStart.roamStart", 10) { allowSystemAlertIfShown() }
         guard app.buttons["ride.pause"].waitForExistence(timeout: 30) else { missed.append("ride screen"); snap("no ride"); return }
         snap("ride started")
         #if targetEnvironment(simulator)
@@ -125,7 +123,8 @@ final class ScreenWalkUITests: RiderUITestCase {
     /// Leaves the route, asks for a new one, and has the app closed under it mid-ride.
     func testDOffRouteAndClosed() throws {
         enter(keeping: true)
-        guard tap("world.plan", 30), tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
+        openPlanner()
+        guard tap("planner.find", 30), app.buttons["planner.start"].waitForExistence(timeout: 60) else { missed.append("planner"); return }
         pause(2)
         tap("planner.start")
         allowSystemAlertIfShown()
@@ -161,7 +160,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         guard let signal = ProcessInfo.processInfo.environment["RR_SIGNAL"] else { throw XCTSkip("needs RR_SIGNAL") }
         func turn(_ state: String) { _ = try? Data(contentsOf: URL(string: "\(signal)/\(state)")!) }
         enter(keeping: true)
-        guard tap("world.rideAnywhere"), tap("quickStart.roamStart", 10) else { return }
+        rideAnywhere()
         allowSystemAlertIfShown()
         guard app.buttons["ride.pause"].waitForExistence(timeout: 30) else { missed.append("ride screen"); return }
         ride(steps: 12, north: 0.0001, east: 0)
@@ -176,7 +175,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         // Opened with no signal: the rider's own World at once, not a sign-in screen.
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["world.rideAnywhere"].waitForExistence(timeout: 15), "no ride can be started without signal")
+        XCTAssertTrue(app.buttons["tab.ride"].waitForExistence(timeout: 15), "no ride can be started without signal")
         snap("opened with no signal")
         app.terminate()
         turn("on")
@@ -196,7 +195,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         app.launchArguments += ["-showEverything", "NO"]
         enter()
         snap("quests, chests and creatures")
-        guard tap("world.legend") else { return }
+        guard openLegend() else { return }
         let everything = app.switches["legend.showEverything"].firstMatch
         for _ in 0..<6 where !(everything.exists && everything.isHittable) { app.swipeUp() }
         everything.switches.firstMatch.tap()
@@ -257,7 +256,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         enter()
         snap("world with location off")
         XCTAssertTrue(app.buttons["location.settings"].exists, "the World says nothing about location being off")
-        guard tap("world.rideAnywhere"), tap("quickStart.roamStart", 10) else { return }
+        rideAnywhere()
         guard app.buttons["ride.pause"].waitForExistence(timeout: 30) else { missed.append("ride screen"); return }
         snap("riding with location off")
         XCTAssertTrue(app.buttons["location.settings"].exists, "the ride says nothing about location being off")

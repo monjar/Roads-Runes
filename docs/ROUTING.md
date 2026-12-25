@@ -76,7 +76,7 @@ and is never written into the plan.
 ride keeps them. Distance, surface, quiet, hills and stops are wishes: the ride gets as close as
 the roads allow and says how close (`words.checks`).
 
-**The search** (`search.py`), up to 72 requests to our own router or 10 to the public one:
+**The search** (`search.py`), up to 72 requests to our own router or 10 to the public one (four of those are kept for the rides past the stops):
 
 1. The plain ride through the musts gives the least it can be.
 2. Guesses are laid out (`shape.py`): rings in every direction, or the musts with one leg or more

@@ -698,6 +698,19 @@ Contract, all optional: a stop's `like`, `at` and `says`; a checkpoint's `follow
 
 **Gate outing:** round the park, then the pub.
 
+## 0.14.0 Three looks to choose from
+
+A trial: the same app in three designs, to find out which one people like. No migration, and no change to the server.
+
+- **Today, Lanternlight and Tabletop**, changed in Settings under **App look**. Development and TestFlight builds only (`docs/SKINS.md`).
+- **Every screen laid out again** to the new designs: one icon set, a picture page for each creature, rune and item, rows instead of cards, and one main button on a screen.
+- **A map for each look**, with its own fog: hatching, clouds or hexes. In test builds the World map wears it too, with **Show the fog** in the map key to turn it off.
+- **The backup router takes long rides again:** the public Valhalla server now refuses more than ten places in one request, so such a ride is asked for in pieces.
+
+**Nothing on the Watch**, nor in the widgets: they keep Today's look until one is chosen, since bringing three to them would be work thrown away twice.
+
+**It worked if** testers agree on one. Then the others go, and the widgets and the Watch follow it.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.

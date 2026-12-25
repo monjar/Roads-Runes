@@ -7,11 +7,13 @@ import SwiftUI
 /// A part with nothing in it is not shown.
 struct QuestsMoreView: View {
     @Environment(AppContainer.self) private var container
-    @Environment(\.dismiss) private var dismiss
     let model: QuestsViewModel
     @State private var selectedQuest: Quest?
     @State private var showingStory = false
     @State private var showingRunes = false
+    @State private var showingSeason = false
+    @State private var pickingTime = true
+    @State private var openedClue: TreasureClue?
     @State private var planningCustom = false
     @State private var bountyDestination: Place?
 
@@ -19,61 +21,36 @@ struct QuestsMoreView: View {
 
     var body: some View {
         let board = model.board
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                        .accessibilityLabel("Back")
-                        .accessibilityIdentifier("questsMore.back")
-                    Text("More").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                }
-                section("Your other quests", board.waiting)
-                section("Party", board.party)
-
-                SectionHeader(title: "Other ways to go")
+        InnerPage(title: "More quests", backId: "questsMore.back") {
+            VStack(spacing: 0) {
                 if let bounty = model.bounty {
-                    BountyCard(
-                        bounty: bounty,
-                        distanceMeters: container.location.lastFix.map { GeoMath.distance($0.coordinate, bounty.coordinate) },
-                        units: model.units,
-                        onPlan: { bountyDestination = WorldViewModel.place(for: bounty) }
-                    )
-                    .disabled(riding)
+                    way("Today's bounty", bountyLine(bounty), icon: .wanted, value: "Double", id: "bounty") { bountyDestination = WorldViewModel.place(for: bounty) }
                 }
                 // Pick a time, the board picks the way (0.7.3): planned by the quick start.
-                SealedQuestCard { minutes in
-                    QuickStartCoordinator.shared.handle(.sealed(minutes: minutes), autoStart: false)
-                }
-                .disabled(riding)
-                Button { planningCustom = true } label: { CustomAdventureCard() }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("customAdventure")
-                    .disabled(riding)
+                way("Sealed quest", "The goal opens halfway. Pick a time.", icon: .mystery, id: "sealed") { withAnimation(.snappy) { pickingTime.toggle() } }
+                if pickingTime { SealedTimes { minutes in QuickStartCoordinator.shared.handle(.sealed(minutes: minutes), autoStart: false) } }
                 if container.session.character?.sheet?.inscribed != nil {
-                    QuestShortcut(title: "Rune rides", detail: "Ride a rune's shape", icon: .runeStone, id: "quests.runeRides") { showingRunes = true }
+                    way("Rune rides", "Ride a rune's shape", icon: .runeStone, id: "quests.runeRides") { showingRunes = true }
                 }
                 // A treasure map's clue (0.8.0): kept here, never a marker on the map.
-                ForEach(container.legends.clues) { clue in TreasureClueCard(clue: clue) }
-
-                if model.weekNotice != nil || model.seasonArc != nil {
-                    SectionHeader(title: "For a while")
-                    if let notice = model.weekNotice { WeekNoticeCard(notice: notice) }
-                    // The festival's arc (0.9.0), while its window is open.
-                    if let season = model.seasonArc { SeasonArcCard(arc: season, onOpenQuest: open) }
+                ForEach(container.legends.clues) { clue in
+                    way("Treasure map", "Follow the clue", icon: .treasureMap, id: "treasureClue") { openedClue = clue }
                 }
                 if container.session.isEnabled("story_quests") {
-                    SectionHeader(title: "Your story")
-                    QuestShortcut(title: "Story progress", icon: .openBook, id: "quests.story") { showingStory = true }
+                    way("Your story", "How far you've come", icon: .openBook, id: "quests.story") { showingStory = true }
                 }
-                section("Finished", model.completed)
+                // The festival's arc (0.9.0), while its window is open.
+                if let season = model.seasonArc {
+                    way(SeasonCopy.name(season.season) ?? season.title, festivalLine(season), icon: .named(SeasonCopy.icon(season.season), or: .sparkles), id: "seasonArc") { showingSeason = true }
+                }
+                way("Go somewhere new", "Say what you feel like and plan your own", icon: .compass, id: "customAdventure") { planningCustom = true }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            .rowGroup()
+            if let notice = model.weekNotice { WeekNoticeCard(notice: notice) }
+            section("Your other quests", board.waiting)
+            section("Party", board.party)
+            section("Finished", model.completed)
         }
-        .background(Theme.Colors.cream)
-        .statusBarBacking()
-        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $selectedQuest) { quest in QuestDetailView(quest: quest) }
         .navigationDestination(isPresented: $showingRunes) { RunesScreen() }
         .navigationDestination(isPresented: $showingStory) {
@@ -82,11 +59,44 @@ struct QuestsMoreView: View {
                 open(questId)
             })
         }
+        .navigationDestination(isPresented: $showingSeason) {
+            if let season = model.seasonArc {
+                InnerPage(title: SeasonCopy.name(season.season) ?? season.title, detail: season.description, corner: .named(SeasonCopy.icon(season.season), or: .sparkles)) {
+                    ArcSteps(arc: season) { questId in
+                        showingSeason = false
+                        open(questId)
+                    }
+                }
+            }
+        }
+        .sheet(item: $openedClue) { TreasureClueSheet(clue: $0) }
         .fullScreenCover(isPresented: $planningCustom) { PathfinderView() }
         .fullScreenCover(item: $bountyDestination) { place in PathfinderView(.place(place)) }
         .onChange(of: selectedQuest) { _, quest in
             if quest == nil { Task { await model.load() } }
         }
+    }
+
+    private func way(_ title: String, _ detail: String, icon: GameIcon, value: String? = nil, id: String, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            if Skin.current != .tabletop || id != (model.bounty == nil ? "sealed" : "bounty") { RowRule() }
+            Button(action: action) { InfoRow(icon: icon, title: title, detail: detail, value: value, chevron: id != "sealed") }
+                .buttonStyle(.pressable)
+                .disabled(riding && ["bounty", "sealed", "customAdventure"].contains(id))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(id)
+        }
+    }
+
+    /// "Fen Troll, 350 m".
+    private func bountyLine(_ bounty: WorldObject) -> String {
+        let name = bounty.name.capitalizedFirst
+        guard let here = container.location.lastFix?.coordinate else { return name }
+        return "\(name), \(UnitFormatter(units: model.units).distance(meters: GeoMath.distance(here, bounty.coordinate)))"
+    }
+
+    private func festivalLine(_ arc: StoryArc) -> String {
+        "\(arc.completedCount) of \(arc.quests.count) done" + (arc.endsAt.map { ". \(SeasonCopy.ends($0))" } ?? "")
     }
 
     private func open(_ questId: UUID) {
@@ -97,11 +107,16 @@ struct QuestsMoreView: View {
     private func section(_ title: String, _ quests: [Quest]) -> some View {
         if !quests.isEmpty {
             SectionHeader(title: title, subtitle: "\(quests.count)")
-            ForEach(quests) { quest in
-                Button { selectedQuest = quest } label: { QuestCard(quest: quest, compact: true, units: model.units) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("moreQuestRow")
+            VStack(spacing: 0) {
+                ForEach(quests) { quest in
+                    if quest.id != quests.first?.id || Skin.current != .tabletop { RowRule() }
+                    Button { selectedQuest = quest } label: { QuestCard(quest: quest, compact: true, units: model.units) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("moreQuestRow")
+                }
             }
+            .rowGroup()
         }
     }
 }

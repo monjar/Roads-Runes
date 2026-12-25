@@ -6,52 +6,79 @@ import SwiftUI
 /// class level is said here and nowhere else on the sheet, which has one level: the rider's.
 struct SkillsScreen: View {
     let model: CharacterViewModel
+    /// The skill the button learns, when there is more than one to choose from.
+    @State private var chosen: String?
+    @State private var learning = false
+
+    private var abilities: [AbilityState] { model.character?.abilities ?? [] }
+    private var learnable: [AbilityState] { abilities.filter(\.canUnlock) }
+    private var next: AbilityState? { learnable.first { $0.id == chosen } ?? learnable.first }
 
     var body: some View {
-        let character = model.character
-        let characterClass = character?.characterClass ?? .explorer
-        let abilities = character?.abilities ?? []
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let error = model.error { ErrorLine(text: error) }
-                if let character {
-                    HStack(spacing: 12) {
-                        ClassEmblem(characterClass: characterClass, size: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(LoreCopy.classLevel(ClassStyle.name(characterClass), character.classLevel))
-                                .font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                            Text(next(character, characterClass)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("skills.classLevel")
-                    if character.unspentAbilityPoints > 0 {
-                        Text(LoreCopy.skillPointsToSpend(character.unspentAbilityPoints))
-                            .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
-                    }
-                }
-                SectionHeader(title: "Skills", subtitle: "\(abilities.filter(\.unlocked).count) of \(abilities.count) learned")
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(abilities) { state in
-                        SkillRow(state: state, color: ClassStyle.color(characterClass), className: ClassStyle.name(characterClass)) {
-                            Task { await model.unlock(state) }
-                        }
-                    }
+        let characterClass = model.character?.characterClass ?? .explorer
+        InnerPage(title: "Skills", detail: model.character.map { line($0, characterClass) }) {
+            if let error = model.error { ErrorLine(text: error) }
+            if let points = model.character?.unspentAbilityPoints, points > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(points) \(points == 1 ? "point" : "points") to spend").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                    Text(learnable.count > 1 ? "Tap the skill you want." : "Every class level gives another.")
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                 }
                 .card()
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("skills.points")
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            RowList(abilities) { row($0, className: ClassStyle.name(characterClass)) }
+        } actions: {
+            if let next {
+                Button("Learn \(next.ability.name)") {
+                    learning = true
+                    Task { await model.unlock(next); learning = false }
+                }
+                .buttonStyle(.primary)
+                .disabled(learning)
+                .accessibilityIdentifier("skill.\(next.id).learn")
+            }
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Skills")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func next(_ character: Character, _ characterClass: CharacterClass) -> String {
-        guard let next = character.nextClassLevelXP, next > character.classXP else { return "Every level reached." }
-        return "\((next - character.classXP).formatted()) XP to level \(character.classLevel + 1). Rides as \(characterClass == .explorer ? "an" : "a") \(ClassStyle.name(characterClass)) add to it."
+    @ViewBuilder
+    private func row(_ state: AbilityState, className: String) -> some View {
+        let opens = !state.unlocked && !state.canUnlock
+        let picked = learnable.count > 1 && state.id == next?.id
+        let content = HStack(spacing: 8) {
+            InfoRow(icon: opens ? .hourglass : .spellBook, title: state.ability.name,
+                    detail: opens ? "Opens at \(LoreCopy.classLevel(className, state.ability.requiredClassLevel))" : detail(state),
+                    value: opens ? nil : value(state), dim: opens)
+            if picked {
+                Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.value).accessibilityHidden(true)
+            }
+        }
+        if state.canUnlock {
+            Button { chosen = state.id } label: { content }.buttonStyle(.pressable)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(picked ? .isSelected : [])
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
+    }
+
+    /// The server says whether it acts on a skill; one from before 0.6.0 does not, and
+    /// read only these two effects.
+    private func detail(_ state: AbilityState) -> String {
+        let working = state.ability.working ?? state.ability.effects.contains { ["QUEST_POI_VISIBILITY", "UNLOCK_TEMPLATE"].contains($0.type) }
+        return working ? state.ability.description : "\(state.ability.description) Coming soon."
+    }
+
+    private func value(_ state: AbilityState) -> String {
+        if state.ability.maxRank > 1 { return "\(state.rank) of \(state.ability.maxRank)" }
+        return state.unlocked ? "Learned" : "New"
+    }
+
+    private func line(_ character: Character, _ characterClass: CharacterClass) -> String {
+        let level = "\(LoreCopy.classLevel(ClassStyle.name(characterClass), character.classLevel))."
+        guard let next = character.nextClassLevelXP, next > character.classXP else { return "\(level) Every level reached." }
+        return "\(level) \((next - character.classXP).formatted()) XP to the next."
     }
 }
 
@@ -63,75 +90,51 @@ struct RidingProfileScreen: View {
     @State private var addingBike = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let error = model.error { ErrorLine(text: error) }
-                SectionHeader(title: "What suits you")
-                VStack(alignment: .leading, spacing: 10) {
-                    if let profile = model.riderProfile {
-                        line("Usual distance", "\(Int(profile.comfortableDistanceKm * 0.7))–\(Int(profile.comfortableDistanceKm * 1.3)) km")
-                        line("Climbing", level(profile.comfortableElevationGain / 1200))
-                        line("Gravel", level(profile.gravelComfort))
-                        line("Traffic", level(profile.trafficTolerance))
-                        NavigationLink {
-                            RiderProfileView(profile: profile) { updated in Task { await model.save(profile: updated) } }
-                        } label: { Label("Change profile", systemImage: "slider.horizontal.3") }
-                            .buttonStyle(.surfacePill)
-                            .accessibilityIdentifier("riding.change")
-                    } else {
-                        Text("Learned from your rides.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+        InnerPage(title: "Riding profile", detail: "Routes and quests are fitted to this. Your level never changes it.") {
+            if let error = model.error { ErrorLine(text: error) }
+            if let profile = model.riderProfile {
+                NavigationLink {
+                    RiderProfileView(profile: profile) { updated in Task { await model.save(profile: updated) } }
+                } label: {
+                    VStack(spacing: 0) {
+                        if Skin.current != .tabletop { RowRule() }
+                        InfoRow(icon: .road, title: "Usual distance", value: "\(Int(profile.comfortableDistanceKm * 0.7)) to \(Int(profile.comfortableDistanceKm * 1.3)) km", chevron: true)
+                        RowRule()
+                        InfoRow(icon: .climb, title: "Hills", value: word(profile.comfortableElevationGain / 1200, "Gentle", "Some", "Big ones"), chevron: true)
+                        RowRule()
+                        InfoRow(icon: .trail, title: "Gravel", value: word(profile.gravelComfort, "Avoid", "Some", "Happy"), chevron: true)
+                        RowRule()
+                        InfoRow(icon: .village, title: "Busy roads", value: word(profile.trafficTolerance, "Avoid", "Some", "Fine"), chevron: true)
                     }
-                    Text("Routes and quests are fitted to this. Your level never changes it.")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .rowGroup()
                 }
-                .card()
-                SectionHeader(title: "Bikes")
-                ForEach(model.bikes) { bike in
-                    Button { editingBike = bike } label: { row(bike) }.buttonStyle(.pressable)
-                }
-                Button { addingBike = true } label: { Label("Add a bike", systemImage: "plus") }.buttonStyle(.surfacePill)
+                .buttonStyle(.pressable)
+                .accessibilityIdentifier("riding.change")
+            } else {
+                Text("Learned from your rides.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            if !model.bikes.isEmpty {
+                SectionHeader(title: "Bikes")
+                RowList(model.bikes) { bike in
+                    Button { editingBike = bike } label: {
+                        InfoRow(icon: .cycling, title: bike.name, detail: "\(bike.bikeType.rawValue.capitalized)\(bike.isDefault ? ", the one you ride" : "")", chevron: true)
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        } actions: {
+            Button("Add a bike") { addingBike = true }.buttonStyle(.secondaryWide).accessibilityIdentifier("riding.addBike")
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Riding profile")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingBike) { bike in BikeEditorView(bike: bike) { input in Task { await model.save(bike: input, id: bike.id) } } onDelete: { Task { await model.delete(bike: bike) } } }
         .sheet(isPresented: $addingBike) { BikeEditorView(bike: nil) { input in Task { await model.save(bike: input, id: nil) } } onDelete: {} }
     }
 
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft)
-            Spacer()
-            Text(value).font(Theme.Typography.text(14, .bold)).foregroundStyle(Theme.Colors.ink)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func level(_ fraction: Double) -> String {
+    private func word(_ fraction: Double, _ low: String, _ middle: String, _ high: String) -> String {
         switch fraction {
-        case ..<0.34: return "Low"
-        case ..<0.67: return "Medium"
-        default: return "High"
+        case ..<0.34: return low
+        case ..<0.67: return middle
+        default: return high
         }
-    }
-
-    private func row(_ bike: Bike) -> some View {
-        HStack(spacing: 12) {
-            MarkView(.token(.cycling)).frame(width: 36, height: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(bike.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                Text("\(bike.bikeType.rawValue.capitalized)\(bike.isDefault ? " · default" : "")\(bike.allowGravel ? " · gravel ok" : "")")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
     }
 }

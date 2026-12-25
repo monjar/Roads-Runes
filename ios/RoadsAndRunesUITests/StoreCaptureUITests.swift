@@ -29,7 +29,7 @@ final class StoreCaptureUITests: RiderUITestCase {
         // The Pathfinder, talked to.
         tapOffCentre(app.buttons["quest.back"], dx: 0.5)
         tapTab("World")
-        tapOffCentre(waitFor(app.buttons["world.plan"], 30), dx: 0.7)
+        openPlanner()
         waitFor(app.buttons["planner.find"], 30)
         say("20 km loop")
         ridesCome()

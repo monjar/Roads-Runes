@@ -36,7 +36,7 @@ struct RouteMapPreview: View {
             camera: camera
         )
         .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .mapFrame(radius: Theme.Radius.card)
         // Named here rather than on the whole stack: an identifier on the outside is
         // inherited by the overlays, which then all answer to "route.map".
         .accessibilityIdentifier("route.map")
@@ -54,7 +54,7 @@ struct RouteMapPreview: View {
                     .foregroundStyle(Theme.Colors.muted)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Theme.Colors.cream.opacity(0.92), in: Capsule())
+                    .floating(in: PillShape())
                     .padding(8)
             }
         }
@@ -111,8 +111,7 @@ struct StopCallout: View {
         .padding(.leading, 8)
         .padding(.trailing, onClose == nil ? 14 : 4)
         .padding(.vertical, 7)
-        .background(Theme.Colors.cream, in: Capsule())
-        .shadow(color: Theme.Colors.ink.opacity(0.2), radius: 8, y: 3)
+        .floating(in: PillShape())
         // A plain container is not an element of its own, so name it as one: VoiceOver
         // announces the stop as a group, and the tests can find it.
         .accessibilityElement(children: .contain)

@@ -2,76 +2,30 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// The World's one line about today: whether the streak is safe, and the nearest
-/// thing worth going out for. A reason to move, where the rider already looks.
-struct TodayStrip: View {
-    let character: Character?
-    let nearest: WorldObject?
-    var nearestMeters: Double?
-    let activity: Activity
-    let units: Units
-    let onNearest: () -> Void
+/// Whether the streak is safe today, on the Character screen (0.14.0; it stood on the
+/// World map before).
+struct StreakRow: View {
+    let character: Character
 
-    private var formatter: UnitFormatter { UnitFormatter(units: units) }
+    private var days: Int { character.streakDays ?? 0 }
+    private var done: Bool { character.streakActiveToday == true }
 
     var body: some View {
-        HStack(spacing: 10) {
-            streak
-            if let nearest {
-                Divider().frame(height: 26)
-                Button(action: onNearest) {
-                    HStack(spacing: 8) {
-                        EncounterGlyph(object: nearest, size: 28)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(nearest.kind == .collectable ? (nearest.piece ?? nearest.name) : nearest.name).font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                            Text(nearestLine(nearest)).font(Theme.Typography.text(11.5, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted).lineLimit(1)
-                        }
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-                    }
-                }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("today.nearest")
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Theme.Colors.cream.opacity(0.97), in: Capsule())
-        .shadow(color: Theme.Colors.ink.opacity(0.16), radius: 6, y: 3)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("today")
+        InfoRow(icon: .campfire, tone: .red, title: title, detail: line)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("character.streak")
     }
 
-    private var streak: some View {
-        let days = character?.streakDays ?? 0
-        let done = character?.streakActiveToday == true
-        return HStack(spacing: 7) {
-            MarkView(.icon(.campfire, spot: done ? .sage : .terracotta)).frame(width: 20, height: 20)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(streakTitle(days: days, done: done)).font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                Text(streakLine(days: days, done: done)).font(Theme.Typography.text(11.5, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted).lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func streakTitle(days: Int, done: Bool) -> String {
+    private var title: String {
         if done { return LoreCopy.streak(max(days, 1)) }
         return days == 0 ? "Start a streak" : LoreCopy.streak(days)
     }
 
-    private func streakLine(days: Int, done: Bool) -> String {
+    private var line: String {
         if done {
             let next = [7, 30].first { $0 > days }
             return next.map { "\($0 - days) more \($0 - days == 1 ? "day" : "days") to a bonus" } ?? "Done for today"
         }
         return days == 0 ? "Go 1 km today" : "Go 1 km today to keep it"
-    }
-
-    private func nearestLine(_ object: WorldObject) -> String {
-        var parts: [String] = []
-        if let nearestMeters { parts.append(formatter.distance(meters: nearestMeters)) }
-        parts.append(LoreCopy.purse(object.rewardAC))
-        if let nearestMeters, nearestMeters < 1500 { parts.append("a short \(activity.noun)") }
-        return parts.joined(separator: " · ")
     }
 }

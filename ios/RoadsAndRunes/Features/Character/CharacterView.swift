@@ -50,51 +50,31 @@ final class CharacterViewModel {
     }
 }
 
-/// Character sheet (0.11.0): who you are and your level, then one row for each thing
-/// behind it. The rider's own things, their profile, bikes and friends, come last.
+/// Character (0.14.0): who you are and your level, a grid of the things you carry, then
+/// a short list. Each opens a page of its own.
 struct CharacterView: View {
     @Environment(AppContainer.self) private var container
     @State private var model: CharacterViewModel?
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .top) {
-                Theme.Colors.cream.ignoresSafeArea()
-                ClassStyle.color(model?.character?.characterClass ?? .explorer)
-                    .frame(height: 260)
-                    .frame(maxWidth: .infinity)
-                    .ignoresSafeArea(edges: .top)
-                ScrollView(showsIndicators: false) {
-                    if let model {
-                        VStack(spacing: 0) {
-                            if let character = model.character {
-                                CharacterHeader(character: character, crestFrame: container.session.inventory?.look?.crestFrame)
-                            }
-                            sheet(model)
+            ScrollView(showsIndicators: false) {
+                if let model {
+                    VStack(alignment: .leading, spacing: 22) {
+                        if let character = model.character {
+                            CharacterHeader(character: character, crestFrame: container.session.inventory?.look?.crestFrame)
                         }
+                        if let error = model.error { ErrorLine(text: error) }
+                        grid(model)
+                        rows(model)
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 18)
+                    .padding(.bottom, Theme.Layout.tabBarClearance)
                 }
             }
-            // The class's colour behind the clock, so scrolled rows do not show through it.
-            .overlay(alignment: .top) {
-                ClassStyle.color(model?.character?.characterClass ?? .explorer)
-                    .ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false)
-            }
-            // Settings where a phone keeps them: a gear at the top, not the bottom of a long sheet.
-            .overlay(alignment: .topTrailing) {
-                NavigationLink { SettingsView() } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Theme.Colors.ink)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.Colors.cream.opacity(0.92), in: Circle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("Settings")
-                .accessibilityIdentifier("character.settings")
-                .padding(.trailing, 18)
-                .padding(.top, 4)
-            }
+            .pageGround()
+            .statusBarBacking()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await model?.load() }
         }
@@ -105,88 +85,82 @@ struct CharacterView: View {
     }
 
     @ViewBuilder
-    private func sheet(_ model: CharacterViewModel) -> some View {
+    private func grid(_ model: CharacterViewModel) -> some View {
         let character = model.character
         let inventory = container.session.inventory
-        VStack(alignment: .leading, spacing: 10) {
-            if let error = model.error { ErrorLine(text: error) }
-            row("Skills", icon: .spellBook, detail: skillsLine(character), calls: (character?.unspentAbilityPoints ?? 0) > 0, id: "character.skills") {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 18) {
+            tile("Skills", .spellBook, .sage, detail: skillsLine(character), calls: (character?.unspentAbilityPoints ?? 0) > 0, id: "character.skills") {
                 SkillsScreen(model: model)
             }
             // Each only on a server that has it: a 0.7.0 server's sheet carries `inscribed`,
             // a 0.6.2 server's character carries `titlePinned`. An older one has neither.
             if let inscribed = character?.sheet?.inscribed {
-                row("Runes", icon: .runeStone, detail: inscribed.isEmpty ? nil : "\(inscribed.count) inscribed", id: "character.runes") { RunesScreen() }
+                tile("Runes", .runeStone, .scribe, detail: inscribed.isEmpty ? "None inscribed" : "\(inscribed.count) inscribed", id: "character.runes") { RunesScreen() }
             }
             // A 0.7.2 server has a bag: the inventory answered, or the sheet names the gear worn.
             if inventory != nil || character?.sheet?.gear != nil {
-                row("Gear", icon: .tinBell, detail: inventory.map(gearLine), calls: inventory?.bagIsFull == true, id: "character.gear") { GearScreen() }
-                row("The stall", icon: .shop, id: "character.stall") { StallScreen() }
+                tile("Gear", .tinBell, .terracotta, detail: inventory.map(gearLine), calls: inventory?.bagIsFull == true, id: "character.gear") { GearScreen() }
+                tile("The stall", .shop, .wizard, detail: "Spend coins", id: "character.stall") { StallScreen() }
             }
             if character?.titlePinned != nil {
-                row("Titles and deeds", icon: .laurels, id: "character.titles") { TitlesScreen() }
+                tile("Titles", .laurels, .gold, detail: "And deeds", id: "character.titles") { TitlesScreen() }
             }
-
-            Text("The rider").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted).padding(.top, 10)
-            row("Riding profile", icon: .cycling, detail: (model.bikes.first { $0.isDefault } ?? model.bikes.first)?.name, id: "character.riding") {
-                RidingProfileScreen(model: model)
-            }
-            row("Friends", symbol: "person.2.fill", id: "character.friends") { FriendsView() }
-            row("Health & Strava", symbol: "heart.fill", id: "character.integrations") { IntegrationsView() }
+            tile("Friends", .village, .sage, detail: "And parties", id: "character.friends") { FriendsView() }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 18)
-        .padding(.bottom, Theme.Layout.tabBarClearance)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .sheetSurface()
-        .offset(y: -26)
+    }
+
+    private func rows(_ model: CharacterViewModel) -> some View {
+        VStack(spacing: 0) {
+            if let character = model.character, character.streakDays != nil {
+                rule(first: true)
+                StreakRow(character: character)
+            }
+            rule()
+            NavigationLink { RidingProfileScreen(model: model) } label: {
+                InfoRow(icon: .cycling, tone: .green, title: "Riding profile", detail: (model.bikes.first { $0.isDefault } ?? model.bikes.first)?.name, chevron: true)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("character.riding")
+            rule()
+            NavigationLink { SettingsView() } label: { InfoRow(drawing: AnyShape(CogShape()), tone: .green, title: "Settings", chevron: true) }
+                .buttonStyle(.pressable)
+                .accessibilityLabel("Settings")
+                .accessibilityIdentifier("character.settings")
+        }
+        .rowGroup()
+    }
+
+    /// A line above each row; none over the first on Tabletop's card.
+    @ViewBuilder
+    private func rule(first: Bool = false) -> some View {
+        if !(first && Skin.current == .tabletop) { RowRule() }
     }
 
     private func skillsLine(_ character: Character?) -> String? {
         guard let character else { return nil }
-        if character.unspentAbilityPoints > 0 { return LoreCopy.skillPointsToSpend(character.unspentAbilityPoints) }
+        if character.unspentAbilityPoints > 0 { return "\(character.unspentAbilityPoints) to spend" }
         return "\(character.abilities.filter(\.unlocked).count) of \(character.abilities.count)"
     }
 
     private func gearLine(_ inventory: InventoryState) -> String {
         if inventory.bagIsFull { return "Bag full" }
-        let open = inventory.slots.filter(\.open)
-        return "\(open.filter { $0.item != nil }.count) of \(open.count) worn"
+        return "\(inventory.slots.filter { $0.open && $0.item != nil }.count) worn"
     }
 
-    /// A game thing's row: its icon, not a system symbol.
-    private func row(_ title: String, icon: GameIcon, detail: String? = nil, calls: Bool = false, id: String,
-                     @ViewBuilder to screen: @escaping () -> some View) -> some View {
-        row(title, detail: detail, calls: calls, id: id, to: screen) { IconShape(icon).foregroundStyle(Theme.Colors.ink).frame(width: 22, height: 22) }
-    }
-
-    private func row(_ title: String, symbol: String, id: String, @ViewBuilder to screen: @escaping () -> some View) -> some View {
-        row(title, detail: nil, calls: false, id: id, to: screen) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.ink) }
-    }
-
-    /// One line: what it is, where it stands, and in terracotta when it wants something.
-    private func row(_ title: String, detail: String?, calls: Bool, id: String, @ViewBuilder to screen: @escaping () -> some View,
-                     @ViewBuilder leading: () -> some View) -> some View {
+    /// A tile and what it opens; a gold dot when it wants something.
+    private func tile(_ title: String, _ icon: GameIcon, _ tint: GridTile.Tint, detail: String?, calls: Bool = false, id: String,
+                      @ViewBuilder to screen: @escaping () -> some View) -> some View {
         NavigationLink(destination: screen) {
-            HStack(spacing: 12) {
-                leading().frame(width: 24)
-                Text(title).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-                Spacer(minLength: 8)
-                if let detail {
-                    Text(detail).font(calls ? Theme.Typography.captionStrong : Theme.Typography.caption)
-                        .foregroundStyle(calls ? Theme.Colors.terracottaDeep : Theme.Colors.muted)
-                        .lineLimit(1)
-                }
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-            }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 16)
-            .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+            GridCell(face: .icon(icon), title: title, detail: detail, tint: tint, badge: calls).contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier(id)
     }
 }
+
+/// Character sheet (0.11.0): who you are and your level, then one row for each thing
+/// behind it. The rider's own things, their profile, bikes and friends, come last.
 
 struct BikeEditorView: View {
     @Environment(\.dismiss) private var dismiss
@@ -201,88 +175,96 @@ struct BikeEditorView: View {
     @State private var isDefault = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                FormSection {
-                    TextField("Name", text: $name)
-                    Picker("Type", selection: $type) {
-                        ForEach([BikeType.road, .gravel, .mountain, .hybrid, .folding, .other], id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+        InnerPage(title: bike == nil ? "New bike" : "Your bike", detail: "Routes stick to what your bike can ride.", closes: true) {
+            BikeFields(name: $name, type: $type, gravel: $allowGravel, trails: $allowTrails)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Roughest ground").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                        Spacer()
+                        Text(roughest).font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.value)
                     }
-                    Toggle("Gravel OK", isOn: $allowGravel)
-                    Toggle("Trails OK", isOn: $allowTrails)
-                    VStack(alignment: .leading) {
-                        Text("Max technical surface \(Int(technical))")
-                        Slider(value: $technical, in: 0...3, step: 1)
-                    }
-                    Toggle("Default bike", isOn: $isDefault)
+                    .accessibilityHidden(true)
+                    Slider(value: $technical, in: 0...3, step: 1).tint(Theme.Colors.sageDeep)
+                        .accessibilityLabel("Roughest ground").accessibilityValue(roughest)
                 }
-                if bike != nil {
-                    FormSection {
-                        Button("Delete bike", role: .destructive) { onDelete(); dismiss() }
-                            .themedDestructive()
-                    }
+                RowRule()
+                Toggle(isOn: $isDefault) {
+                    Text("My usual bike").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
                 }
+                .tint(Theme.Colors.sageDeep)
             }
-            .themedForm(clearsTabBar: false)
-            .navigationTitle(bike == nil ? "New bike" : "Edit bike")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        onSave(BikeIn(name: name, bikeType: type, allowGravel: allowGravel, allowTrails: allowTrails, maxTechnicalSurface: Int(technical), isDefault: isDefault))
-                        dismiss()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+            .card()
+        } actions: {
+            Button("Save") {
+                onSave(BikeIn(name: name, bikeType: type, allowGravel: allowGravel, allowTrails: allowTrails, maxTechnicalSurface: Int(technical), isDefault: isDefault))
+                dismiss()
             }
-            .onAppear {
-                if let bike {
-                    name = bike.name; type = bike.bikeType; allowGravel = bike.allowGravel; allowTrails = bike.allowTrails
-                    technical = Double(bike.maxTechnicalSurface); isDefault = bike.isDefault
-                }
+            .buttonStyle(.primary)
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityIdentifier("bike.save")
+            if bike != nil {
+                Button("Delete bike", role: .destructive) { onDelete(); dismiss() }.buttonStyle(.quiet)
+            }
+        }
+        .onAppear {
+            if let bike {
+                name = bike.name; type = bike.bikeType; allowGravel = bike.allowGravel; allowTrails = bike.allowTrails
+                technical = Double(bike.maxTechnicalSurface); isDefault = bike.isDefault
             }
         }
     }
+
+    private var roughest: String { ["Smooth", "A little rough", "Rough", "Very rough"][min(3, max(0, Int(technical)))] }
 }
 
 /// The cycling difficulty profile (spec §30). Deliberately separate from the RPG character.
 struct RiderProfileView: View {
+    @Environment(\.dismiss) private var dismiss
     @State var profile: RiderProfile
     let onSave: (RiderProfile) -> Void
 
     var body: some View {
-        Form {
-            FormSection("Comfort") {
-                slider("Comfortable distance", value: $profile.comfortableDistanceKm, range: 5...200, unit: "km")
-                slider("Comfortable climbing", value: $profile.comfortableElevationGain, range: 0...3000, unit: "m")
-                slider("Max preferred gradient", value: $profile.maxPreferredGradient, range: 2...25, unit: "%")
+        InnerPage(title: "What suits you", detail: "Used to choose routes that are safe and comfortable for you.") {
+            VStack(alignment: .leading, spacing: 18) {
+                slider("Usual distance", value: $profile.comfortableDistanceKm, range: 5...200) { "\(Int($0)) km" }
+                slider("Climbing", value: $profile.comfortableElevationGain, range: 0...3000) { "\(Int($0)) m" }
+                slider("Steepest hill", value: $profile.maxPreferredGradient, range: 2...25) { "\(Int($0))%" }
             }
-            FormSection("Preferences") {
-                fraction("Traffic tolerance", value: $profile.trafficTolerance)
-                fraction("Gravel comfort", value: $profile.gravelComfort)
-                fraction("Technical trail comfort", value: $profile.technicalTrailComfort)
-                fraction("Cycleway preference", value: $profile.cyclewayPreference)
+            .card()
+            VStack(alignment: .leading, spacing: 18) {
+                fraction("Gravel", value: $profile.gravelComfort)
+                fraction("Rough trails", value: $profile.technicalTrailComfort)
+                fraction("Bike lanes", value: $profile.cyclewayPreference)
+                fraction("Busy roads", value: $profile.trafficTolerance)
             }
-            FormSection {
-                Text("Used for route recommendations and safety. Levelling up never changes these.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
+            .card()
+        } actions: {
+            Button("Save") { onSave(profile); dismiss() }.buttonStyle(.primary).accessibilityIdentifier("riding.save")
         }
-        .themedForm()
-        .navigationTitle("Riding profile")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(profile) } } }
     }
 
-    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, unit: String) -> some View {
-        VStack(alignment: .leading) {
-            Text("\(title): \(Int(value.wrappedValue)) \(unit)")
-            Slider(value: value, in: range)
+    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, words: (Double) -> String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                Spacer()
+                Text(words(value.wrappedValue)).font(Theme.Typography.text(14, .semibold).monospacedDigit()).foregroundStyle(Theme.Colors.value)
+            }
+            .accessibilityHidden(true)
+            Slider(value: value, in: range).tint(Theme.Colors.terracotta)
+                .accessibilityLabel(title).accessibilityValue(words(value.wrappedValue))
         }
     }
 
     private func fraction(_ title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading) {
-            Text("\(title): \(Int(value.wrappedValue * 100))%")
-            Slider(value: value, in: 0...1)
+        slider(title, value: value, range: 0...1) { amount in
+            switch amount {
+            case ..<0.15: return "Avoid"
+            case ..<0.45: return "A little"
+            case ..<0.75: return "Some"
+            default: return "Love it"
+            }
         }
     }
 }

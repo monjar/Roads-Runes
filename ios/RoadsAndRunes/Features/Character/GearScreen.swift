@@ -142,28 +142,25 @@ struct GearScreen: View {
     @Environment(AppContainer.self) private var container
     @State private var model: GearModel?
     @State private var selected: GearItem?
+    @State private var using: ConsumableStack?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let model {
-                    content(model)
-                } else {
-                    ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
-                }
+        InnerPage(title: "Gear") {
+            if let model {
+                content(model)
+            } else {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Gear")
-        .navigationBarTitleDisplayMode(.inline)
         .task {
             if model == nil { model = GearModel(container: container) }
             await model?.load()
         }
-        .sheet(item: $selected) { item in
-            if let model { ItemDetailSheet(itemId: item.id, model: model) }
+        .navigationDestination(item: $selected) { item in
+            if let model { ItemPage(itemId: item.id, model: model) }
+        }
+        .navigationDestination(item: $using) { stack in
+            if let model { ConsumablePage(id: stack.id, first: stack, model: model) }
         }
         .sheet(item: Binding(get: { model?.openedClue }, set: { model?.openedClue = $0 })) { clue in
             TreasureClueSheet(clue: clue)
@@ -181,21 +178,18 @@ struct GearScreen: View {
         }
         if let inventory = model.inventory {
             slots(inventory, model: model)
-            bag(inventory, model: model)
-            consumables(inventory, model: model)
-            SectionHeader(title: "More")
+            bag(inventory)
             // Your route ink, marker frame and crest frame (0.9.0), on a server that has them.
             if inventory.look != nil || inventory.cosmetics != nil {
-                NavigationLink { LookScreen() } label: { GearLinkRow(title: "Look", icon: .inkSwirl) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("gear.look")
+                VStack(spacing: 0) {
+                    if Skin.current != .tabletop { RowRule() }
+                    NavigationLink { LookScreen() } label: { InfoRow(icon: .palette, title: "Look", detail: "Your ink, your marker and your crest", chevron: true) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("gear.look")
+                }
+                .rowGroup()
             }
-            NavigationLink { StallScreen() } label: { GearLinkRow(title: "The stall", icon: .shop) }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("gear.stall")
-            NavigationLink { LevelsScreen() } label: { GearLinkRow(title: "What each level gives", icon: .levelUp) }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("gear.levels")
         } else if model.loaded, !model.missing, model.error == nil {
             EmptyState(icon: .tinBell, title: "No gear yet", message: "Defeat creatures and open chests to find gear.")
         }
@@ -203,38 +197,56 @@ struct GearScreen: View {
 
     private func slots(_ inventory: InventoryState, model: GearModel) -> some View {
         let open = inventory.slots.filter(\.open)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Worn", subtitle: "\(open.filter { $0.item != nil }.count) of \(open.count) slots")
-            VStack(spacing: 8) {
-                ForEach(inventory.slots) { slot in
-                    NavigationLink { GearSlotScreen(slot: slot.slot, model: model) } label: { SlotRow(slot: slot, inBag: inventory.bagItems(for: slot.slot).count) }
-                        .buttonStyle(.pressable)
-                        .accessibilityIdentifier("gear.slot.\(slot.slot)")
+            RowList(inventory.slots) { slot in
+                let waiting = inventory.bagItems(for: slot.slot).count
+                NavigationLink { GearSlotScreen(slot: slot.slot, model: model) } label: {
+                    InfoRow(icon: slot.item?.gameIcon ?? .forSlot(slot.slot), title: slot.item?.name ?? slot.name,
+                            detail: slot.item != nil ? slot.name : slot.open ? (waiting > 0 ? "\(waiting) in your bag to wear" : "Nothing worn yet") : "Opens at level \(slot.opensAtLevel)",
+                            value: slot.item.flatMap { $0.isPlain ? nil : ItemRarity.name($0.rarity) },
+                            chevron: slot.open, dim: slot.item == nil)
                 }
+                .buttonStyle(.pressable)
+                .disabled(!slot.open)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("gear.slot.\(slot.slot)")
             }
-            Text("Only worn gear works. Change it any time you're not on a journey.")
-                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
         }
     }
 
     @ViewBuilder
-    private func bag(_ inventory: InventoryState, model: GearModel) -> some View {
-        SectionHeader(title: "Your bag", subtitle: "\(inventory.bag.count) / \(inventory.bagSize)")
+    private func bag(_ inventory: InventoryState) -> some View {
+        SectionHeader(title: "Your bag", subtitle: "\(inventory.bag.count) of \(inventory.bagSize)")
         if inventory.bagIsFull {
             Text("Your bag is full. Your next find will be sold on the spot. Sell something to make room.")
                 .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("gear.bagFull")
         }
-        if inventory.bag.isEmpty {
+        let carried = inventory.consumables.filter { $0.count >= 1 }
+        if inventory.bag.isEmpty, carried.isEmpty {
             EmptyState(icon: .tinkersSatchel, title: "Your bag is empty", message: "Defeat creatures and open chests to find gear.")
                 .accessibilityIdentifier("gear.bagEmpty")
         } else {
-            VStack(spacing: 8) {
-                ForEach(Self.ordered(inventory.bag)) { item in
-                    Button { selected = item } label: { ItemRow(item: item) }
-                        .buttonStyle(.pressable)
-                        .accessibilityIdentifier("gear.bagItem")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 18) {
+                ForEach(Array(Self.ordered(inventory.bag).enumerated()), id: \.element.id) { index, item in
+                    Button { selected = item } label: {
+                        GridCell(face: .icon(item.gameIcon), title: item.name,
+                                 detail: item.isPlain ? GearSlotId.name(item.slot) : "\(ItemRarity.name(item.rarity) ?? "") \(GearSlotId.name(item.slot).lowercased())",
+                                 tint: .at(index)).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("gear.bagItem")
+                }
+                ForEach(Array(carried.enumerated()), id: \.element.id) { index, stack in
+                    Button { using = stack } label: {
+                        GridCell(face: .icon(stack.gameIcon), title: stack.name, detail: "\(stack.count)", tint: .at(inventory.bag.count + index)).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("gear.consumable.\(stack.id)")
                 }
             }
         }
@@ -246,83 +258,15 @@ struct GearScreen: View {
         func rank(_ item: GearItem) -> Int { [ItemRarity.legendary, ItemRarity.rare].firstIndex(of: item.rarity.uppercased()) ?? 2 }
         return bag.sorted { (slot($0), rank($0), $0.name) < (slot($1), rank($1), $1.name) }
     }
-
-    @ViewBuilder
-    private func consumables(_ inventory: InventoryState, model: GearModel) -> some View {
-        if !inventory.consumables.isEmpty {
-            Eyebrow(text: "Lamps, maps and more", color: Theme.Colors.terracottaDeep).padding(.top, 4)
-            VStack(spacing: 8) {
-                ForEach(inventory.consumables) { stack in
-                    ConsumableRow(stack: stack, busy: model.busy == stack.id) { Task { await model.use(stack) } }
-                        .disabled(model.busy != nil)
-                }
-            }
-        }
-    }
 }
 
-/// One slot: its mark (faint while empty), its name, and what is worn or when it opens.
-struct SlotRow: View {
-    let slot: GearSlot
-    var inBag = 0
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if let item = slot.item {
-                    MarkView(.of(item))
-                } else {
-                    MarkView(.icon(.forSlot(slot.slot))).opacity(slot.open ? 0.35 : 0.18)
-                }
-            }
-            .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Eyebrow(text: slot.name, color: slot.open ? Theme.Colors.terracottaDeep : Theme.Colors.muted)
-                Text(slot.item?.name ?? (slot.open ? "Empty" : "Opens at level \(slot.opensAtLevel)"))
-                    .font(Theme.Typography.text(15, .semibold))
-                    .foregroundStyle(slot.item == nil ? Theme.Colors.muted : Theme.Colors.ink)
-                if slot.open, slot.item == nil, inBag > 0 {
-                    Text("\(inBag) in your bag to wear").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.sageDeep)
-                }
-            }
-            Spacer(minLength: 0)
-            if slot.open {
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-            } else {
-                Image(systemName: "lock.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.Colors.muted)
-            }
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
+extension GearItem {
+    var gameIcon: GameIcon { .named(icon, or: .forItem(itemId)) }
+    var isPlain: Bool { rarity.uppercased() == ItemRarity.common }
 }
 
-/// An item as a row: its mark ringed by rarity, its name, rarity and slot, and what it does.
-struct ItemRow: View {
-    let item: GearItem
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            MarkView(.of(item)).frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(item.name).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-                    RarityTag(rarity: item.rarity)
-                }
-                Text(item.text).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(item.equipped ? "Worn · \(GearSlotId.name(item.slot))" : GearSlotId.name(item.slot))
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
+extension ConsumableStack {
+    var gameIcon: GameIcon { .named(icon, or: .forConsumable(id)) }
 }
 
 /// "Rare", in the colour of its ring.
@@ -335,7 +279,7 @@ struct RarityTag: View {
                 .font(Theme.Typography.text(11, .bold, relativeTo: .caption2))
                 .foregroundStyle(Self.color(rarity))
                 .padding(.horizontal, 7).padding(.vertical, 2)
-                .overlay(Capsule().stroke(Self.color(rarity).opacity(0.6), lineWidth: 1))
+                .overlay(PillShape().stroke(Self.color(rarity).opacity(0.6), lineWidth: 1))
         }
     }
 
@@ -348,70 +292,6 @@ struct RarityTag: View {
     }
 }
 
-/// A consumable: how many, what it does, and the button to use it when it is used by hand.
-struct ConsumableRow: View {
-    let stack: ConsumableStack
-    var busy = false
-    let onUse: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            MarkView(.of(stack)).frame(width: 36, height: 36).opacity(stack.count >= 1 ? 1 : 0.4)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(stack.name) ×\(stack.count)").font(Theme.Typography.text(15, .semibold))
-                    .foregroundStyle(stack.count >= 1 ? Theme.Colors.ink : Theme.Colors.muted)
-                Text(stack.text).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft)
-                    .fixedSize(horizontal: false, vertical: true)
-                if ConsumableId.usableFromTheBag(stack.id), stack.count >= 1 {
-                    Button(action: onUse) {
-                        HStack(spacing: 6) {
-                            if busy { ProgressView().tint(Theme.Colors.ink) }
-                            Text(Self.verb(stack))
-                        }
-                    }
-                    .buttonStyle(.surfacePill)
-                    .padding(.top, 4)
-                    .accessibilityIdentifier("gear.use.\(stack.id)")
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("gear.consumable.\(stack.id)")
-    }
-
-    /// A verb and a noun: "Use map piece", "Open sealed chest".
-    static func verb(_ stack: ConsumableStack) -> String {
-        switch stack.id {
-        case ConsumableId.mapPiece: return "Use map piece"
-        case ConsumableId.treasureMap: return TreasureCopy.useButton
-        case ConsumableId.sealedChestCommon, ConsumableId.sealedChestRare: return "Open sealed chest"
-        default: return "Use \(stack.name.lowercased())"
-        }
-    }
-}
-
-/// A row that goes somewhere: a game icon, a title, a chevron.
-struct GearLinkRow: View {
-    let title: String
-    let icon: GameIcon
-
-    var body: some View {
-        HStack(spacing: 12) {
-            IconShape(icon).foregroundStyle(Theme.Colors.ink).frame(width: 22, height: 22).frame(width: 24)
-            Text(title).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-        }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-    }
-}
-
 /// A line of good news in sage, for what was just done.
 struct NoticeLine: View {
     let text: String
@@ -421,7 +301,7 @@ struct NoticeLine: View {
             .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageText)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.Colors.sageTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.Colors.sageTint, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(14), style: .continuous))
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -435,62 +315,42 @@ struct GearSlotScreen: View {
     private var current: GearSlot? { model.inventory?.slots.first { $0.slot == slot } }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let error = model.error { ErrorLine(text: error) }
-                if let notice = model.notice { NoticeLine(text: notice) }
-                if let current {
-                    if !current.open {
-                        EmptyState(icon: .forSlot(slot), title: "Opens at level \(current.opensAtLevel)",
-                                   message: "Reach level \(current.opensAtLevel) to wear something here.")
-                    } else if let worn = current.item {
-                        SectionHeader(title: "Worn")
-                        Button { selected = worn } label: { ItemRow(item: worn) }
-                            .buttonStyle(.pressable)
-                            .accessibilityIdentifier("slot.worn")
-                        Button("Take item off") { Task { await model.takeOff(worn) } }
-                            .buttonStyle(.surfacePill)
-                            .disabled(model.busy != nil)
-                            .accessibilityIdentifier("slot.takeOff")
-                    } else {
-                        Text("Nothing worn here yet.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    }
-                    let items = model.inventory?.bagItems(for: slot) ?? []
-                    SectionHeader(title: "In your bag", subtitle: "\(items.count)")
-                    if items.isEmpty {
-                        EmptyState(icon: .forSlot(slot), title: "Nothing for this slot yet",
-                                   message: "Defeat creatures, open chests or visit the stall to find some.")
-                    }
-                    ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Button { selected = item } label: { ItemRow(item: item) }
-                                .buttonStyle(.pressable)
-                                .accessibilityIdentifier("slot.bagItem")
-                            if current.open {
-                                Button("Wear item") { Task { await model.wear(item) } }
-                                    .buttonStyle(.surfacePill)
-                                    .disabled(model.busy != nil)
-                                    .accessibilityIdentifier("slot.wear")
-                            }
-                        }
-                    }
-                }
+        InnerPage(title: current?.name ?? GearSlotId.name(slot), corner: .forSlot(slot)) {
+            if let error = model.error { ErrorLine(text: error) }
+            if let notice = model.notice { NoticeLine(text: notice) }
+            if let worn = current?.item {
+                SectionHeader(title: "Worn")
+                RowList([worn]) { row($0, id: "slot.worn") }
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            let items = model.inventory?.bagItems(for: slot) ?? []
+            if items.isEmpty {
+                EmptyState(icon: .forSlot(slot), title: current?.item == nil ? "Nothing for this slot yet" : "Nothing else for this slot",
+                           message: "Defeat creatures, open chests or visit the stall to find some.")
+            } else {
+                SectionHeader(title: "In your bag", subtitle: "\(items.count)")
+                RowList(items) { row($0, id: "slot.bagItem") }
+            }
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle(current?.name ?? GearSlotId.name(slot))
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selected) { item in ItemDetailSheet(itemId: item.id, model: model) }
+        .navigationDestination(item: $selected) { item in ItemPage(itemId: item.id, model: model) }
+    }
+
+    private func row(_ item: GearItem, id: String) -> some View {
+        Button { selected = item } label: {
+            InfoRow(icon: item.gameIcon, title: item.name, detail: item.text, value: item.isPlain ? nil : ItemRarity.name(item.rarity), chevron: true)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(id)
     }
 }
 
-/// One item: its mark, rarity and slot, what it does, and Wear, Take off and Sell.
-struct ItemDetailSheet: View {
+/// One item: its picture, what it does, its slot, rarity and price, and wearing or selling it.
+struct ItemPage: View {
     @Environment(\.dismiss) private var dismiss
     let itemId: UUID
     let model: GearModel
+    /// As it was when the page opened, while it is being sold.
+    @State private var last: GearItem?
     @State private var confirmingSale = false
 
     /// The item as the bag has it now: it may have been worn or taken off since.
@@ -499,80 +359,105 @@ struct ItemDetailSheet: View {
         return (inventory.worn + inventory.bag).first { $0.id == itemId }
     }
 
-    private func slot(of item: GearItem) -> GearSlot? { model.inventory?.slots.first { $0.slot == item.slot } }
+    private var slot: GearSlot? { model.inventory?.slots.first { $0.slot == (item ?? last)?.slot } }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let item {
-                        details(item)
-                    } else {
-                        Text("It's gone from your bag.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    }
-                    if let error = model.error { ErrorLine(text: error) }
+        let shown = item ?? last
+        HeroPage(face: .icon(shown?.gameIcon ?? .tinBell), field: Theme.Colors.terracottaDeep) {
+            if let shown {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(shown.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(shown.text).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(22)
+                StatStrip([.init(GearSlotId.name(shown.slot), "Slot"), .init(ItemRarity.name(shown.rarity) ?? "Common", "Rarity")]
+                          + (shown.sellPrice.map { [.init($0.formatted(), "Sells for")] } ?? []))
+                Text(slot?.open == false ? "The \(slot?.name.lowercased() ?? "") slot opens at level \(slot?.opensAtLevel ?? 1)."
+                                         : "Only worn gear works. Change it any time you're not on a journey.")
+                    .font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .background(Theme.Colors.cream)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(LoreCopy.done) { dismiss() }.accessibilityIdentifier("item.done")
+            if let error = model.error { ErrorLine(text: error) }
+        } actions: {
+            if let item {
+                Button(item.equipped ? "Take it off" : "Wear it") { Task { if item.equipped { await model.takeOff(item) } else { await model.wear(item) } } }
+                    .buttonStyle(.primary)
+                    .disabled(model.busy != nil || slot?.open == false)
+                    .accessibilityIdentifier(item.equipped ? "item.takeOff" : "item.wear")
+                if let price = item.sellPrice {
+                    Button("Sell item") { confirmingSale = true }
+                        .buttonStyle(.quiet)
+                        .disabled(model.busy != nil)
+                        .accessibilityIdentifier("item.sell")
+                        .confirmationDialog("Sell \(item.name) for \(LoreCopy.purse(price))?", isPresented: $confirmingSale, titleVisibility: .visible) {
+                            Button("Sell item") { Task { await sell(item) } }.accessibilityIdentifier("item.sellConfirm")
+                            Button("Keep item", role: .cancel) {}
+                        }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .onAppear { last = item }
     }
 
-    @ViewBuilder
-    private func details(_ item: GearItem) -> some View {
-        HStack {
-            Spacer()
-            MarkView(.of(item), label: item.name).frame(width: 110, height: 110)
-            Spacer()
-        }
-        HStack(spacing: 8) {
-            RarityTag(rarity: item.rarity)
-            Eyebrow(text: GearSlotId.name(item.slot), color: Theme.Colors.muted)
-        }
-        Text(item.name).font(Theme.Typography.voice(26, relativeTo: .title)).foregroundStyle(Theme.Colors.ink)
-        Text(item.text).font(Theme.Typography.body).foregroundStyle(Theme.Colors.inkSoft)
-            .fixedSize(horizontal: false, vertical: true)
-        let open = slot(of: item)?.open ?? false
+    /// Something worn comes off first: the server sells only what is in the bag.
+    private func sell(_ item: GearItem) async {
         if item.equipped {
-            Text("You're wearing it.").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageDeep)
-            Button("Take item off") { Task { await model.takeOff(item) } }
-                .buttonStyle(.secondaryWide)
-                .disabled(model.busy != nil)
-                .accessibilityIdentifier("item.takeOff")
-        } else if open {
-            Button("Wear item") { Task { await model.wear(item) } }
-                .buttonStyle(.primary)
-                .disabled(model.busy != nil)
-                .accessibilityIdentifier("item.wear")
-        } else if let slot = slot(of: item) {
-            Text("The \(slot.name.lowercased()) slot opens at level \(slot.opensAtLevel).")
-                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            await model.takeOff(item)
+            guard model.error == nil else { return }
         }
-        if let price = item.sellPrice {
-            Button("Sell item · \(LoreCopy.purse(price))") { confirmingSale = true }
-                .buttonStyle(.secondaryWide)
-                .disabled(item.equipped || model.busy != nil)
-                .accessibilityIdentifier("item.sell")
-                .confirmationDialog("Sell \(item.name) for \(LoreCopy.purse(price))?", isPresented: $confirmingSale, titleVisibility: .visible) {
-                    Button("Sell item") {
-                        Task {
-                            await model.sell(item)
-                            if model.error == nil { dismiss() }
-                        }
+        await model.sell(item)
+        if model.error == nil { dismiss() }
+    }
+}
+
+/// A lamp, a map piece, a rest token or a sealed chest: what it does, and using it
+/// when it is used by hand.
+struct ConsumablePage: View {
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    let first: ConsumableStack
+    let model: GearModel
+
+    private var stack: ConsumableStack? { model.inventory?.consumables.first { $0.id == id } }
+
+    var body: some View {
+        let shown = stack ?? first
+        HeroPage(face: .icon(shown.gameIcon), field: Theme.Colors.terracottaDeep) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(shown.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(shown.text).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            StatStrip([.init("\(stack?.count ?? 0)", "In your bag")])
+            if let notice = model.notice { NoticeLine(text: notice) }
+            if let error = model.error { ErrorLine(text: error) }
+        } actions: {
+            if ConsumableId.usableFromTheBag(id) {
+                Button {
+                    Task {
+                        await model.use(shown)
+                        // The last one: back to the bag, where the news is.
+                        if model.error == nil, (stack?.count ?? 0) < 1 { dismiss() }
                     }
-                    .accessibilityIdentifier("item.sellConfirm")
-                    Button("Keep item", role: .cancel) {}
+                } label: {
+                    ZStack {
+                        Text(Self.verb(shown)).opacity(model.busy == id ? 0 : 1)
+                        if model.busy == id { ProgressView().tint(Theme.Colors.onPrimary) }
+                    }
                 }
-            if item.equipped {
-                Text("Take it off before you sell it.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                .buttonStyle(.primary)
+                .disabled(model.busy != nil || (stack?.count ?? 0) < 1)
+                .accessibilityIdentifier("gear.use.\(id)")
             }
         }
-        if model.busy == item.id.uuidString { ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity) }
+    }
+
+    /// A verb and a noun: "Use map piece", "Open sealed chest".
+    static func verb(_ stack: ConsumableStack) -> String {
+        switch stack.id {
+        case ConsumableId.mapPiece: return "Use map piece"
+        case ConsumableId.treasureMap: return TreasureCopy.useButton
+        case ConsumableId.sealedChestCommon, ConsumableId.sealedChestRare: return "Open sealed chest"
+        default: return "Use \(stack.name.lowercased())"
+        }
     }
 }

@@ -129,7 +129,7 @@ struct PledgeSheet: View {
             } label: {
                 ZStack {
                     Text("Pledge it").opacity(store.busy ? 0 : 1)
-                    if store.busy { ProgressView().tint(Theme.Colors.cream) }
+                    if store.busy { ProgressView().tint(Theme.Colors.onPrimary) }
                 }
             }
             .buttonStyle(.primary)
@@ -137,7 +137,7 @@ struct PledgeSheet: View {
             .accessibilityIdentifier("pledge.confirm")
         }
         .padding(22)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .onAppear {
             store.error = nil
             remindAt = Self.defaultTime(for: window)
@@ -194,7 +194,7 @@ struct PledgeKeptLine: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Theme.Colors.sageTint, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .background(Theme.Colors.sageTint, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.tile), style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("summary.pledge")
     }

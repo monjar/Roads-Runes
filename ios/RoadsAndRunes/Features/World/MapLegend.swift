@@ -19,16 +19,16 @@ struct MapLegend: View {
     /// What the map always shows.
     static let entries: [Entry] = [
         Entry(mark: .rider("RIDE"), name: "You", what: "Where you are now."),
-        Entry(mark: .quest, name: "Quest", what: "Where a quest goes. Tap it to read it."),
-        Entry(mark: .chest(tier: 1), name: "Chest", what: "Get close, then tap Open for coins."),
+        Entry(mark: .quest, name: "Quest", what: "Tap it to read it."),
+        Entry(mark: .chest(tier: 1), name: "Chest", what: "Get close, then tap Open."),
         Entry(mark: .creature(Sigil(body: "hulk", feature: "horns", mark: "water")), name: "Creature",
-              what: "Ride near it to defeat it. Tap it to see what it is weak to."),
+              what: "Ride near it to defeat it."),
         Entry(mark: .creature(Sigil(body: "wyrm", feature: "wings", mark: "wall"), bounty: true), name: "Bounty",
-              what: "Today's bounty: a creature worth double coins."),
+              what: "Worth double coins, today only."),
         Entry(mark: .creature(Sigil(body: "beast", feature: "antlers", mark: "mist"), tier: 3), name: "Elder",
-              what: "A stronger creature with a bigger reward. Two rings, or a crown for the strongest."),
+              what: "A stronger creature with a bigger reward."),
         Entry(mark: .legend(icon: "fogDragon"), name: "Legend",
-              what: "A great creature that takes several journeys. Tap it to see its health and what it is weak to."),
+              what: "A great creature that takes several journeys."),
         Entry(mark: .objective, name: "Objective", what: "Where a quest wants you to go."),
         Entry(mark: .place("PUB"), name: "Place", what: "A pub, café, park or landmark. Tap to ride there or light a lamp."),
         Entry(mark: .lamp, name: "Lamp", what: "Lit at a place, it calls a creature there for 50 coins."),
@@ -45,79 +45,54 @@ struct MapLegend: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            List {
-                section(Self.entries)
-                Section {
-                    HStack(alignment: .top, spacing: 14) {
-                        HStack(spacing: -4) {
-                            TileSwatch(standing: .new, size: 22)
-                            TileSwatch(standing: .explored, size: 22)
-                        }
-                        .frame(width: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Tiles").font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-                            Text("\(MapTiles.whatIsATile) Orange ones are new to you, green ones are explored. Some quests and creatures ask for new tiles.")
-                                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+        let everything = Bindable(container.mapPreferences).showEverything
+        InnerPage(title: "On the map", closes: true, backId: "legend.done") {
+            RowList(Self.entries) { row($0) }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
+                    HStack(spacing: -4) {
+                        TileSwatch(standing: .new, size: 22)
+                        TileSwatch(standing: .explored, size: 22)
                     }
-                    .accessibilityElement(children: .combine)
-                    Toggle("Show tiles", isOn: Bindable(container.mapPreferences).showTiles)
-                        .font(Theme.Typography.text(15, .semibold))
-                        .tint(Theme.Colors.sage)
-                        .accessibilityIdentifier("legend.showTiles")
-                } header: {
-                    Text("Explored ground")
+                    Text("\(MapTiles.whatIsATile) The bright ones are new to you. Some quests and creatures ask for new tiles.")
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .listRowBackground(Theme.Colors.surface)
-                Section {
-                    Toggle("Show everything", isOn: Bindable(container.mapPreferences).showEverything)
-                        .font(Theme.Typography.text(15, .semibold))
-                        .tint(Theme.Colors.sage)
-                        .listRowBackground(Theme.Colors.surface)
-                        .accessibilityIdentifier("legend.showEverything")
-                    rows(Self.more)
-                } header: {
-                    Text("More to find")
-                } footer: {
-                    Text("Also draws the rune shapes you have ridden and the way to the nearest unexplored tile.")
-                }
-                Section("Tips") {
-                    Text("Press and hold anywhere on the map to drop a pin and ride there.")
-                    Text("The orange button plans a ride from where you are.")
-                }
-                .font(Theme.Typography.caption)
-                .foregroundStyle(Theme.Colors.inkSoft)
-                .listRowBackground(Theme.Colors.surface)
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.Colors.cream)
-            .navigationTitle("On the map")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("legend.done")
+                .accessibilityElement(children: .combine)
+                toggle("Show tiles", nil, isOn: Bindable(container.mapPreferences).showTiles, id: "legend.showTiles")
+                if SkinStore.isOffered {
+                    RowRule()
+                    toggle("Show the fog", "Covers ground you haven't explored", isOn: Bindable(container.mapPreferences).showFog, id: "legend.showFog")
                 }
             }
+            .card()
+            toggle("Show everything", "Hidden places, lamps and lairs too", isOn: everything, id: "legend.showEverything")
+                .card()
+            if everything.wrappedValue { RowList(Self.more) { row($0) } }
+            Text("Press and hold anywhere on the map to drop a pin and ride there.")
+                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityIdentifier("mapLegend")
     }
 
-    private func section(_ entries: [Entry]) -> some View { Section { rows(entries) } }
-
-    private func rows(_ entries: [Entry]) -> some View {
-        ForEach(entries) { entry in
-            HStack(spacing: 14) {
-                MarkView(entry.mark).frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-                    Text(entry.what).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private func toggle(_ title: String, _ detail: String?, isOn: Binding<Bool>, id: String) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                if let detail { Text(detail).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted) }
             }
-            .accessibilityElement(children: .combine)
-            .listRowBackground(Theme.Colors.surface)
         }
+        .tint(Theme.Colors.sageDeep)
+        .accessibilityIdentifier(id)
+    }
+
+    /// The mark as the map draws it, so it can be told by eye.
+    private func row(_ entry: Entry) -> some View {
+        HStack(spacing: 12) {
+            MarkView(entry.mark).frame(width: 38, height: 38)
+            InfoRow(title: entry.name, detail: entry.what)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

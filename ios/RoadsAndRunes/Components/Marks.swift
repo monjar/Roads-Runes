@@ -98,6 +98,12 @@ extension Mark {
 }
 
 extension InkPalette {
-    /// What the app draws on: cream paper, as the rest of the design system.
-    static var app: InkPalette { .phone }
+    /// What the app draws marks in: the skin worn.
+    static var app: InkPalette {
+        switch Skin.current {
+        case .today: return .phone
+        case .lanternlight: return SkinStore.shared.isLanternDay ? .lanternDay : .lanternNight
+        case .tabletop: return .tabletop
+        }
+    }
 }

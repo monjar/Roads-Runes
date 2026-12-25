@@ -21,119 +21,37 @@ struct SettingsView: View {
     @State private var deletionError: String?
 
     var body: some View {
-        Form {
-            FormSection("General") {
-                Picker("Battery mode", selection: $settings.batteryMode) {
-                    ForEach([BatteryMode.full, .balanced, .endurance], id: \.self) { Text($0.rawValue.capitalized).tag($0) }
-                }
-                Picker("Map style", selection: $settings.mapStyle) {
-                    ForEach([MapStyle.minimal, .cycling, .adventure, .detailed], id: \.self) { Text(MapStyleMenu.name(for: $0)).tag($0) }
-                }
-                Picker("Units", selection: $settings.units) {
-                    Text("Metric").tag(Units.metric); Text("Imperial").tag(Units.imperial)
-                }
-            }
-            FormSection("Sound on a journey") {
-                Picker("Sound", selection: Binding(
-                    get: { container.mapPreferences.rideSound },
-                    set: { sound in
-                        container.mapPreferences.rideSound = sound
-                        container.rideAudio.preview(sound)
-                    }
-                )) {
-                    ForEach(RideSound.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .accessibilityIdentifier("settings.rideSound")
-                Text("Chimes for chests, defeated creatures, new places and halfway; exploring new tiles plays a rising scale. The voice says the same in a few words and lowers your music while it speaks. Both play with the phone on silent.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
-                // For the road test: hear a fight, and feel it on the Watch, before meeting one.
-                Button("Hear a fight") {
-                    container.rideAudio.playScriptedFight { beat in
-                        container.watch.send(encounterBeat: WatchEncounterBeat(beat: beat, name: "Grey Stag"))
-                    }
-                }
-                .disabled(container.mapPreferences.rideSound == .off)
-                .accessibilityIdentifier("settings.hearAFight")
-            }
-            FormSection("Privacy") {
-                Picker("New journeys are", selection: $settings.defaultRideVisibility) {
-                    Text("Private").tag(RoadsAndRunesCore.Visibility.privateOnly)
-                    Text("Friends").tag(RoadsAndRunesCore.Visibility.friends)
-                    Text("Public").tag(RoadsAndRunesCore.Visibility.publicAll)
-                }
-                Text("Your live location, and where your journeys start and end, are never shown to anyone.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
-            }
-            FormSection("Strava") {
-                Picker("Send to Strava", selection: $settings.stravaUploadMode) {
-                    Text("Never").tag(StravaUploadMode.never); Text("Ask every time").tag(StravaUploadMode.ask); Text("Automatically").tag(StravaUploadMode.auto)
-                }
-            }
-            FormSection("Reminders") {
-                Toggle("Streak and bounty reminders", isOn: Binding(
-                    get: { container.nudges.isEnabled },
-                    set: { enabled in
-                        container.nudges.isEnabled = enabled
-                        if enabled { Task { await container.nudges.requestAuthorizationIfNeeded() } }
-                    }
-                ))
-                Text("One in the evening if your streak is about to end, and one in the morning when the day's bounty is out. Nothing else, and nothing leaves your phone.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
-            }
-            FormSection("Character") {
-                Button {
-                    changingClass = true
-                } label: {
-                    HStack {
-                        Text(LoreCopy.changeClass)
-                        Spacer()
-                        if let character = container.session.character {
-                            Text(ClassStyle.name(character.characterClass)).foregroundStyle(Theme.Colors.textSecondary)
-                        }
-                    }
-                }
-                .accessibilityIdentifier("settings.changeClass")
-                Text("Your level, XP, coins and places found stay. Your first change is free; after that it costs coins and you wait a day between changes.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
-                Button("Start over", role: .destructive) { confirmingReset = true }
-                    .themedDestructive()
-                    .disabled(resetting)
-                    .accessibilityIdentifier("settings.startOver")
-                Text("Deletes your character, quests, XP and coins so you can choose a class again. Your journeys stay in the Journal.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
-            }
-            FormSection {
-                Button("Save") { Task { await container.session.update(settings: settings); container.mapPreferences.apply(settings: settings) } }
-                Button("Sign out", role: .destructive) { Task { await container.session.signOut() } }
-                    .themedDestructive()
-            }
-            FormSection {
-                Button("How to play") { showingHowToPlay = true }
-                    .accessibilityIdentifier("settings.howToPlay")
-            }
-            FormSection("Account") {
-                Link("Privacy policy", destination: Config.privacyPolicyURL)
-                    .accessibilityIdentifier("settings.privacyPolicy")
-                Link("Help and contact", destination: Config.supportURL)
-                    .accessibilityIdentifier("settings.support")
-                Button(deleting ? "Deleting…" : "Delete account", role: .destructive) { confirmingDeletion = true }
-                    .themedDestructive()
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                PageTitle(title: "Settings")
+                choices
+                reminders
+                if SkinStore.isOffered { SkinSection() }
+                more
+                Button("Sign out") { Task { await container.session.signOut() } }
+                    .buttonStyle(.secondaryWide)
+                    .accessibilityIdentifier("settings.signOut")
+                Button { confirmingDeletion = true } label: { Text(deleting ? "Deleting…" : "Delete my account").frame(maxWidth: .infinity) }
+                    .buttonStyle(.quiet)
                     .disabled(deleting || container.rideRecorder.isActive)
                     .accessibilityIdentifier("settings.deleteAccount")
-                Text("Deletes your account and everything in it, journeys included. It can't be undone.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
                 if let deletionError { ErrorLine(text: deletionError) }
+                credits
             }
-            FormSection("Credits") {
-                // CC BY 3.0 asks for this: who drew the pictures, and where they are from.
-                Text("Icons by \(Self.iconAuthors) from game-icons.net, under CC BY 3.0.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
-                Link("game-icons.net", destination: URL(string: "https://game-icons.net")!)
-                    .font(Theme.Typography.caption)
-            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
-        .themedForm()
-        .navigationTitle("Settings")
+        .pageGround()
+        .statusBarBacking()
+        .pushedPage()
         .onAppear { settings = container.session.settings }
+        // Kept as it is chosen: there is no Save to forget.
+        .onChange(of: settings) { old, new in
+            guard new != container.session.settings else { return }
+            container.mapPreferences.apply(settings: new)
+            Task { await container.session.update(settings: new) }
+        }
         .sheet(isPresented: $changingClass) { ClassChangeSheet() }
         .fullScreenCover(isPresented: $showingHowToPlay) { PrologueView(finish: "Close") { showingHowToPlay = false } }
         .confirmationDialog("Start over?", isPresented: $confirmingReset, titleVisibility: .visible) {
@@ -162,6 +80,176 @@ struct SettingsView: View {
             Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there, and so do journeys sent to Strava.")
         }
     }
+
+    private var choices: some View {
+        VStack(spacing: 0) {
+            Group {
+                if Skin.current != .tabletop { RowRule() }
+                ChoiceRow(title: "Units", options: [(.metric, "Kilometres"), (.imperial, "Miles")], selection: $settings.units)
+                RowRule()
+                ChoiceRow(title: "Sound on a ride", options: RideSound.allCases.map { ($0, $0.title) }, selection: Binding(
+                    get: { container.mapPreferences.rideSound },
+                    set: { sound in
+                        container.mapPreferences.rideSound = sound
+                        container.rideAudio.preview(sound)
+                    }
+                ))
+                .accessibilityIdentifier("settings.rideSound")
+                RowRule()
+                ChoiceRow(title: "New journeys are", options: [(RoadsAndRunesCore.Visibility.privateOnly, "Private"), (.friends, "For friends"), (.publicAll, "Public")],
+                          selection: $settings.defaultRideVisibility)
+                RowRule()
+                ChoiceRow(title: "Map", options: [MapStyle.minimal, .cycling, .adventure, .detailed].map { ($0, MapStyleMenu.name(for: $0)) }, selection: $settings.mapStyle)
+                RowRule()
+                ChoiceRow(title: "Battery", options: [BatteryMode.full, .balanced, .endurance].map { ($0, $0.rawValue.capitalized) }, selection: $settings.batteryMode)
+            }
+            Group {
+                RowRule()
+                Button { changingClass = true } label: {
+                    InfoRow(title: "Class", value: container.session.character.map { ClassStyle.name($0.characterClass) }, chevron: true)
+                }
+                .buttonStyle(.pressable)
+                .accessibilityIdentifier("settings.changeClass")
+                RowRule()
+                NavigationLink { IntegrationsView() } label: { InfoRow(title: "Health & Strava", chevron: true) }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("settings.integrations")
+                RowRule()
+                Button { showingHowToPlay = true } label: { InfoRow(title: "How to play", chevron: true) }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("settings.howToPlay")
+            }
+        }
+        .rowGroup()
+    }
+
+    private var reminders: some View {
+        Toggle(isOn: Binding(
+            get: { container.nudges.isEnabled },
+            set: { enabled in
+                container.nudges.isEnabled = enabled
+                if enabled { Task { await container.nudges.requestAuthorizationIfNeeded() } }
+            }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Reminders").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                Text("When your streak is about to end, and when the day's bounty is out.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            }
+        }
+        .tint(Theme.Colors.sage)
+        .card()
+        .accessibilityIdentifier("settings.reminders")
+    }
+
+    /// The things asked for once in a while.
+    private var more: some View {
+        VStack(spacing: 0) {
+            if Skin.current != .tabletop { RowRule() }
+            // For the road test: hear a fight, and feel it on the Watch, before meeting one.
+            Button {
+                container.rideAudio.playScriptedFight { beat in
+                    container.watch.send(encounterBeat: WatchEncounterBeat(beat: beat, name: "Grey Stag"))
+                }
+            } label: { InfoRow(title: "Hear a fight", detail: "What a ride sounds like when a creature is near.") }
+                .buttonStyle(.pressable)
+                .disabled(container.mapPreferences.rideSound == .off)
+                .accessibilityIdentifier("settings.hearAFight")
+            RowRule()
+            Link(destination: Config.privacyPolicyURL) { InfoRow(title: "Privacy policy", detail: "Your live location, and where your journeys start and end, are never shown to anyone.", chevron: true) }
+                .accessibilityIdentifier("settings.privacyPolicy")
+            RowRule()
+            Link(destination: Config.supportURL) { InfoRow(title: "Help and contact", chevron: true) }
+                .accessibilityIdentifier("settings.support")
+            RowRule()
+            Button { confirmingReset = true } label: { InfoRow(title: "Start over", detail: "Choose a class again. Your journeys stay in the Journal.", chevron: true) }
+                .buttonStyle(.pressable)
+                .disabled(resetting)
+                .accessibilityIdentifier("settings.startOver")
+        }
+        .rowGroup()
+    }
+
+    /// CC BY 3.0 asks for this: who drew the pictures, and where they are from.
+    private var credits: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Icons by \(Self.iconAuthors), under CC BY 3.0.")
+            Link("game-icons.net", destination: URL(string: "https://game-icons.net")!).underline()
+        }
+        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+        .padding(.top, 8)
+    }
+}
+
+/// Which design the app wears (0.14.0): for testers, in development and TestFlight builds only.
+/// It changes at once and is remembered; nothing about the character changes with it.
+struct SkinSection: View {
+    @State private var store = SkinStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "App look", subtitle: "For testers")
+            VStack(spacing: 0) {
+                ForEach(Skin.allCases) { skin in
+                    if skin != .today || Skin.current != .tabletop { RowRule() }
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.25)) { store.skin = skin }
+                    } label: { row(skin) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(store.skin == skin ? .isSelected : [])
+                        .accessibilityIdentifier("settings.skin.\(skin.rawValue)")
+                }
+                if store.skin == .lanternlight {
+                    RowRule()
+                    ChoiceRow(title: "Time of day", options: LanternHours.allCases.map { ($0, $0.title) }, selection: $store.lanternHours)
+                        .accessibilityIdentifier("settings.lanternHours")
+                }
+            }
+            .rowGroup()
+            Text("Three looks for the same app. Try each on a ride and say which you like.")
+                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+        }
+    }
+
+    private func row(_ skin: Skin) -> some View {
+        HStack(spacing: 14) {
+            SkinSwatch(skin: skin)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(skin.title).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                Text(skin.line).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            }
+            Spacer(minLength: 0)
+            if store.skin == skin {
+                Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.Colors.value)
+            }
+        }
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A skin in little: its page, its card and its main button.
+struct SkinSwatch: View {
+    let skin: Skin
+
+    var body: some View {
+        let (page, card, button): (UInt32, UInt32, UInt32) = switch skin {
+        case .today: (0xF5EAD8, 0xEBDDC5, 0xA8521F)
+        case .lanternlight: (0x17112E, 0x2A2145, 0xFFB454)
+        case .tabletop: (0x2B63B8, 0xFFFFFF, 0xFFC93C)
+        }
+        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: page))
+            .overlay {
+                VStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 3).fill(Color(hex: card)).frame(height: 14)
+                    RoundedRectangle(cornerRadius: skin == .today ? 4 : 2).fill(Color(hex: button)).frame(height: 8)
+                }
+                .padding(7)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.Colors.line, lineWidth: 1))
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+    }
 }
 
 struct IntegrationsView: View {
@@ -172,35 +260,48 @@ struct IntegrationsView: View {
     @State private var presenter = WebAuthPresenter()
 
     var body: some View {
-        Form {
-            FormSection("Health") {
-                HStack {
-                    Text("HealthKit")
-                    Spacer()
-                    Text(container.health.isAuthorized ? "Connected" : (container.health.isAvailable ? "Not connected" : "Unavailable")).foregroundStyle(Theme.Colors.textSecondary)
+        InnerPage(title: "Health & Strava") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Apple Health").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                Text("Journeys are saved as workouts, with route and heart rate. The app works without it too.")
+                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+                if container.health.isAuthorized {
+                    InfoRow(title: "Save to Health", value: "On")
+                } else if container.health.isAvailable {
+                    Button("Connect Health") { Task { await container.health.requestAuthorization() } }.buttonStyle(.secondaryWide)
+                } else {
+                    InfoRow(title: "Save to Health", value: "Not on this device")
                 }
-                if !container.health.isAuthorized && container.health.isAvailable {
-                    Button("Connect Health") { Task { await container.health.requestAuthorization() } }
-                }
-                Text("Journeys are saved as cycling, running or walking workouts with route and heart rate. The app works fully without Health.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
             }
-            FormSection("Strava") {
+            .card()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Strava").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                Text("Send finished journeys, if you want to.")
+                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
                 if let strava {
-                    HStack { Text("Status"); Spacer(); Text(strava.connected ? (strava.athleteName ?? "Connected") : "Not connected").foregroundStyle(Theme.Colors.textSecondary) }
                     if strava.enabled == false {
-                        Text("Strava isn't turned on for this server yet.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.textSecondary)
+                        Text("Strava isn't turned on for this server yet.").font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.ink)
                     } else if strava.connected {
+                        InfoRow(title: "Connected", value: strava.athleteName)
+                        RowRule()
+                        ChoiceRow(title: "Send journeys", options: [(.never, "Never"), (.ask, "Ask every time"), (.auto, "Automatically")], selection: Binding(
+                            get: { container.session.settings.stravaUploadMode },
+                            set: { mode in
+                                var settings = container.session.settings
+                                settings.stravaUploadMode = mode
+                                Task { await container.session.update(settings: settings) }
+                            }
+                        ))
                         Button("Disconnect", role: .destructive) { Task { try? await container.api.disconnectStrava(); await load() } }
-                            .themedDestructive()
+                            .buttonStyle(.quiet).frame(maxWidth: .infinity)
                     } else {
-                        Button("Connect Strava") { Task { await connect() } }
+                        Button("Connect Strava") { Task { await connect() } }.buttonStyle(.secondaryWide)
                     }
-                } else { ProgressView() }
-                if let error { Text(error).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.ember) }
+                } else if error == nil { ProgressView().tint(Theme.Colors.terracotta) }
+                if let error { ErrorLine(text: error) }
             }
+            .card()
         }
-        .themedForm()
-        .navigationTitle("Integrations")
         .task { await load() }
         .onChange(of: container.pendingStravaCode) { _, code in
             guard let code else { return }

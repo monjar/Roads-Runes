@@ -95,28 +95,23 @@ final class JournalViewModel {
         return items.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
-    struct MonthSummary {
-        let title: String
-        let adventures: Int
-        let newTerritoryMeters: Double
-        let discoveries: Int
-        let quests: Int
-        let climbMeters: Double
+    /// A month and its journeys, the newest first.
+    struct Month: Identifiable {
+        let start: Date
+        let entries: [AdventureEntry]
+        var id: Date { start }
+        /// "December", with the year when it was another one.
+        var title: String {
+            let calendar = Calendar.current
+            return calendar.isDate(start, equalTo: Date(), toGranularity: .year)
+                ? start.formatted(.dateTime.month(.wide)) : start.formatted(.dateTime.month(.wide).year())
+        }
     }
 
-    var latestMonth: MonthSummary? {
-        guard let first = adventures.max(by: { $0.ride.startedAt < $1.ride.startedAt }) else { return nil }
+    var months: [Month] {
         let calendar = Calendar.current
-        let key = calendar.dateComponents([.year, .month], from: first.ride.startedAt)
-        let inMonth = adventures.filter { calendar.dateComponents([.year, .month], from: $0.ride.startedAt) == key }
-        return MonthSummary(
-            title: first.ride.startedAt.formatted(.dateTime.month(.wide)),
-            adventures: inMonth.count,
-            newTerritoryMeters: inMonth.reduce(0) { $0 + $1.newTerritoryMeters },
-            discoveries: inMonth.reduce(0) { $0 + $1.discoveries.count },
-            quests: inMonth.filter { $0.quest != nil }.count,
-            climbMeters: inMonth.reduce(0) { $0 + $1.ride.elevationGainMeters }
-        )
+        let groups = Dictionary(grouping: adventures) { calendar.dateInterval(of: .month, for: $0.ride.startedAt)?.start ?? $0.ride.startedAt }
+        return groups.map { Month(start: $0.key, entries: $0.value.sorted { $0.ride.startedAt > $1.ride.startedAt }) }.sorted { $0.start > $1.start }
     }
 }
 
@@ -159,13 +154,8 @@ struct JournalView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Journal").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                        Spacer()
-                        if let stats = model?.stats {
-                            Text("\(exploredArea(stats)) explored · \(stats.discoveriesFound) \(stats.discoveriesFound == 1 ? "place" : "places") found").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        }
-                    }
+                    Text("Journal").font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink)
+                        .accessibilityAddTraits(.isHeader)
                     SegmentedPill(options: JournalSection.allCases, title: { $0.title(codex: codexOn) }, selection: $section,
                                   identifier: { $0.identifier })
                     if let model {
@@ -190,11 +180,11 @@ struct JournalView: View {
                         ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 8)
+                .padding(.horizontal, 24)
+                .padding(.top, 18)
                 .padding(.bottom, Theme.Layout.tabBarClearance)
             }
-            .background(Theme.Colors.cream)
+            .pageGround()
             .statusBarBacking()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await model?.load() }
@@ -221,65 +211,39 @@ struct JournalView: View {
 
     private var codexOn: Bool { container.session.isEnabled("codex") }
 
-    private func exploredArea(_ stats: ExplorationStats) -> String {
-        let area = Double(stats.cellsVisited) * 0.1053
-        return area >= 10 ? "\(Int(area.rounded())) km²" : String(format: "%.1f km²", area)
-    }
-
     // MARK: Adventures (14a)
 
     @ViewBuilder
     private func adventures(_ model: JournalViewModel) -> some View {
-        let f = UnitFormatter(units: model.units)
-        if let month = model.latestMonth {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(month.title).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                    Spacer()
-                    Text("\(month.adventures) \(month.adventures == 1 ? "journey" : "journeys")").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                }
-                HStack(spacing: 16) {
-                    fact(f.distance(meters: month.newTerritoryMeters), "new")
-                    fact("\(month.discoveries)", month.discoveries == 1 ? "place" : "places")
-                    fact("\(month.quests)", "quests")
-                    fact(f.elevation(meters: month.climbMeters), "")
-                }
-            }
-            .card()
-        }
-        // Letters to your future self (0.7.3): where, when, and whether one came back.
-        NavigationLink { LettersView() } label: {
-            HStack(spacing: 10) {
-                IconShape(.quillInk).foregroundStyle(Theme.Colors.terracottaDeep).frame(width: 20, height: 20)
-                Text("Your letters").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.Colors.muted)
-            }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 14)
-            .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        }
-        .buttonStyle(.pressable)
-        .accessibilityIdentifier("journal.letters")
         if model.adventures.isEmpty {
             EmptyState(icon: .openBook, title: LoreCopy.emptyJournalTitle, message: LoreCopy.emptyJournalMessage)
         }
-        ForEach(model.adventures) { entry in
-            NavigationLink { AdventureDetailView(entry: entry, onDelete: { await model.delete(entry) }) } label: {
-                AdventureRow(entry: entry, units: model.units)
+        ForEach(model.months) { month in
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: month.title, subtitle: "\(month.entries.count) \(month.entries.count == 1 ? "journey" : "journeys")")
+                RowList(month.entries) { entry in
+                    NavigationLink { AdventureDetailView(entry: entry, onDelete: { await model.delete(entry) }) } label: {
+                        AdventureRow(entry: entry, units: model.units)
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("adventureRow")
+                    .contextMenu {
+                        Button(role: .destructive) { deleting = entry } label: { Label("Delete journey", systemImage: "trash") }
+                    }
+                }
             }
-            .buttonStyle(.pressable)
-            .accessibilityIdentifier("adventureRow")
-            .contextMenu {
-                Button(role: .destructive) { deleting = entry } label: { Label("Delete journey", systemImage: "trash") }
-            }
+            .padding(.top, 6)
         }
-    }
-
-    private func fact(_ value: String, _ label: String) -> some View {
-        (Text(value).font(Theme.Typography.text(14, .bold)) + Text(label.isEmpty ? "" : " \(label)").font(Theme.Typography.text(14)))
-            .foregroundStyle(Theme.Colors.ink)
-            .lineLimit(1)
+        // Letters to your future self (0.7.3): where, when, and whether one came back.
+        VStack(spacing: 0) {
+            if Skin.current != .tabletop { RowRule() }
+            NavigationLink { LettersView() } label: { InfoRow(icon: .quillInk, tone: .green, title: "Your letters", detail: "To your future self", chevron: true) }
+                .buttonStyle(.pressable)
+                .accessibilityIdentifier("journal.letters")
+        }
+        .rowGroup()
+        .padding(.top, 6)
     }
 
     // MARK: Places found (14b)
@@ -327,9 +291,9 @@ struct JournalView: View {
             HStack(spacing: 8) {
                 FactTile(value: "\(stats.cellsVisited)", label: "Tiles visited")
                 FactTile(value: "\(stats.cellsExplored)", label: "Fully explored")
-                FactTile(value: "\(stats.cellsDiscovered ?? 0)", label: "Shown by quests")
+                FactTile(value: "\(stats.cellsDiscovered ?? 0)", label: "From quests")
             }
-            Text("Blank paper is the fog: unexplored. Go there to fill in the map.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            Text("The fog is where you haven't been. Go there to fill in the map.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
         }
     }
 
@@ -351,51 +315,31 @@ struct JournalView: View {
         }
         .frame(height: height)
         .background(Theme.Colors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .mapFrame()
     }
 }
 
-/// Journal entry (design 14a): ink thumbnail, Caprasimo title, XP, one line of facts.
+/// A journey in the Journal: its quest's crest or how it was travelled, its name, when
+/// and how far, and what it earned.
 struct AdventureRow: View {
     let entry: AdventureEntry
     let units: Units
 
     var body: some View {
-        let f = UnitFormatter(units: units)
-        HStack(spacing: 12) {
-            // A quest's crest, or for a free journey what it was: a bike, a run, a walk.
-            Group {
-                if let quest = entry.quest {
-                    ClassEmblem(characterClass: quest.characterClass, size: 64)
-                } else {
-                    MarkView(.rider(entry.ride.activity?.rawValue ?? "RIDE")).frame(width: 64, height: 64)
-                }
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(entry.quest?.title ?? entry.ride.title ?? LoreCopy.free(entry.ride.activity)).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text("+\(entry.xpAwarded) XP")
-                        .font(Theme.Typography.captionStrong)
-                        .foregroundStyle(entry.quest.map { ClassStyle.textColor($0.characterClass) } ?? Theme.Colors.sageDeep)
-                }
-                Text(meta(f)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
-                // The first line of the entry, for a journal that reads like one.
-                if let first = ShareCardContent.firstSentence(of: entry.entryToRead) {
-                    Text(first).font(Theme.Typography.caption).italic().foregroundStyle(Theme.Colors.inkSoft).lineLimit(1)
-                }
-            }
-        }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        InfoRow(
+            icon: entry.quest.map { GameIcon.crest($0.characterClass.rawValue) } ?? .forActivity(entry.ride.activity?.rawValue ?? "RIDE"),
+            title: entry.quest?.title ?? entry.ride.title ?? LoreCopy.free(entry.ride.activity),
+            detail: "\(day), \(UnitFormatter(units: units).distance(meters: entry.ride.distanceMeters))",
+            value: "+\(entry.xpAwarded) XP",
+            chevron: true
+        )
     }
 
-    private func meta(_ f: UnitFormatter) -> String {
-        var parts = [entry.ride.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), f.distance(meters: entry.ride.distanceMeters)]
-        if !entry.discoveries.isEmpty { parts.append("\(entry.discoveries.count) \(entry.discoveries.count == 1 ? "place" : "places")") }
-        if entry.newTerritoryMeters > 0 { parts.append("\(f.distance(meters: entry.newTerritoryMeters)) explored") }
-        return parts.joined(separator: " · ")
+    private var day: String {
+        let calendar = Calendar.current, date = entry.ride.startedAt
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 }
 
@@ -407,25 +351,36 @@ struct StatsView: View {
     var body: some View {
         if let stats {
             let f = UnitFormatter(units: units)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                FactTile(value: f.distance(meters: stats.newTerritoryKm * 1000), label: "Newly explored")
-                FactTile(value: f.distance(meters: stats.totalDistanceMeters), label: "Total distance")
-                FactTile(value: "\(stats.regionsVisited)", label: "Regions visited")
-                FactTile(value: "\(stats.questsCompleted)", label: "Quests completed")
-                FactTile(value: "\(stats.discoveriesFound)", label: "Places found")
-                FactTile(value: "\(stats.storyQuestsCompleted)", label: "Story quests")
-                FactTile(value: f.elevation(meters: stats.totalElevationMeters), label: "Total climb")
+            VStack(spacing: 12) {
+                StatStrip([.init(Self.area(stats), "Explored"), .init(f.distance(meters: stats.totalDistanceMeters), "Travelled")])
+                StatStrip([.init("\(stats.questsCompleted)", "Quests"), .init("\(stats.discoveriesFound)", "Places")])
+                StatStrip([.init("\(stats.cellsVisited)", "Tiles"), .init(f.elevation(meters: stats.totalElevationMeters), "Climbed")])
             }
-            if let avg = stats.averageSpeedMps {
-                HStack(spacing: 8) {
-                    FactTile(value: f.speed(metersPerSecond: avg), label: "Average speed", valueColor: Theme.Colors.muted)
-                    if let max = stats.maxSpeedMps { FactTile(value: f.speed(metersPerSecond: max), label: "Max speed", valueColor: Theme.Colors.muted) }
+            VStack(spacing: 0) {
+                if Skin.current != .tabletop { RowRule() }
+                InfoRow(icon: .treasureMap, tone: .blue, title: "New ground", value: f.distance(meters: stats.newTerritoryKm * 1000))
+                RowRule()
+                InfoRow(icon: .openBook, tone: .purple, title: "Story quests", value: "\(stats.storyQuestsCompleted)")
+                if let average = stats.averageSpeedMps {
+                    RowRule()
+                    InfoRow(icon: .road, tone: .green, title: "Average speed", value: f.speed(metersPerSecond: average))
                 }
-                .opacity(0.8)
+                if let fastest = stats.maxSpeedMps {
+                    RowRule()
+                    InfoRow(icon: .trophy, tone: .red, title: "Top speed", value: f.speed(metersPerSecond: fastest))
+                }
             }
+            .rowGroup()
+            .padding(.top, 4)
         } else {
             ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
         }
+    }
+
+    /// Tiles as land: "0.8 km²".
+    static func area(_ stats: ExplorationStats) -> String {
+        let area = Double(stats.cellsVisited) * 0.1053
+        return area >= 10 ? "\(Int(area.rounded())) km²" : String(format: "%.1f km²", area)
     }
 }
 
@@ -495,74 +450,93 @@ struct AdventureDetailView: View {
     @State private var shareError: String?
     /// The journey as a file (GPX, or FIT for Garmin), downloaded first and then shared.
     @State private var export: ExportRequest?
+    @State private var writing = false
 
     var body: some View {
         let f = UnitFormatter(units: container.session.units)
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                    Spacer()
-                    if let quest = entry.quest {
-                        Eyebrow(text: "\(ClassStyle.name(quest.characterClass)) quest · \(entry.ride.startedAt.formatted(date: .abbreviated, time: .omitted))", color: ClassStyle.textColor(quest.characterClass))
-                    } else {
-                        Eyebrow(text: entry.ride.startedAt.formatted(date: .abbreviated, time: .omitted))
-                    }
-                    if onDelete != nil {
-                        IconCircleButton(symbol: "trash", background: Theme.Colors.surface) { confirmingDelete = true }
-                    }
-                }
-                HStack(alignment: .bottom) {
-                    Text(entry.quest?.title ?? entry.ride.title ?? LoreCopy.free(entry.ride.activity)).font(Theme.Typography.voice(28, relativeTo: .title)).foregroundStyle(Theme.Colors.ink)
-                    Spacer(minLength: 8)
-                    Text("+\(entry.xpAwarded) XP").font(Theme.Typography.text(22, .bold)).foregroundStyle(Theme.Colors.sageDeep)
-                }
-                // The model's lines when it wrote some (0.7.2), else the composed entry.
-                if let written = entry.entryToRead, !written.isEmpty {
-                    Text(written).font(Theme.Typography.text(15)).italic().foregroundStyle(Theme.Colors.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("journal.entry")
-                }
-                MapLibreView(styleURL: Config.mapStyleURL(for: .adventure), center: geometry?.path.first ?? entry.quest?.origin, zoom: 12, cells: [],
-                             route: geometry?.path ?? [], markers: markers, routeColor: LookStyle.routeColor(container.session.inventory))
-                    .frame(height: 220)
-                    .background(Theme.Colors.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                HStack(spacing: 8) {
-                    FactTile(value: f.distance(meters: entry.ride.distanceMeters), label: "Distance")
-                    FactTile(value: f.duration(seconds: Double(entry.ride.durationSeconds)), label: "Time")
-                    FactTile(value: f.elevation(meters: entry.ride.elevationGainMeters), label: "Climbed")
-                    FactTile(value: f.distance(meters: entry.newTerritoryMeters), label: "Explored", valueColor: Theme.Colors.sageDeep)
-                }
-                if !entry.discoveries.isEmpty {
-                    SectionHeader(title: "Places found", subtitle: "\(entry.discoveries.count)")
-                    ForEach(entry.discoveries) { discovery in
-                        NavigationLink { DiscoveryDetailView(discoveryId: discovery.id) } label: {
-                            DiscoveryCard(discovery: discovery, subtitle: DiscoveryIcon.group(for: discovery.category))
+        GeometryReader { geo in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    MapLibreView(styleURL: Config.mapStyleURL(for: .adventure), center: geometry?.path.first ?? entry.quest?.origin, zoom: 12, cells: [],
+                                 route: geometry?.path ?? [], markers: markers, routeColor: LookStyle.routeColor(container.session.inventory))
+                        .frame(height: max(260, geo.size.height * 0.42))
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Eyebrow(text: when, color: Theme.Colors.value)
+                            Text(entry.quest?.title ?? entry.ride.title ?? LoreCopy.free(entry.ride.activity))
+                                .font(Theme.Typography.voice(30, relativeTo: .title)).foregroundStyle(Theme.Colors.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
                         }
-                        .buttonStyle(.pressable)
+                        // The model's lines when it wrote some (0.7.2), else the composed entry.
+                        if let written = entry.entryToRead, !written.isEmpty {
+                            Text(written).font(Theme.Typography.text(15)).foregroundStyle(Theme.Colors.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("journal.entry")
+                        }
+                        StatStrip([.init(f.distance(meters: entry.ride.distanceMeters), entry.ride.activity == .walk ? "Walked" : entry.ride.activity == .run ? "Run" : "Ridden"),
+                                   .init(f.duration(seconds: Double(entry.ride.durationSeconds)), "Time"),
+                                   .init("\(entry.xpAwarded)", "XP")])
+                        if !entry.discoveries.isEmpty {
+                            SectionHeader(title: "Places found", subtitle: "\(entry.discoveries.count)")
+                            ruled(entry.discoveries) { discovery in
+                                NavigationLink { DiscoveryDetailView(discoveryId: discovery.id) } label: {
+                                    HStack(spacing: 12) {
+                                        MarkView(DiscoveryIcon.mark(for: discovery.category)).frame(width: 36, height: 36)
+                                        InfoRow(title: discovery.name, detail: DiscoveryIcon.group(for: discovery.category), chevron: true)
+                                    }
+                                }
+                                .buttonStyle(.pressable)
+                            }
+                        }
+                        VStack(spacing: 0) {
+                            RowRule()
+                            Button { withAnimation(.snappy) { writing.toggle() } } label: {
+                                InfoRow(icon: .note, title: notes.isEmpty ? "Add a note" : "Your note", detail: notes.isEmpty ? "What made it memorable?" : notes, chevron: !writing)
+                            }
+                            .buttonStyle(.pressable)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("journal.note")
+                            if writing { noteField }
+                            // The summary was shown once, at the end of the ride, and never again.
+                            RowRule()
+                            Button {
+                                loadingReckoning = true
+                                Task {
+                                    reckoning = try? await container.api.rideSummary(id: entry.ride.id)
+                                    loadingReckoning = false
+                                }
+                            } label: { InfoRow(icon: .scroll, title: "Journey's end", detail: loadingReckoning ? "Loading…" : "See what you earned", chevron: true) }
+                                .buttonStyle(.pressable)
+                                .disabled(loadingReckoning)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("journal.reckoning")
+                        }
+                        stravaRow
+                        if let shareError { ErrorLine(text: shareError) }
+                        if onDelete != nil {
+                            Button("Delete journey") { confirmingDelete = true }
+                                .buttonStyle(.quiet).frame(maxWidth: .infinity)
+                                .accessibilityIdentifier("journal.delete")
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 24)
+                    .padding(.bottom, 24)
+                    .sheetSurface()
+                    .marksSheetTop()
+                    .padding(.top, -24)
                 }
-                SectionHeader(title: "Notes")
-                TextField("What made this \(LoreCopy.journey(entry.ride.activity)) memorable?", text: $notes, axis: .vertical)
-                    .font(Theme.Typography.text(15))
-                    .lineLimit(3...6)
-                    .padding(14)
-                    .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-                // The summary was shown once, at the end of the ride, and never again.
-                Button {
-                    loadingReckoning = true
-                    Task {
-                        reckoning = try? await container.api.rideSummary(id: entry.ride.id)
-                        loadingReckoning = false
-                    }
-                } label: {
-                    Label(loadingReckoning ? "Loading…" : "See journey's end", systemImage: "scroll")
-                }
-                .buttonStyle(.surfacePill)
-                .disabled(loadingReckoning)
-                .accessibilityIdentifier("journal.reckoning")
-                Button {
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .clockShade()
+        .background(alignment: .bottom) { Theme.Colors.sheet.frame(height: 300).ignoresSafeArea() }
+        .pageGround()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 4) {
+                Button(loadingShare ? "Loading…" : "Share card") {
                     loadingShare = true
                     Task {
                         do {
@@ -573,36 +547,30 @@ struct AdventureDetailView: View {
                         }
                         loadingShare = false
                     }
-                } label: {
-                    Label(loadingShare ? "Loading…" : "Share card", systemImage: "square.and.arrow.up")
                 }
-                .buttonStyle(.surfacePill)
+                .buttonStyle(.primary)
                 .disabled(loadingShare)
                 .accessibilityIdentifier("journal.share")
-                if let shareError { ErrorLine(text: shareError) }
-                FlowLayout(spacing: 8) {
-                    Button("Save notes") { Task { _ = try? await container.api.updateRide(id: entry.ride.id, RidePatch(notes: notes)) } }.buttonStyle(.inkPill)
+                HStack {
                     // The file itself, fetched with the rider's token: a shared link to the API was refused by every app it went to.
-                    Button { export = .gpx(rideId: entry.ride.id, activity: entry.ride.activity) } label: {
-                        Label("Export GPX", systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.surfacePill)
-                    .accessibilityIdentifier("journal.gpx")
-                    Button { export = .garminActivity(rideId: entry.ride.id, activity: entry.ride.activity) } label: {
-                        Label("Save for Garmin", systemImage: "square.and.arrow.down")
-                    }
-                    .buttonStyle(.surfacePill)
-                    .accessibilityIdentifier("journal.garmin")
-                    stravaRow
+                    Button("Save for Garmin") { export = .garminActivity(rideId: entry.ride.id, activity: entry.ride.activity) }
+                        .frame(maxWidth: .infinity).accessibilityIdentifier("journal.garmin")
+                    Button("Export GPX") { export = .gpx(rideId: entry.ride.id, activity: entry.ride.activity) }
+                        .frame(maxWidth: .infinity).accessibilityIdentifier("journal.gpx")
                 }
+                .buttonStyle(.quiet)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
+            .actionBacking()
         }
-        .background(Theme.Colors.cream)
-        .statusBarBacking()
-        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .topLeading) {
+            IconCircleButton(symbol: "chevron.left") { dismiss() }
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier("page.back")
+                .padding(.horizontal, 18).padding(.top, 8)
+        }
+        .pushedPage()
         .confirmationDialog("Delete this journey?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete journey", role: .destructive) {
                 Task {
@@ -625,6 +593,35 @@ struct AdventureDetailView: View {
         }
     }
 
+    /// "Today, by bike".
+    private var when: String {
+        let date = entry.ride.startedAt
+        let day = Calendar.current.isDateInToday(date) ? "Today" : Calendar.current.isDateInYesterday(date) ? "Yesterday" : date.formatted(.dateTime.day().month(.wide))
+        return "\(day), \(entry.ride.activity == .walk || entry.ride.activity == .run ? "on foot" : "by bike")"
+    }
+
+    /// Rows on the sheet, which is a card already: lines, never a card in a card.
+    private func ruled<Item: Identifiable>(_ items: [Item], @ViewBuilder row: @escaping (Item) -> some View) -> some View {
+        VStack(spacing: 0) { ForEach(items) { item in RowRule(); row(item) } }
+    }
+
+    private var noteField: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("What made this \(LoreCopy.journey(entry.ride.activity)) memorable?", text: $notes, axis: .vertical)
+                .font(Theme.Typography.text(15))
+                .lineLimit(3...6)
+                .padding(14)
+                .panel(radius: Theme.Radius.tile)
+                .accessibilityIdentifier("journal.noteText")
+            Button("Save note") {
+                withAnimation(.snappy) { writing = false }
+                Task { _ = try? await container.api.updateRide(id: entry.ride.id, RidePatch(notes: notes)) }
+            }
+            .buttonStyle(.surfacePill)
+        }
+        .padding(.bottom, 12)
+    }
+
     private var markers: [MapMarker] {
         entry.discoveries.map { MapMarker(id: $0.id.uuidString, coordinate: $0.coordinate, kind: .discovery, title: $0.name) }
     }
@@ -632,72 +629,91 @@ struct AdventureDetailView: View {
 
 struct DiscoveryDetailView: View {
     @Environment(AppContainer.self) private var container
-    @Environment(\.dismiss) private var dismiss
     let discoveryId: UUID
     @State private var discovery: Discovery?
     @State private var note = ""
     @State private var rating = 0
+    @State private var saved = false
+    @State private var planning: Place?
+    @State private var leavingLetter = false
+
+    /// "Bridge, found today".
+    private func foundLine(_ discovery: Discovery) -> String {
+        let kind = DiscoveryIcon.group(for: discovery.category)
+        guard let date = discovery.userDiscovery?.discoveredAt else { return "\(kind)." }
+        return "\(kind), found \(Calendar.current.isDateInToday(date) ? "today" : date.formatted(.dateTime.day().month(.wide)))."
+    }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                    Spacer()
+        HeroPage(face: .icon(.forPlace(discovery?.category.rawValue ?? "")), field: Theme.Colors.sageDeep) {
+            if let discovery {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(discovery.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(foundLine(discovery)).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
                 }
-                if let discovery {
-                    HStack(spacing: 14) {
-                        MarkView(DiscoveryIcon.mark(for: discovery.category))
-                        .frame(width: 56, height: 56)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(discovery.name).font(Theme.Typography.voice(26, relativeTo: .title)).foregroundStyle(Theme.Colors.ink)
-                            Text(DiscoveryIcon.group(for: discovery.category)).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        }
-                    }
-                    if let description = discovery.description {
-                        Text(description).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft).lineSpacing(3)
-                    }
-                    // Place lore (0.9.0): Wikidata's line, with its credit.
-                    if let lore = discovery.loreLine {
-                        Text(lore).font(Theme.Typography.caption).italic().foregroundStyle(Theme.Colors.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("place.lore")
-                    }
-                    let marker = MapMarker(id: discovery.id.uuidString, coordinate: discovery.coordinate, kind: .discovery, title: discovery.name)
-                    MapLibreView(styleURL: Config.mapStyleURL(for: .adventure), center: discovery.coordinate, zoom: 14, cells: [], route: [], markers: [marker])
-                        .frame(height: 160)
-                        .background(Theme.Colors.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        .allowsHitTesting(false)
-                    SectionHeader(title: "Your note")
+                if let description = discovery.description {
+                    Text(description).font(Theme.Typography.body).foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                // Place lore (0.9.0): Wikidata's line, with its credit.
+                if let lore = discovery.loreLine {
+                    Text(lore).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("place.lore")
+                }
+                if let here = container.location.lastFix?.coordinate {
+                    StatStrip([.init(UnitFormatter(units: container.session.units).distance(meters: GeoMath.distance(here, discovery.coordinate)), "Away")]
+                              + (rating > 0 ? [.init("\(rating) of 5", "You gave it")] : []))
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Your note").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
                     TextField("Stop safely before writing.", text: $note, axis: .vertical)
                         .font(Theme.Typography.text(15))
-                        .lineLimit(3...6)
+                        .lineLimit(2...6)
                         .padding(14)
-                        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                        .panel(radius: Theme.Radius.tile)
                     HStack(spacing: 6) {
                         ForEach(1...5, id: \.self) { star in
-                            Image(systemName: star <= rating ? "star.fill" : "star")
-                                .font(.system(size: 20))
-                                .foregroundStyle(Theme.Colors.terracotta)
-                                .onTapGesture { rating = star }
+                            Button { rating = star } label: {
+                                Image(systemName: star <= rating ? "star.fill" : "star").font(.system(size: 22)).foregroundStyle(Theme.Colors.terracotta)
+                                    .frame(minWidth: 36, minHeight: 44)
+                            }
+                            .buttonStyle(.pressable)
+                            .accessibilityLabel("\(star) \(star == 1 ? "star" : "stars")")
                         }
+                        Spacer(minLength: 0)
+                        Button(saved ? "Saved" : "Save note") {
+                            Task {
+                                _ = try? await container.api.updateUserDiscovery(id: discoveryId, UserDiscoveryIn(note: note, rating: rating == 0 ? nil : rating))
+                                saved = true
+                            }
+                        }
+                        .buttonStyle(.surfacePill)
                     }
-                    Button("Save note") {
-                        Task { _ = try? await container.api.updateUserDiscovery(id: discoveryId, UserDiscoveryIn(note: note, rating: rating == 0 ? nil : rating)) }
-                    }
-                    .buttonStyle(.inkPill)
-                } else {
-                    ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
                 }
+                Button { leavingLetter = true } label: { InfoRow(icon: .quillInk, title: "Leave a letter", detail: "A note to your future self.", chevron: true) }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .combine)
+            } else {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+        } actions: {
+            if let discovery {
+                Button("Ride here") {
+                    planning = Place(id: "discovery-\(discovery.id)", name: discovery.name, category: DiscoveryIcon.group(for: discovery.category), address: nil,
+                                     mark: DiscoveryIcon.mark(for: discovery.category), coordinate: discovery.coordinate, source: .pin)
+                }
+                .buttonStyle(.primary)
+                .disabled(container.rideRecorder.isActive)
+                .accessibilityIdentifier("discovery.ride")
+            }
         }
-        .background(Theme.Colors.cream)
-        .statusBarBacking()
-        .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(item: $planning) { place in PathfinderView(.place(place)) }
+        .sheet(isPresented: $leavingLetter) {
+            if let discovery { LetterSheet(coordinate: discovery.coordinate, placeName: discovery.name) }
+        }
+        .onChange(of: note) { _, _ in saved = false }
         .task {
             discovery = try? await container.api.discovery(id: discoveryId)
             note = discovery?.userDiscovery?.note ?? ""

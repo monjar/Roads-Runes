@@ -10,10 +10,7 @@ struct DistrictsSection: View {
 
     var body: some View {
         let store = container.districts
-        VStack(alignment: .leading, spacing: 10) {
-            Text("A district is yours at 50% explored while you keep visiting. It pays coins every week.")
-                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 14) {
             // The one here, when it is close to a milestone: "Rotherhithe is 47% explored. 3% to make it yours."
             if let line = store.milestoneLine {
                 Text(line).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageText)
@@ -25,11 +22,16 @@ struct DistrictsSection: View {
                 EmptyState(icon: .village, title: "No districts yet",
                            message: "Ride, run or walk through a named part of town to add it here.")
                     .accessibilityIdentifier("districts.empty")
-            }
-            ForEach(store.districts) { district in
-                NavigationLink { DistrictPage(district: district) } label: { DistrictRow(district: district) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("districtRow")
+            } else if !store.districts.isEmpty {
+                RowList(store.districts) { district in
+                    NavigationLink { DistrictPage(district: district) } label: { DistrictRow(district: district) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("districtRow")
+                }
+                Text("At 50% a district is yours and pays coins every week while you keep visiting.")
+                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !store.loaded {
                 ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
@@ -48,52 +50,18 @@ struct DistrictRow: View {
     var body: some View {
         HStack(spacing: 12) {
             PercentRing(percent: district.percent, tiles: district.exploredTiles, size: 46, yours: district.yours)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(district.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    if district.yours { YoursBadge() }
-                }
-                Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 6)
-            if district.yours {
-                HStack(spacing: 3) {
-                    MarkView(.coin).frame(width: 13, height: 13)
-                    Text("\(district.weeklyCoins)/week").font(Theme.Typography.captionStrong.monospacedDigit())
-                }
-                .foregroundStyle(Theme.Colors.terracottaDeep)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(LoreCopy.purse(district.weeklyCoins)) a week")
-            }
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.Colors.muted)
+            InfoRow(title: district.name, detail: district.standingTitle,
+                    value: district.yours ? "Yours" : district.wasYours ? "Was yours" : nil, chevron: true)
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-    }
-
-    private var subtitle: String {
-        var parts: [String] = []
-        let title = DistrictCopy.fullName(name: district.name, title: district.title, percent: district.percent)
-        if let comma = title.range(of: ", ") { parts.append(String(title[comma.upperBound...])) }
-        parts.append(district.progressLine)
-        if district.completed { parts.append("complete") } else if district.wasYours, !district.yours { parts.append("was yours") }
-        return parts.joined(separator: " · ")
     }
 }
 
-/// "Yours", in sage.
-struct YoursBadge: View {
-    var body: some View {
-        Text("Yours")
-            .font(Theme.Typography.text(11, .bold))
-            .foregroundStyle(Theme.Colors.sageText)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Theme.Colors.sageTint, in: Capsule())
-            .accessibilityIdentifier("district.yours")
+extension District {
+    /// "The Riverlands", or "In the fog" before it is explored enough for a name.
+    var standingTitle: String {
+        let full = DistrictCopy.fullName(name: name, title: title, percent: percent)
+        guard let comma = full.range(of: ", ") else { return DistrictCopy.inTheFog.capitalizedFirst }
+        return String(full[comma.upperBound...]).capitalizedFirst
     }
 }
 
@@ -115,7 +83,7 @@ struct PercentRing: View {
                             style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 ForEach([DistrictRules.yoursAtPercent, DistrictRules.completeAtPercent], id: \.self) { mark in
-                    Capsule().fill(Theme.Colors.ink.opacity(0.45))
+                    PillShape().fill(Theme.Colors.ink.opacity(0.45))
                         .frame(width: 1.5, height: size * 0.16)
                         .offset(y: -size / 2 + size * 0.055)
                         .rotationEffect(.degrees(mark / 100 * 360))
@@ -142,7 +110,6 @@ struct PercentRing: View {
 /// ledger, the first and last visit, and one button to plan a ride there.
 struct DistrictPage: View {
     @Environment(AppContainer.self) private var container
-    @Environment(\.dismiss) private var dismiss
     let district: District
     @State private var page: District?
     @State private var error: String?
@@ -151,62 +118,40 @@ struct DistrictPage: View {
     private var shown: District { page ?? district }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                        .accessibilityLabel("Back")
-                        .accessibilityIdentifier("district.back")
-                    Spacer()
-                    Eyebrow(text: shown.kind.map { $0.capitalized } ?? "District", color: Theme.Colors.sageDeep)
-                }
-                HStack(alignment: .center, spacing: 16) {
-                    PercentRing(percent: shown.percent, tiles: shown.exploredTiles, size: 96, yours: shown.yours)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(shown.name).font(Theme.Typography.voice(30, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                            .lineLimit(2).minimumScaleFactor(0.7)
-                        Text(titleLine).font(Theme.Typography.text(16, .semibold)).italic().foregroundStyle(Theme.Colors.terracottaDeep)
-                            .accessibilityIdentifier("district.title")
-                        Text(shown.progressLine).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                            .accessibilityIdentifier("district.progress")
-                    }
-                }
-                if shown.completed {
-                    Label(DistrictCopy.complete, systemImage: "checkmark.seal.fill")
-                        .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageDeep)
-                        .accessibilityIdentifier("district.complete")
-                }
-                if let standing = standingLine {
-                    Text(standing).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft)
+        InnerPage(title: shown.name, detail: shown.standingTitle, backId: "district.back") {
+            HStack(spacing: 18) {
+                PercentRing(percent: shown.percent, tiles: shown.exploredTiles, size: 90, yours: shown.yours)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(shown.completed ? "Complete" : shown.yours ? "Yours" : shown.wasYours ? "Was yours" : "Not yours yet")
+                        .font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+                        .accessibilityIdentifier(shown.completed ? "district.complete" : "district.yours")
+                    Text(standingLine).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("district.standing")
                 }
-                if shown.percent == nil {
-                    Text("The percentage shows once the roads and paths here are known.")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                }
-                if let error { ErrorLine(text: error) }
-                ledger
-                VStack(alignment: .leading, spacing: 4) {
-                    if let first = DistrictCopy.visit("First visit", shown.firstVisit) { visitLine(first) }
-                    if let last = DistrictCopy.visit("Last visit", shown.lastVisit) { visitLine(last) }
-                }
-                .accessibilityIdentifier("district.visits")
-                Button { planning = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: container.session.defaultActivity.symbol)
-                        Text(DistrictCopy.planButton)
-                    }
-                }
+                Spacer(minLength: 0)
+            }
+            .card()
+            MapLibreView(styleURL: Config.mapStyleURL(for: .adventure), center: shown.coordinate, zoom: 12.4, cells: [], route: [], markers: [])
+                .frame(height: 180)
+                .mapFrame()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            if let error { ErrorLine(text: error) }
+            if let ledger = shown.ledger {
+                StatStrip([.init("\(ledger.placesFound)", "Places"), .init("\(ledger.creaturesDefeated)", "Creatures"), .init("\(ledger.questsDone)", "Quests")])
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("district.ledger")
+            }
+            RowList(visits) { visit in
+                InfoRow(icon: .calendar, title: visit.label, value: visit.value).accessibilityElement(children: .combine)
+            }
+            .accessibilityIdentifier("district.visits")
+        } actions: {
+            Button(DistrictCopy.planButton) { planning = true }
                 .buttonStyle(.primary)
                 .accessibilityIdentifier("district.plan")
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
         }
-        .background(Theme.Colors.cream)
-        .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $planning) { PathfinderView(.place(Self.place(for: shown))) }
         .task {
             do {
@@ -221,36 +166,14 @@ struct DistrictPage: View {
         }
     }
 
-    /// ", the Riverlands", or ", in the fog".
-    private var titleLine: String {
-        let full = shown.fullName
-        guard let comma = full.range(of: ", ") else { return DistrictCopy.inTheFog }
-        return String(full[comma.upperBound...])
+    private var visits: [Fact] {
+        func day(_ date: Date) -> String { Calendar.current.isDateInToday(date) ? "Today" : date.formatted(.dateTime.day().month(.abbreviated)) }
+        return [shown.firstVisit.map { Fact(label: "First visit", value: day($0)) }, shown.lastVisit.map { Fact(label: "Last visit", value: day($0)) }].compactMap { $0 }
     }
 
-    private var standingLine: String? {
-        if shown.yours { return DistrictCopy.yours(shown.name, weeklyCoins: shown.weeklyCoins) }
-        return DistrictCopy.standing(shown)
-    }
-
-    @ViewBuilder
-    private var ledger: some View {
-        if let ledger = shown.ledger {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                FactTile(value: "\(ledger.placesFound)", label: ledger.placesFound == 1 ? "Place found" : "Places found")
-                FactTile(value: "\(ledger.creaturesDefeated)", label: ledger.creaturesDefeated == 1 ? "Creature defeated" : "Creatures defeated")
-                FactTile(value: "\(ledger.runesCut)", label: ledger.runesCut == 1 ? "Rune ride" : "Rune rides")
-                FactTile(value: "\(ledger.questsDone)", label: ledger.questsDone == 1 ? "Quest done" : "Quests done")
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("district.ledger")
-        } else if page == nil, error == nil {
-            ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
-        }
-    }
-
-    private func visitLine(_ text: String) -> some View {
-        Text(text).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+    private var standingLine: String {
+        if shown.yours { return "\(shown.progressLine.capitalizedFirst). \(LoreCopy.purse(shown.weeklyCoins).capitalizedFirst) a week while you keep visiting." }
+        return DistrictCopy.standing(shown) ?? shown.progressLine.capitalizedFirst
     }
 
     /// The district's middle as somewhere to ride to.

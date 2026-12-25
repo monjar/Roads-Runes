@@ -216,6 +216,11 @@ final class MapPreferencesStore {
         didSet { defaults.set(showTiles, forKey: "showTiles") }
     }
 
+    /// Ground not explored yet, covered on the World map as the new looks draw it. Test builds only (docs/SKINS.md).
+    var showFog: Bool {
+        didSet { defaults.set(showFog, forKey: "showFog") }
+    }
+
     /// How much of a ride is heard: nothing, chimes, or chimes and a voice. Chimes
     /// to begin with; the voice is something to ask for.
     var rideSound: RideSound {
@@ -226,6 +231,7 @@ final class MapPreferencesStore {
         rideSound = RideSound(rawValue: defaults.string(forKey: "rideSound") ?? "") ?? .chimes
         showEverything = defaults.bool(forKey: "showEverything")
         showTiles = defaults.bool(forKey: "showTiles")
+        showFog = defaults.object(forKey: "showFog") as? Bool ?? true
         mapStyle = MapStyle(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .adventure
         batteryMode = BatteryMode(rawValue: defaults.string(forKey: "batteryMode") ?? "") ?? .balanced
     }

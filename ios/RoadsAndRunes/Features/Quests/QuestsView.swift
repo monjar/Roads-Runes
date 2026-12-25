@@ -18,7 +18,7 @@ struct QuestsView: View {
             ScrollView {
                 if let model { content(model) }
             }
-            .background(Theme.Colors.cream)
+            .pageGround()
             .statusBarBacking()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedQuest) { quest in QuestDetailView(quest: quest) }
@@ -53,36 +53,39 @@ struct QuestsView: View {
 
     private func content(_ model: QuestsViewModel) -> some View {
         let board = model.board
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Quests").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+        // One quest leads the page: the one in hand, or else the first new one.
+        let lead = board.current ?? board.fresh.first
+        let others = (board.fresh + (model.showsSpare ? board.spare : [])).filter { $0.id != lead?.id }
+        return VStack(alignment: .leading, spacing: 18) {
+            Text("Quests").font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
             if let error = model.error { ErrorLine(text: error) }
-            if let current = board.current {
-                CurrentQuestCard(quest: current, units: model.units, canStart: !container.rideRecorder.isActive) {
-                    QuickStartCoordinator.shared.handle(.quest(id: current.id), autoStart: true)
+            if let lead {
+                let held = board.current != nil
+                FeaturedQuestCard(
+                    quest: lead, held: held, units: model.units, canStart: !container.rideRecorder.isActive,
+                    openId: held ? "currentQuest.open" : "questRow", startId: held ? "currentQuest.start" : "featuredQuest.start"
+                ) {
+                    QuickStartCoordinator.shared.handle(.quest(id: lead.id), autoStart: true)
                 } onOpen: {
-                    selectedQuest = current
+                    selectedQuest = lead
                 }
+                .padding(.horizontal, Skin.current == .lanternlight ? 0 : -6)
             }
-            if let step = board.story {
-                SectionHeader(title: "Story")
-                row(step, model, id: "storyRow")
-            }
-            SectionHeader(title: "New quests")
             if board.fresh.isEmpty {
                 if model.isLoading {
                     // Loading is not "nothing here": say it is looking.
                     HStack(spacing: 10) {
                         ProgressView().tint(Theme.Colors.terracotta)
-                        Text("Finding quests near you…").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                        Text("Finding quests near you…").font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
                     }
                     .padding(.vertical, 12)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("quests.loading")
                 } else {
-                    Text("No new quests here yet. Tap Find more quests.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                    Text("No new quests here yet. Tap Find more quests.").font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
                 }
             }
-            ForEach(board.fresh + (model.showsSpare ? board.spare : [])) { row($0, model) }
+            list(others, story: board.story, model)
             if let note = model.findNote {
                 Text(note).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -97,19 +100,45 @@ struct QuestsView: View {
             .buttonStyle(.secondaryWide)
             .disabled(model.isFinding)
             .accessibilityIdentifier("quests.findMore")
-            QuestShortcut(title: "More", detail: "Bounty, sealed quests, your story and finished quests", icon: .scroll, id: "quests.more") {
-                showingMore = true
+            VStack(spacing: 0) {
+                if Skin.current != .tabletop { RowRule() }
+                Button { showingMore = true } label: {
+                    InfoRow(icon: .scroll, tone: .purple, title: "More", detail: "Bounty, sealed quests, your story and finished quests", chevron: true)
+                }
+                .buttonStyle(.pressable)
+                .accessibilityIdentifier("quests.more")
             }
+            .rowGroup()
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
         .padding(.bottom, Theme.Layout.tabBarClearance)
     }
 
-    private func row(_ quest: Quest, _ model: QuestsViewModel, id: String = "questRow") -> some View {
-        Button { selectedQuest = quest } label: { QuestCard(quest: quest, units: model.units) }
-            .buttonStyle(.pressable)
-            .accessibilityIdentifier(id)
+    /// The rest of the board, the story's next step first: lines, or cards laid two by two on Tabletop.
+    @ViewBuilder
+    private func list(_ quests: [Quest], story: Quest?, _ model: QuestsViewModel) -> some View {
+        let all = [story].compactMap { $0 } + quests
+        if Skin.current == .tabletop {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 16) {
+                ForEach(Array(all.enumerated()), id: \.element.id) { index, quest in
+                    Button { selectedQuest = quest } label: { QuestPlayingCard(quest: quest, units: model.units, index: index) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(quest.id == story?.id ? "storyRow" : "questRow")
+                }
+            }
+        } else {
+            VStack(spacing: 0) {
+                ForEach(all) { quest in
+                    RowRule()
+                    Button { selectedQuest = quest } label: { QuestCard(quest: quest, units: model.units) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(quest.id == story?.id ? "storyRow" : "questRow")
+                }
+            }
+        }
     }
 
     /// The quest a World marker pointed at, once the board has it.
@@ -121,38 +150,6 @@ struct QuestsView: View {
             showingMore = false
             selectedQuest = quest
         }
-    }
-}
-
-/// A row that leads somewhere: an icon, a label, what is behind it, a chevron.
-struct QuestShortcut: View {
-    let title: String
-    var detail: String?
-    let icon: GameIcon
-    let id: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                IconShape(icon).foregroundStyle(Theme.Colors.terracottaDeep).frame(width: 22, height: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-                    if let detail {
-                        Text(detail).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.Colors.muted)
-            }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
-            .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        }
-        .buttonStyle(.pressable)
-        .accessibilityIdentifier(id)
     }
 }
 
@@ -168,7 +165,7 @@ struct QuestDetailView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Theme.Colors.cream.ignoresSafeArea()
+            PageGround().ignoresSafeArea()
             if let model { content(model) } else { ProgressView().tint(Theme.Colors.terracotta) }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -204,6 +201,7 @@ struct QuestDetailView: View {
         let quest = model.quest
         let formatter = UnitFormatter(units: model.units)
         GeometryReader { geometry in
+            ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
@@ -239,17 +237,6 @@ struct QuestDetailView: View {
                         HStack {
                             IconCircleButton(symbol: "chevron.left") { dismiss() }.accessibilityLabel("Back").accessibilityIdentifier("quest.back")
                             Spacer()
-                            // Only for a class's own quest: "Open quest" on anyone's read like a button.
-                            if quest.characterClass != .any {
-                                HStack(spacing: 8) {
-                                    ClassEmblem(characterClass: quest.characterClass, size: 22)
-                                    Eyebrow(text: "\(ClassStyle.name(quest.characterClass)) quest", color: Theme.Colors.cream)
-                                }
-                                .foregroundStyle(Theme.Colors.cream)
-                                .padding(.horizontal, 14)
-                                .frame(height: 40)
-                                .background(ClassStyle.color(quest.characterClass), in: Capsule())
-                            }
                         }
                         .padding(.horizontal, 16)
                         // The scroll view runs under the status bar; keep the controls below it.
@@ -258,16 +245,17 @@ struct QuestDetailView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if model.offersWays { waysRow(model, formatter: formatter) }
                         VStack(alignment: .leading, spacing: 4) {
-                            Eyebrow(text: quest.title, color: ClassStyle.textColor(quest.characterClass))
+                            Eyebrow(text: quest.title, color: Skin.current == .today ? ClassStyle.textColor(quest.characterClass) : Theme.Colors.terracottaDeep)
                             Text(quest.sentence).font(Theme.Typography.voice(26, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("quest.sentence")
                         }
-                        HStack(spacing: 8) {
-                            FactTile(value: formatter.distance(meters: model.route?.distanceMeters ?? quest.recommendedDistanceKm * 1000), label: "Distance")
-                            FactTile(value: formatter.duration(seconds: model.route.map { Double($0.estimatedDurationSeconds) } ?? Double(quest.estimatedDurationMinutes * 60)), label: "Time")
-                            FactTile(value: "\(quest.rewards.ac ?? 0)", label: "Coins", valueColor: Theme.Colors.sageDeep)
-                        }
+                        StatStrip([
+                            .init(formatter.distance(meters: model.route?.distanceMeters ?? quest.recommendedDistanceKm * 1000), "Distance"),
+                            .init(formatter.duration(seconds: model.route.map { Double($0.estimatedDurationSeconds) } ?? Double(quest.estimatedDurationMinutes * 60)), "Time"),
+                            .init("\(quest.rewards.ac ?? 0)", "Coins"),
+                        ])
+                        .padding(.vertical, 2)
                         ForEach(Array(quest.rewards.rewardItems.enumerated()), id: \.offset) { _, item in
                             QuestItemRewardLine(item: item)
                         }
@@ -291,7 +279,7 @@ struct QuestDetailView: View {
                         if let expires = quest.expiresAt, quest.status == .available {
                             Text("Here until \(expires.formatted(date: .abbreviated, time: .omitted))").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                         }
-                        story(quest)
+                        if showsStory { story(quest).id("story") }
                         // A promise to go out for it (0.7.3), while it is on the board.
                         if quest.status == .available || quest.status == .accepted {
                             PledgeButton(kind: .quest, targetId: quest.id, targetName: quest.title, mark: .quest)
@@ -307,26 +295,30 @@ struct QuestDetailView: View {
                                 .accessibilityIdentifier("quest.abandon")
                         }
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
-                    .padding(.bottom, 130)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 22)
+                    .padding(.bottom, 170)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .sheetSurface()
+                    .marksSheetTop()
                     .offset(y: -28)
                 }
             }
             .ignoresSafeArea(edges: .top)
-        }
-        actions(model)
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-            // Solid, as on the planner: the last line of the quest showed between the buttons.
-            .background(Theme.Colors.cream.ignoresSafeArea())
-            .background(alignment: .top) {
-                LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 20).offset(y: -20).allowsHitTesting(false)
+            .onChange(of: showsStory) { _, shown in
+                if shown { withAnimation(.snappy) { scroller.scrollTo("story", anchor: .center) } }
             }
+            }
+        }
+        .clockShade()
+        // The white of a card down to the edge, not the table, below a page with little on it.
+        .background(alignment: .bottom) { Theme.Colors.sheet.frame(height: 400).ignoresSafeArea(edges: .bottom) }
+        actions(model)
+            .padding(.horizontal, 24)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity)
+            .actionBacking()
     }
 
     private func goals(_ quest: Quest, _ model: QuestDetailModel) -> some View {
@@ -345,25 +337,12 @@ struct QuestDetailView: View {
         }
     }
 
-    /// The quest's own words, for a rider who wants them: shut until tapped.
+    /// The quest's own words, for a rider who wants them: shut until Read story is tapped.
     @ViewBuilder
     private func story(_ quest: Quest) -> some View {
         let words = quest.narrative.hook ?? quest.description
         if !words.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Button { withAnimation(.snappy) { showsStory.toggle() } } label: {
-                    HStack(spacing: 8) {
-                        IconShape(.openBook).foregroundStyle(Theme.Colors.terracottaDeep).frame(width: 18, height: 18)
-                        Text(showsStory ? "Hide story" : "Read story").font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.terracottaDeep)
-                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Colors.terracottaDeep)
-                            .rotationEffect(.degrees(showsStory ? 180 : 0))
-                        Spacer(minLength: 0)
-                    }
-                    .frame(height: 44)
-                }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("quest.story")
-                if showsStory {
                     Text(words).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("quest.storyText")
@@ -371,7 +350,6 @@ struct QuestDetailView: View {
                     if let completion = quest.narrative.completion, quest.status == .completed {
                         Text(completion).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft).italic()
                     }
-                }
             }
         }
     }
@@ -387,8 +365,7 @@ struct QuestDetailView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(Theme.Colors.cream.opacity(0.94), in: Capsule())
-            .shadow(color: Theme.Colors.ink.opacity(0.14), radius: 2, y: 1)
+            .floating(in: PillShape())
             .accessibilityIdentifier("quest.route.loading")
         case .failed:
             HStack(spacing: 10) {
@@ -400,8 +377,7 @@ struct QuestDetailView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(Theme.Colors.cream.opacity(0.94), in: Capsule())
-            .shadow(color: Theme.Colors.ink.opacity(0.14), radius: 2, y: 1)
+            .floating(in: PillShape())
         case .idle, .loaded:
             EmptyView()
         }
@@ -500,27 +476,44 @@ struct QuestDetailView: View {
             if let error = model.error { ErrorLine(text: error) }
             switch quest.status {
             case .available, .accepted, .active:
-                HStack(spacing: 10) {
-                    // Never for a sealed quest: another route would give its goal away.
-                    if !SealedQuest.isSealed(quest) {
-                        Button("Change route") { showPlanner = true }
-                            .buttonStyle(.secondary)
-                            .accessibilityIdentifier("quest.change")
-                    }
+                VStack(spacing: 2) {
                     Button { Task { await model.start() } } label: { busyLabel("Start quest", busy: model.busy) }
                         .buttonStyle(.primary)
                         .accessibilityIdentifier("quest.start")
+                    HStack {
+                        // Never for a sealed quest: another route would give its goal away.
+                        if !SealedQuest.isSealed(quest) {
+                            Button { showPlanner = true } label: { Text("Change route").frame(maxWidth: .infinity) }
+                                .buttonStyle(.quiet)
+                                .accessibilityIdentifier("quest.change")
+                        }
+                        storyButton(quest)
+                    }
                 }
                 // Not while a new way is being settled: the ride asks for the quest's route.
                 .disabled(model.busy || model.isChoosingWay || container.rideRecorder.isActive)
             default:
-                Text(quest.status.rawValue.capitalized)
-                    .font(Theme.Typography.text(14, .semibold))
-                    .foregroundStyle(Theme.Colors.muted)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Theme.Layout.primaryButtonHeight)
-                    .background(Theme.Colors.surface, in: Capsule())
+                VStack(spacing: 2) {
+                    Text(quest.status.rawValue.capitalized)
+                        .font(Theme.Typography.text(15, .semibold))
+                        .foregroundStyle(Theme.Colors.muted)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Theme.Layout.primaryButtonHeight)
+                        .background(SecondaryPlate())
+                    storyButton(quest)
+                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func storyButton(_ quest: Quest) -> some View {
+        if !(quest.narrative.hook ?? quest.description).isEmpty {
+            Button { withAnimation(.snappy) { showsStory.toggle() } } label: {
+                Text(showsStory ? "Hide story" : "Read story").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.quiet)
+            .accessibilityIdentifier("quest.story")
         }
     }
 
@@ -528,7 +521,7 @@ struct QuestDetailView: View {
     private func busyLabel(_ title: String, busy: Bool) -> some View {
         ZStack {
             Text(title).opacity(busy ? 0 : 1)
-            if busy { ProgressView().tint(Theme.Colors.cream) }
+            if busy { ProgressView().tint(Theme.Colors.onPrimary) }
         }
     }
 }
@@ -544,7 +537,7 @@ private struct WayChip: View {
             HStack(spacing: 6) {
                 Text(way.name)
                     .font(Theme.Typography.captionStrong)
-                    .foregroundStyle(selected ? Theme.Colors.cream : Theme.Colors.ink)
+                    .foregroundStyle(selected ? Theme.Colors.onChip : Theme.Colors.ink)
                     .lineLimit(1)
                 if let bonus = way.bonus, bonus.xp > 0 || bonus.ac > 0 {
                     Text(bonus.xp > 0 ? "+\(bonus.xp) XP" : "+\(bonus.ac) coins")
@@ -552,19 +545,19 @@ private struct WayChip: View {
                         .foregroundStyle(selected ? Theme.Colors.ink : Theme.Colors.sageText)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(selected ? Theme.Colors.sageLight : Theme.Colors.sageTint, in: Capsule())
+                        .background(selected ? Theme.Colors.sageLight : Theme.Colors.sageTint, in: PillShape())
                         .lineLimit(1)
                 }
             }
             Text("\(formatter.distance(meters: way.route.distanceMeters)) · \(formatter.duration(seconds: Double(way.route.estimatedDurationSeconds)))")
                 .font(Theme.Typography.caption)
-                .foregroundStyle(selected ? Theme.Colors.cream.opacity(0.8) : Theme.Colors.muted)
+                .foregroundStyle(selected ? Theme.Colors.onChip.opacity(0.85) : Theme.Colors.muted)
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(selected ? Theme.Colors.ink : Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(selected ? Theme.Colors.chip : Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(16), style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.fitted(16), style: .continuous))
     }
 }
