@@ -135,6 +135,14 @@ SAMPLES = 32
 CANDIDATE_LENGTHS_M = (300.0, 450.0, 675.0, 1000.0, 1500.0, 2250.0, 3000.0, 4000.0)
 CORNER_TURN_DEG = 50.0
 LOOP_THRESHOLD = 0.08
+# What a player means by a loop, and what streets can make: round something and back to
+# where it began, without coming home along the way it went. A circle holds 1.0 of the
+# ground its length could, a square 0.79, there and back along one road next to nothing.
+RING_FILL = 0.35
+RING_MIN_M = 600.0
+# Streets seldom make three equal sides. Any plain three-cornered circuit is a triangle
+# to whoever was asked for one; a square is still better read as a square.
+TRIANGLE_THRESHOLD = 0.35
 MAX_CANDIDATES = 400
 
 
@@ -258,8 +266,9 @@ def corners(points: Sequence[complex], *, closed: bool = True) -> tuple[int, flo
     return count, total
 
 
-def classify(track_xy: Sequence[complex], *, threshold: float) -> RuneMatch | None:
-    """Which rune a sub-track traces, if any: the best-scoring template that passes its vetoes."""
+def classify(track_xy: Sequence[complex], *, threshold: float, only: str | None = None) -> RuneMatch | None:
+    """Which rune a sub-track traces, if any: the best-scoring template that passes its
+    vetoes. With `only`, that rune or none, which is found out sooner."""
     if len(track_xy) < 4:
         return None
     arc = sum(abs(b - a) for a, b in zip(track_xy, track_xy[1:], strict=False))
@@ -269,7 +278,10 @@ def classify(track_xy: Sequence[complex], *, threshold: float) -> RuneMatch | No
     closed_pts = normalise(resample(track_xy, closed=True))
     open_pts = normalise(resample(track_xy, closed=False))
     results: list[tuple[float, str, int]] = []
-    for shape, template in rune_templates().items():
+    shapes = sorted(rune_templates().items(), key=lambda item: item[0] != only)
+    for shape, template in shapes:
+        if only is not None and shape != only and not results:
+            return None  # the wanted one has failed, whatever the others say
         closed = CLOSED[shape]
         if closed and closure > (0.12 if shape == "LOOP" else 0.15):
             continue
@@ -297,6 +309,8 @@ def classify(track_xy: Sequence[complex], *, threshold: float) -> RuneMatch | No
         if score - best_score <= 0.03 and count == CORNERS[shape] and best_count != CORNERS[best_shape]:
             best_score, best_shape, best_count = score, shape, count
             break
+    if only is not None and best_shape != only:
+        return None
     return RuneMatch(best_shape, round(best_score, 4), 0, len(track_xy) - 1, best_count)
 
 
@@ -308,9 +322,11 @@ def match_rune(
     search_radius_m: float = 1000.0,
     min_length_m: float = 300.0,
     max_length_m: float = 4000.0,
+    only: str | None = None,
 ) -> RuneMatch | None:
     """The rune traced near `centre`, if any: sub-tracks of several lengths from every
-    start about 50 m apart, each classified; the best match wins."""
+    start about 50 m apart, each classified; the best match wins. With `only`, the best
+    of that one shape, whatever else the track also makes."""
     if len(coords) < 4:
         return None
     xy = [complex(*local_xy(lat, lon, centre[0], centre[1])) for lat, lon in coords]
@@ -326,6 +342,11 @@ def match_rune(
     if start is not None:
         runs.append((start, len(near) - 1))
     lengths = [length for length in CANDIDATE_LENGTHS_M if min_length_m <= length <= max_length_m]
+    # Looking for one shape, only the stretches that could be it are worth a look, and
+    # what that saves goes on looking closer.
+    back, most = only is None or CLOSED[only], MAX_CANDIDATES if only is None else 3 * MAX_CANDIDATES
+    if only is not None and CLOSED[only]:
+        lengths = []
     candidates: list[tuple[int, int]] = []
     for first, last in runs:
         cum = [0.0]
@@ -355,7 +376,7 @@ def match_rune(
                     found.add((a, len(cum) - 1))
                 # Back to where it started: a closed rune of exactly its own size.
                 skip_until = 0.0
-                for b in range(a + 1, len(cum)):
+                for b in range(a + 1, len(cum)) if back else ():
                     arc = cum[b] - cum[a]
                     if arc < min_length_m or cum[b] < skip_until:
                         continue
@@ -364,19 +385,78 @@ def match_rune(
                     if abs(xy[first + b] - xy[first + a]) <= max(30.0, 0.08 * arc):
                         found.add((a, b))
                         skip_until = cum[b] + 100.0
-            if len(found) <= MAX_CANDIDATES or stride >= 1600:
+            if len(found) <= most or stride >= 1600:
                 candidates.extend((first + a, first + b) for a, b in sorted(found))
                 break
             stride *= 2
     best: RuneMatch | None = None
-    for a, b in candidates[:MAX_CANDIDATES]:
-        match = classify(xy[a : b + 1], threshold=threshold)
+    for a, b in candidates[:most]:
+        match = classify(xy[a : b + 1], threshold=threshold, only=only)
         if match is None:
             continue
         match.start, match.end = a, b
         if best is None or match.score < best.score:
             best = match
     return best
+
+
+def ring(
+    coords: Sequence[Point],
+    centre: Point,
+    *,
+    search_radius_m: float = 1000.0,
+    min_length_m: float = 300.0,
+    max_length_m: float = 4000.0,
+    fill: float = RING_FILL,
+) -> RuneMatch | None:
+    """The roundest circuit of the track near `centre`, of any outline, if there is one."""
+    shortest = max(min_length_m, RING_MIN_M)
+    xy = [complex(*local_xy(lat, lon, centre[0], centre[1])) for lat, lon in coords]
+    # Length ridden and twice the ground swept (from the centre) up to each point.
+    length, swept, runs = [0.0], [0.0], [0]
+    for a, b in zip(xy, xy[1:], strict=False):
+        length.append(length[-1] + abs(b - a))
+        swept.append(swept[-1] + a.real * b.imag - b.real * a.imag)
+        runs.append(runs[-1] + (abs(b) > search_radius_m or abs(a) > search_radius_m))
+    best: RuneMatch | None = None
+    next_start_at = 0.0
+    for a in range(len(xy)):
+        if length[a] < next_start_at or abs(xy[a]) > search_radius_m:
+            continue
+        next_start_at = length[a] + 25.0
+        for b in range(a + 1, len(xy)):
+            arc = length[b] - length[a]
+            if arc > max_length_m or runs[b] > runs[a]:
+                break
+            if arc < shortest or abs(xy[b] - xy[a]) > max(30.0, 0.05 * arc):
+                continue
+            area = abs(swept[b] - swept[a] + xy[b].real * xy[a].imag - xy[a].real * xy[b].imag) / 2
+            held = 4 * math.pi * area / arc**2
+            if held >= fill and (best is None or 1 - held < best.score):
+                best = RuneMatch("LOOP", 1 - held, a, b, 0)
+    return best
+
+
+def tolerance(form: str, threshold: float) -> float:
+    """How far off a shape a track may be when that shape is what was asked for."""
+    return max(threshold, TRIANGLE_THRESHOLD) if form == "TRIANGLE" else threshold
+
+
+def traced(
+    coords: Sequence[Point],
+    centre: Point,
+    form: str,
+    *,
+    threshold: float = 0.22,
+    search_radius_m: float = 1000.0,
+    min_length_m: float = 300.0,
+    max_length_m: float = 4000.0,
+) -> RuneMatch | None:
+    """The one shape a player was asked for, if the track makes it near `centre`."""
+    reach = {"search_radius_m": search_radius_m, "min_length_m": min_length_m, "max_length_m": max_length_m}
+    if form == "LOOP":
+        return ring(coords, centre, **reach)
+    return match_rune(coords, centre, threshold=tolerance(form, threshold), only=form, **reach)
 
 
 def match_anywhere(
@@ -404,15 +484,16 @@ def match_anywhere(
         if walked < next_at:
             continue
         next_at = walked + step_m
-        match = match_rune(
+        match = traced(
             coords,
             (lat, lon),
+            form,
             threshold=threshold,
             search_radius_m=radius_m,
             min_length_m=min_length_m,
             max_length_m=max_length_m,
         )
-        if match is not None and match.shape == form:
+        if match is not None:
             shape = coords[match.start : match.end + 1]
             mid_lat = sum(p[0] for p in shape) / len(shape)
             mid_lon = sum(p[1] for p in shape) / len(shape)

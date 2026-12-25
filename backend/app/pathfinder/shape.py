@@ -3,7 +3,8 @@
 A ride goes through the places that were asked for (`MUST`, `STOP`) and, where it has to be
 longer than the way between them or come home another way, through points of our own
 (`SHAPE`). Those mean nothing to the rider, so they may be moved, scaled or dropped until
-the length is right. Everything here is arithmetic; `search.py` asks the roads.
+the length is right. `HOLD` points are ours too, but they are what was asked for: a lap of
+a park, a tile a quest wants. They stay where they are. Everything here is arithmetic; `search.py` asks the roads.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from dataclasses import dataclass, replace
 
 from app.core.geo import destination_point, haversine_m
 
-START, MUST, STOP, SHAPE, END = "start", "must", "stop", "shape", "end"
+START, MUST, STOP, SHAPE, HOLD, END = "start", "must", "stop", "shape", "hold", "end"
 # Roads wind: a ride through points is about this much longer than the lines between them.
 WINDING = 1.3
 
@@ -28,14 +29,27 @@ class Node:
     role: str
     # What it is: a pin's id, or a discovery's.
     ref: str | None = None
+    # Which lap of a place it is on, from 1, and what to say there ("Lap 2 of 3: ...").
+    lap: int = 0
+    says: str | None = None
 
     @property
     def point(self) -> Point:
         return self.lat, self.lon
 
+    @property
+    def quiet(self) -> bool:
+        """A point of ours with nothing to say to the rider."""
+        return self.role == SHAPE or (self.role == HOLD and self.says is None)
+
 
 def crow_m(nodes: Sequence[Node]) -> float:
-    return sum(haversine_m(*a.point, *b.point) for a, b in zip(nodes, nodes[1:], strict=False))
+    return sum(haversine_m(*a.point, *b.point) for a, b in zip(nodes, nodes[1:], strict=False) if not held(a, b))
+
+
+def held(a: Node, b: Node) -> bool:
+    """A leg that is part of what was asked for: it is not ours to push about."""
+    return a.role == HOLD and b.role == HOLD
 
 
 def offset(a: Point, b: Point, along: float, metres: float) -> Point:
@@ -86,7 +100,8 @@ def bulge(nodes: Sequence[Node], leg: int, extra_m: float, side: int) -> list[No
 def spread(nodes: Sequence[Node], extra_m: float, side: int) -> list[Node]:
     """Every leg pushed out a little, each by its share of the length, all to one side:
     on a loop that is a wider loop, and on a way there and back two different ways."""
-    lengths = [haversine_m(*a.point, *b.point) for a, b in zip(nodes, nodes[1:], strict=False)]
+    legs = zip(nodes, nodes[1:], strict=False)
+    lengths = [0.0 if held(a, b) else haversine_m(*a.point, *b.point) for a, b in legs]
     total = sum(lengths) or 1.0
     out = list(nodes)
     for leg in reversed(range(len(lengths))):

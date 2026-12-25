@@ -2651,6 +2651,35 @@ async def quest_route(
         assert origin is not None
         reanchor_quest(quest, origin)
     must_cover_m = _must_cover_m(quest)
+    drawn = await _drawn_quest_route(db, settings, engine, llm, user, quest, must_cover_m, details=details)
+    # A way through the quest's places is not yet a way that does what it asks there:
+    # defeats its creature, explores its tiles, makes its shape. The Pathfinder's is.
+    from app.pathfinder import service as pathfinder
+
+    try:
+        better = await pathfinder.quest_ride(pathfinder.Deps(db, settings, engine, llm, user), quest, drawn[0])
+    except (RouteGenerationFailed, RoutingUnavailable) as exc:
+        log.info("quest_ride_unavailable", quest_id=str(quest.id), error=str(exc)[:200])
+        better = None
+    if better is not None:
+        quest.suggested_route_id = better.id
+        fit_goals(quest, better)
+        settle_quest_distance(quest, better)
+        return better, {}
+    return drawn
+
+
+async def _drawn_quest_route(
+    db: AsyncSession,
+    settings: Settings,
+    engine: RoutingEngine,
+    llm: LLMClient,
+    user: User,
+    quest: QuestInstance,
+    must_cover_m: float,
+    *,
+    details: bool,
+) -> tuple[Route, dict[str, float]]:
     if quest.suggested_route_id is not None:
         route = await db.get(Route, quest.suggested_route_id)
         if route is not None and quest.status in FITTED_STATES and _new_roads_goal_m(quest):

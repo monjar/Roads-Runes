@@ -58,6 +58,11 @@ public enum RuneMatcher {
     public static let loopThreshold = 0.08
     public static let candidateLengths: [Double] = [300, 450, 675, 1000, 1500, 2250, 3000, 4000]
     public static let maxCandidates = 400
+    /// How much of the ground its length could hold a circuit has to, to be a loop (claims.py).
+    public static let ringFill = 0.35
+    public static let ringMinMeters = 600.0
+    /// Any plain three-cornered circuit is a triangle to whoever was asked for one.
+    public static let triangleThreshold = 0.35
 
     static func localXY(_ point: Coordinate, centre: Coordinate) -> Complex {
         let x = GeoMath.radians(point.longitude - centre.longitude) * cos(GeoMath.radians(centre.latitude)) * GeoMath.earthRadiusMeters
@@ -166,7 +171,7 @@ public enum RuneMatcher {
         return (count, total)
     }
 
-    static func classify(_ track: [Complex], threshold: Double) -> RuneMatch? {
+    static func classify(_ track: [Complex], threshold: Double, only: RuneShape? = nil) -> RuneMatch? {
         guard track.count >= 4 else { return nil }
         let arc = zip(track, track.dropFirst()).reduce(0) { $0 + ($1.1 - $1.0).magnitude }
         guard arc > 0 else { return nil }
@@ -174,7 +179,10 @@ public enum RuneMatcher {
         let closedPts = normalise(resample(track, closed: true))
         let openPts = normalise(resample(track, closed: false))
         var results: [(score: Double, shape: RuneShape, count: Int)] = []
-        for shape in RuneShape.allCases {
+        let shapes = only.map { wanted in [wanted] + RuneShape.allCases.filter { $0 != wanted } } ?? RuneShape.allCases
+        for shape in shapes {
+            // The wanted one has failed, whatever the others say.
+            if let only, shape != only, results.isEmpty { return nil }
             let closed = shape.closed
             if closed, closure > (shape == .loop ? 0.12 : 0.15) { continue }
             let pts = closed ? closedPts : openPts
@@ -197,13 +205,63 @@ public enum RuneMatcher {
             best = candidate
             break
         }
+        if let only, best.shape != only { return nil }
         return RuneMatch(shape: best.shape, score: (best.score * 10_000).rounded() / 10_000, start: 0, end: track.count - 1, corners: best.count)
     }
 
-    /// The rune traced near `centre`, if any.
+    /// The one shape a player was asked for, if the track makes it near `centre`.
+    public static func traced(
+        _ shape: RuneShape, track: [Coordinate], centre: Coordinate, threshold: Double = 0.22,
+        searchRadius: Double = 1000, minLength: Double = 300, maxLength: Double = 4000
+    ) -> RuneMatch? {
+        if shape == .loop {
+            return ring(track: track, centre: centre, searchRadius: searchRadius, minLength: minLength, maxLength: maxLength)
+        }
+        let limit = shape == .triangle ? max(threshold, triangleThreshold) : threshold
+        return match(track: track, centre: centre, threshold: limit, searchRadius: searchRadius,
+                     minLength: minLength, maxLength: maxLength, only: shape)
+    }
+
+    /// The roundest circuit of the track near `centre`, of any outline, if there is one:
+    /// round something and back to where it began, not home along the way it went.
+    static func ring(
+        track: [Coordinate], centre: Coordinate, searchRadius: Double, minLength: Double, maxLength: Double
+    ) -> RuneMatch? {
+        let shortest = max(minLength, ringMinMeters)
+        let xy = track.map { localXY($0, centre: centre) }
+        guard xy.count >= 4 else { return nil }
+        var length = [0.0], swept = [0.0], outside = [0]
+        for (a, b) in zip(xy, xy.dropFirst()) {
+            length.append(length[length.count - 1] + (b - a).magnitude)
+            swept.append(swept[swept.count - 1] + a.re * b.im - b.re * a.im)
+            outside.append(outside[outside.count - 1] + (a.magnitude > searchRadius || b.magnitude > searchRadius ? 1 : 0))
+        }
+        var best: RuneMatch?
+        var nextStartAt = 0.0
+        for a in xy.indices {
+            if length[a] < nextStartAt || xy[a].magnitude > searchRadius { continue }
+            nextStartAt = length[a] + 25
+            var b = a + 1
+            while b < xy.count, length[b] - length[a] <= maxLength, outside[b] == outside[a] {
+                let arc = length[b] - length[a]
+                if arc >= shortest, (xy[b] - xy[a]).magnitude <= max(30, 0.05 * arc) {
+                    let area = abs(swept[b] - swept[a] + xy[b].re * xy[a].im - xy[a].re * xy[b].im) / 2
+                    let held = 4 * Double.pi * area / (arc * arc)
+                    if held >= ringFill, best.map({ 1 - held < $0.score }) ?? true {
+                        best = RuneMatch(shape: .loop, score: 1 - held, start: a, end: b, corners: 0)
+                    }
+                }
+                b += 1
+            }
+        }
+        return best
+    }
+
+    /// The rune traced near `centre`, if any. With `only`, the best of that one shape,
+    /// whatever else the track also makes.
     public static func match(
         track: [Coordinate], centre: Coordinate, threshold: Double = 0.22,
-        searchRadius: Double = 1000, minLength: Double = 300, maxLength: Double = 4000
+        searchRadius: Double = 1000, minLength: Double = 300, maxLength: Double = 4000, only: RuneShape? = nil
     ) -> RuneMatch? {
         guard track.count >= 4 else { return nil }
         let xy = track.map { localXY($0, centre: centre) }
@@ -214,7 +272,11 @@ public enum RuneMatcher {
             if ok, start == nil { start = i } else if !ok, let s = start { runs.append((s, i - 1)); start = nil }
         }
         if let s = start { runs.append((s, near.count - 1)) }
-        let lengths = candidateLengths.filter { $0 >= minLength && $0 <= maxLength }
+        // Looking for one shape, only the stretches that could be it are worth a look,
+        // and what that saves goes on looking closer.
+        let lengths = only?.closed == true ? [] : candidateLengths.filter { $0 >= minLength && $0 <= maxLength }
+        let back = only?.closed ?? true
+        let most = only == nil ? maxCandidates : 3 * maxCandidates
         var candidates: [(Int, Int)] = []
         for (first, last) in runs {
             var cum = [0.0]
@@ -235,7 +297,7 @@ public enum RuneMatcher {
                     }
                     if remaining <= maxLength { found.insert(a * 1_000_000 + cum.count - 1) }
                     var skipUntil = 0.0
-                    if a + 1 < cum.count {
+                    if back, a + 1 < cum.count {
                         for b in (a + 1)..<cum.count {
                             let arc = cum[b] - cum[a]
                             if arc < minLength || cum[b] < skipUntil { continue }
@@ -247,7 +309,7 @@ public enum RuneMatcher {
                         }
                     }
                 }
-                if found.count <= maxCandidates || stride >= 1600 {
+                if found.count <= most || stride >= 1600 {
                     candidates += found.sorted().map { (first + $0 / 1_000_000, first + $0 % 1_000_000) }
                     break
                 }
@@ -255,8 +317,8 @@ public enum RuneMatcher {
             }
         }
         var best: RuneMatch?
-        for (a, b) in candidates.prefix(maxCandidates) {
-            guard var match = classify(Array(xy[a...b]), threshold: threshold) else { continue }
+        for (a, b) in candidates.prefix(most) {
+            guard var match = classify(Array(xy[a...b]), threshold: threshold, only: only) else { continue }
             match.start = a
             match.end = b
             if best == nil || match.score < best!.score { best = match }

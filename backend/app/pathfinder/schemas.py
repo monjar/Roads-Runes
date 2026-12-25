@@ -57,6 +57,8 @@ class PlanOption(APIModel):
     checks: list[Check]
     # What it rides on, as shares of the way: road, bikeLanes, gravel, offroad.
     shares: dict[str, float]
+    # The tiles on it that are new to the rider (H3), for the map to show.
+    newTiles: list[str] = []
 
 
 class PlanMessageOut(APIModel):

@@ -1,10 +1,10 @@
-"""Rune rides (docs/ROADMAP.md, 0.7.0): a route whose waypoints on the road network
-make a rune's road form, so the shape is ridden and never improvised with a U-turn.
+"""Rune rides (docs/ROADMAP.md, 0.7.0): a route that makes a rune's road form, so the
+shape is ridden and never improvised with a U-turn. The Pathfinder finds the streets and
+checks the shape as the finished ride will be judged.
 Loops, triangles and squares on a bike; zigzags on foot."""
 
 from __future__ import annotations
 
-import hashlib
 import math
 from typing import Any
 
@@ -19,7 +19,6 @@ from app.core.schemas import Coordinate
 from app.inventory import catalog as runes
 from app.routing.engine import RoutingEngine
 from app.routing.models import Route
-from app.routing.schemas import RouteGenerateRequest
 from app.users.models import User
 
 # The size of a shape, as the length of its outline: big enough for the matcher to
@@ -27,7 +26,6 @@ from app.users.models import User
 OUTLINE_M = {"RIDE": 2400.0, "RUN": 1200.0, "WALK": 900.0}
 BIKE_FORMS = ("LOOP", "TRIANGLE", "SQUARE")
 FOOT_FORMS = ("ZIGZAG",)
-BEARINGS = (0.0, 120.0, 240.0)
 
 
 def shape(
@@ -81,7 +79,6 @@ async def plan(
     """Up to three ways to cut a rune from here, each heading off a different way.
     Returns the routes, the road form and the line to show ("Ride Raido's shape here: a loop, about 2.4 km.")."""
     from app.characters.service import get_rider_profile
-    from app.routing import service
 
     form = runes.road_form(rune_id)
     if form not in runes.CUT_FORMS:
@@ -93,36 +90,19 @@ async def plan(
             f"{runes.name(rune_id)}'s shape is made {where}. Change how you're going and try again.",
             code="RUNE_NOT_FOR_ACTIVITY",
         )
+    from app.pathfinder import service as pathfinder
+
     outline = OUTLINE_M.get(moving, OUTLINE_M["RIDE"])
-    seed = int(
-        hashlib.sha256(
-            f"{user.id}:{rune_id}:{round(origin.latitude, 3)}:{round(origin.longitude, 3)}".encode()
-        ).hexdigest()[:6],
-        16,
-    )
+    deps = pathfinder.Deps(db, settings, engine, llm, user)
+    made = await pathfinder.shape_rides(deps, runes.name(rune_id), form, origin, moving, bike_id, outline)
+    if not made:
+        article = {"LOOP": "a loop", "TRIANGLE": "a triangle", "SQUARE": "a square", "ZIGZAG": "a zigzag"}[form]
+        raise RouteGenerationFailed(f"The streets here don't make {article}. Try again from somewhere else.")
     results: list[tuple[Route, dict[str, float]]] = []
-    for k, base in enumerate(BEARINGS):
-        bearing = (base + seed % 120) % 360
-        waypoints, closed = shape(form, (origin.latitude, origin.longitude), bearing, outline)
-        request = RouteGenerateRequest(
-            origin=origin,
-            destination=None if closed else Coordinate(latitude=waypoints[-1][0], longitude=waypoints[-1][1]),
-            waypoints=[Coordinate(latitude=a, longitude=b) for a, b in (waypoints if closed else waypoints[:-1])],
-            loop=closed,
-            distanceTargetKm=max(1.0, outline / 1000),
-            bikeId=bike_id,
-            activity=moving,  # type: ignore[arg-type]
-        )
-        try:
-            made, _ = await service.generate(db, settings, engine, llm, user, request, max_variants=1)
-        except RouteGenerationFailed:
-            continue
-        for route, components in made:
-            route.label = f"{runes.name(rune_id)} {k + 1}"[:20]
-            route.request = {**(route.request or {}), "rune": rune_id, "roadForm": form}
-            results.append((route, components))
-    if not results:
-        raise RouteGenerationFailed("No rune ride fits the roads here. Try again from somewhere else.")
+    for k, route in enumerate(made):
+        route.label = f"{runes.name(rune_id)} {k + 1}"[:20]
+        route.request = {**(route.request or {}), "rune": rune_id, "roadForm": form}
+        results.append((route, {}))
     await db.flush()
     km = results[0][0].distance_meters / 1000
     article = {"LOOP": "a loop", "TRIANGLE": "a triangle", "SQUARE": "a square", "ZIGZAG": "a zigzag"}[form]

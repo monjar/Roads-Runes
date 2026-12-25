@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.llm import LLMClient
-from app.pathfinder.state import SURFACES, PlanState
+from app.pathfinder.state import SURFACES, Pin, PlanState
 
 KINDS = ["PUB", "CAFE", "FOOD", "VIEWPOINT", "NATURE", "HISTORICAL", "CULTURAL", "LANDMARK", "TRAIL"]
 OPS = [
@@ -26,6 +26,8 @@ OPS = [
     "clear_destination",
     "add_checkpoint",
     "remove_checkpoint",
+    "ride_around",
+    "laps_around",
     "set_distance",
     "change_distance",
     "scale_distance",
@@ -58,7 +60,10 @@ Each change has an `op` and uses only the fields named here; the others are null
 Places. `place` is the name as the rider said it, trimmed to the name, with its area if they gave one ("Tate Modern museum London"). Never coordinates, and never a description ("somewhere nice").
 - set_start (place): the ride starts there. "from X", "start at X". "Start here", "from home", "from my location" is start_here.
 - set_destination (place): the ride goes TO there: "to X", "take me to X", "finish at X", "ending in X". "To X and back" is set_destination plus set_loop true. "A loop to X" too.
-- add_checkpoint (place, position): a NAMED place to pass on the way: "through X", "past X", "via X", "visit X", "a loop in X" or "around X". `position` is null, or 1 for "first".
+- add_checkpoint (place, position): a NAMED place to pass on the way: "through X", "past X", "via X", "visit X". `position` is null, or 1 for "first".
+- ride_around (place, number, number_to): ride round INSIDE or around a named place, not only through it: "around X", "a loop in X", "20 km in X", "explore X". `number` is the km to ride there, only when the distance belongs to the place ("20-30k around the park" is number 20, number_to 30); otherwise null. A distance for the whole ride is set_distance as always: "a 40 km ride with a loop of X" is set_distance 40 and ride_around with number null. "Around the park" means the park they already named.
+- laps_around (place, number): so many laps of a named place: "3 laps of X".
+  Either of these also takes the ride there: do not add a checkpoint for X as well. If they then go on somewhere ("and end at Y"), that is set_destination Y.
 - remove_checkpoint (place), clear_destination.
   A named place is never a stop: "the Moby Dick pub" is a place; "a pub" is a stop.
 
@@ -68,7 +73,7 @@ Stops: any places of a kind, chosen for the rider.
 - remove_stops (kind, or null for all). other_stops (kind or null): the same number, different places ("a different cafe").
 
 Distance, in km. Convert miles (1.61). Convert time at 15 km/h riding, 9 running, 5 walking.
-- set_distance (number): "20 km", "make it 30". "Up to 40" is 40.
+- set_distance (number): "20 km", "make it 30". "Up to 40" is 40. "20 to 30" is 25.
 - change_distance (number, negative for shorter): "5 km longer", "10 minutes shorter".
 - scale_distance (number): no amount given. "Shorter" 0.8, "a bit shorter" 0.9, "much longer" 1.5, "half as long" 0.5.
 - clear_distance: "any distance".
@@ -95,6 +100,8 @@ Examples
 "take out the pub and make it shorter" -> remove_stops PUB, scale_distance 0.8
 "no cafes" -> remove_stops CAFE
 "start from Clapham Junction instead" -> set_start "Clapham Junction"
+"ride out to Hyde Park, 10 to 15 km round it, finish at Paddington station" -> ride_around "Hyde Park" 10 to 15, set_destination "Paddington station"
+"a loop around Victoria Park" -> ride_around "Victoria Park", set_loop true
 "30k gravel loop through Richmond Park, home by a pub" -> set_distance 30, set_surface gravel 0.7, set_loop true, add_checkpoint "Richmond Park", set_stops PUB 1
 """
 
@@ -111,12 +118,24 @@ SCHEMA: dict[str, Any] = {
                     "kind": {"anyOf": [{"type": "string", "enum": KINDS}, {"type": "null"}]},
                     "surface": {"anyOf": [{"type": "string", "enum": list(SURFACES)}, {"type": "null"}]},
                     "number": {"type": ["number", "null"]},
+                    "number_to": {"type": ["number", "null"]},
                     "share": {"type": ["number", "null"]},
                     "position": {"type": ["integer", "null"]},
                     "yes": {"type": ["boolean", "null"]},
                     "nice": {"type": ["boolean", "null"]},
                 },
-                "required": ["op", "place", "kind", "surface", "number", "share", "position", "yes", "nice"],
+                "required": [
+                    "op",
+                    "place",
+                    "kind",
+                    "surface",
+                    "number",
+                    "number_to",
+                    "share",
+                    "position",
+                    "yes",
+                    "nice",
+                ],
                 "additionalProperties": False,
             },
         }
@@ -133,6 +152,7 @@ class Change:
     kind: str | None = None
     surface: str | None = None
     number: float | None = None
+    number_to: float | None = None
     share: float | None = None
     position: int | None = None
     yes: bool | None = None
@@ -151,7 +171,7 @@ def described(state: PlanState, options: list[dict[str, Any]]) -> dict[str, Any]
     plan: dict[str, Any] = {
         "start": state.start.name or "a point on the map" if state.start else "here",
         "destination": (state.destination.name or "a point on the map") if state.destination else None,
-        "checkpoints": [p.name or "a point on the map" for p in state.checkpoints],
+        "checkpoints": [_checkpoint(p) for p in state.checkpoints],
         "distanceKm": state.distanceKm,
         "loop": state.is_loop,
         "stops": [w.model_dump() for w in state.stops],
@@ -163,6 +183,17 @@ def described(state: PlanState, options: list[dict[str, Any]]) -> dict[str, Any]
         "activity": state.activity or "RIDE",
     }
     return {"plan": {k: v for k, v in plan.items() if v not in (None, [], {})}, "routes": options}
+
+
+def _checkpoint(pin: Pin) -> str:
+    name, round_it = pin.name or "a point on the map", pin.around
+    if round_it is None:
+        return name
+    if round_it.laps:
+        return f"{name} ({round_it.laps} laps around it)"
+    if round_it.km:
+        return f"{name} ({round_it.km:g}{f' to {round_it.kmMax:g}' if round_it.kmMax else ''} km around it)"
+    return f"{name} (a loop around it)"
 
 
 async def read(
@@ -198,6 +229,8 @@ def checked(raw: Any) -> Change | None:
         "change_distance": (-200, 200),
         "scale_distance": (0.2, 4),
         "set_stops": (1, 8),
+        "ride_around": (0.5, 200),
+        "laps_around": (1, 20),
         "choose_option": (1, 4),
     }
     change = Change(
@@ -206,14 +239,24 @@ def checked(raw: Any) -> Change | None:
         kind=raw.get("kind") if raw.get("kind") in KINDS else None,
         surface=raw.get("surface") if raw.get("surface") in SURFACES else None,
         number=number("number", *ranges.get(op, (-1000, 1000))),
+        number_to=number("number_to", 0.5, 200) if op == "ride_around" else None,
         share=number("share", 0, 1),
         position=int(raw["position"]) if isinstance(raw.get("position"), int) and raw["position"] > 0 else None,
         yes=raw.get("yes") if isinstance(raw.get("yes"), bool) else None,
         nice=raw.get("nice") is True,
     )
     needs = {
-        "place": {"set_start", "set_destination", "add_checkpoint", "remove_checkpoint", "avoid", "stop_avoiding"},
-        "number": {"set_distance", "change_distance", "scale_distance", "choose_option"},
+        "place": {
+            "set_start",
+            "set_destination",
+            "add_checkpoint",
+            "remove_checkpoint",
+            "ride_around",
+            "laps_around",
+            "avoid",
+            "stop_avoiding",
+        },
+        "number": {"set_distance", "change_distance", "scale_distance", "choose_option", "laps_around"},
         "share": {"set_surface", "set_quiet", "set_hills", "set_scenic"},
         "kind": {"set_stops"},
         "surface": {"set_surface"},

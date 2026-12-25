@@ -323,8 +323,8 @@ public struct EncounterTracker: Sendable {
                 let minLength = method.double("minLengthMeters") ?? 300
                 // Nothing counts until the shape is there; being nearby is not tracing.
                 if nearMeters(within: radius, of: object, in: buffer) >= minLength, let wanted,
-                   let match = RuneMatcher.match(track: buffer.map(\.coordinate), centre: object.coordinate, threshold: threshold, searchRadius: radius, minLength: minLength, maxLength: method.double("maxLengthMeters") ?? 4000),
-                   match.shape == wanted {
+                   RuneMatcher.traced(wanted, track: buffer.map(\.coordinate), centre: object.coordinate, threshold: threshold,
+                                      searchRadius: radius, minLength: minLength, maxLength: method.double("maxLengthMeters") ?? 4000) != nil {
                     progress = 1
                 } else {
                     progress = 0.05

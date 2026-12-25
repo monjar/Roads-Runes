@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import random
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -23,8 +24,10 @@ from app.core.activity import is_foot
 from app.core.geo import haversine_m
 from app.core.logging import get_logger
 from app.discoveries.models import Discovery
+from app.pathfinder import area, goals
 from app.pathfinder.shape import (
     END,
+    HOLD,
     MUST,
     SHAPE,
     START,
@@ -35,6 +38,7 @@ from app.pathfinder.shape import (
     along_line,
     bulge,
     crow_m,
+    held,
     insert_along,
     nearest_index,
     positions,
@@ -72,6 +76,8 @@ WORSE_BY = 0.9
 DISTANCE_OK = 0.1
 # Seconds after which no further round is started; the ones under way are finished.
 PATIENCE_S = 3.5
+# Streets that make a triangle are rare, and nothing else will do for whoever needs one.
+SHAPE_PATIENCE_S = 9.0
 LONG_M = 45_000.0
 SPUR_MIN_M = 60.0
 STOP_REACH_M = 60.0
@@ -122,6 +128,11 @@ class Found:
     twice: float = 0.0
     climb_per_km: float = 0.0
     cost: float = 0.0
+    # Metres ridden round each place that was to be ridden round, by its pin.
+    around: dict[str, float] = field(default_factory=dict)
+    # What the tasks came to on it, and the tiles on it that are new to the rider.
+    done: list[goals.Done] = field(default_factory=list)
+    new_tiles: list[str] = field(default_factory=list)
 
     @property
     def coords(self) -> list[list[float]]:
@@ -193,12 +204,12 @@ class Roads:
         self.cap = 72 if self.ours else budget.PLAN_CALLS
         self.asked = 0
         self._turns = asyncio.Semaphore(8 if self.ours else 3)
-        self._began = time.monotonic()
+        self.began = time.monotonic()
 
     @property
     def tired(self) -> bool:
         """Long enough at it that a better ride is not worth a longer wait."""
-        return time.monotonic() - self._began > PATIENCE_S
+        return time.monotonic() - self.began > PATIENCE_S
 
     @property
     def left(self) -> int:
@@ -218,8 +229,7 @@ class Roads:
             activity=rider.activity,
             details=self.ours,
             location_types=[
-                "break" if i in (0, last) else "through" if n.role == SHAPE else "break_through"
-                for i, n in enumerate(nodes)
+                "break" if i in (0, last) else "through" if n.quiet else "break_through" for i, n in enumerate(nodes)
             ],
             exclude_points=[*self.avoid, *off],
             exclude_areas=self.around,
@@ -262,6 +272,65 @@ def musts(state: PlanState) -> list[Node]:
     return nodes
 
 
+async def ways_round(roads: Roads, state: PlanState, prefs: RoutePreferences, longest_m: float) -> list[list[Node]]:
+    """The fixed points of the plan with its places to ride round ridden round, each the
+    way that comes nearest to what was asked. More than one list when there is a choice."""
+    plain = musts(state)
+    pins = {p.id: p for p in state.checkpoints if p.around is not None}
+    if not pins:
+        return [plain]
+    spare = None
+    if state.distanceKm and any(p.around and not (p.around.km or p.around.laps) for p in pins.values()):
+        # What the whole ride may still spend there, once it has been to every place.
+        bare = await roads.ride(plain, prefs)
+        spare = state.distanceKm * 1000 - bare.metres if bare else None
+    lists = [plain]
+    for pin in pins.values():
+        assert pin.around is not None
+        place = area.Area.of(pin.point, [(c.latitude, c.longitude) for c in pin.around.outline or []])
+        if pin.around.km:
+            wanted = area.Wanted(pin.around.km * 1000, (pin.around.kmMax or pin.around.km) * 1000)
+        elif spare is not None and pin.around.laps is None:
+            each = max(spare / len(pins), 0.5 * place.lap_m)
+            wanted = area.Wanted(each, each)
+        else:
+            wanted = area.Wanted(laps=pin.around.laps)
+        laps = await _laps(roads, place, wanted, prefs, longest_m)
+        if not laps:
+            continue
+        i = next(i for i, n in enumerate(plain) if n.ref == pin.id)
+        before, after = plain[i - 1].point, plain[i + 1].point if i + 1 < len(plain) else plain[i - 1].point
+        rounds = [area.round_and_on(lap.coords, wanted, before, after, pin.name or "the park", pin.id) for lap in laps]
+        if len(pins) == 1:
+            lists = [_instead(plain, pin.id, nodes) for nodes, _, _ in rounds]
+        else:
+            lists = [_instead(nodes, pin.id, rounds[0][0]) for nodes in lists]
+    return lists
+
+
+def _instead(nodes: list[Node], ref: str, laps: list[Node]) -> list[Node]:
+    """A place's own point gives way to the laps round it. The ride still ends where it did."""
+    i = next(i for i, n in enumerate(nodes) if n.ref == ref)
+    return [*nodes[:i], *laps, *nodes[i + 1 :]] if i + 1 < len(nodes) else [*nodes[:i], *laps]
+
+
+async def _laps(
+    roads: Roads, place: area.Area, wanted: area.Wanted, prefs: RoutePreferences, longest_m: float
+) -> list[Found]:
+    """The best few laps of a place that the roads have, clearly different from each other."""
+    tried = [f for f in await roads.rides([(r, prefs) for r in area.rings(place, wanted, longest_m, roads.ours)]) if f]
+    again = [(nodes, prefs) for f in tried if (cut := without_spurs(f))[1] > 0.04 * f.metres and (nodes := cut[0])]
+    if again and roads.ours:
+        tried += [f for f in await roads.rides(again) if f]
+    for lap in tried:
+        times = range(1, area.MAX_LAPS + 1) if wanted.aim else (1,)
+        miss = min(wanted.miss(k * lap.metres) for k in times)
+        measure(lap)
+        out = 1 - place.share_inside(lap.coords)
+        lap.cost = 4 * miss + 3 * lap.twice + 2.5 * out + 1.5 * lap.busy - 0.2 * min(1.0, lap.metres / place.lap_m)
+    return choose(tried, 3)
+
+
 def open_shapes(state: PlanState, target_m: float, seed: int, count: int) -> list[list[Node]]:
     """Rides with nowhere to be: loops, or one way, off in every direction."""
     start, turn = state.begins.point, seed % 360
@@ -278,9 +347,11 @@ def shaped(fixed: list[Node], extra_m: float, loop: bool) -> list[list[Node]]:
     legs = [haversine_m(*a.point, *b.point) for a, b in zip(fixed, fixed[1:], strict=False)]
     longest = sorted(range(len(legs)), key=lambda i: -legs[i])
     out: list[list[Node]] = []
-    if loop and len(fixed) == 3:
+    free = [i for i, (a, b) in enumerate(zip(fixed, fixed[1:], strict=False)) if not held(a, b)]
+    longest = [i for i in longest if i in free]
+    if loop and len(free) == 2:
         # There and back: one half pushed out, then the other, then both.
-        out += [bulge(fixed, leg, extra_m, side) for leg in (1, 0) for side in (1, -1)]
+        out += [bulge(fixed, leg, extra_m, side) for leg in reversed(free) for side in (1, -1)]
         out += [spread(fixed, extra_m, side) for side in (1, -1)]
     elif loop:
         outside = turned(fixed)
@@ -478,9 +549,27 @@ def measure(found: Found) -> Found:
     found.cycleway = cycleway_fraction(coords, details.get("road_class"), details.get("bike_network"), lanes)
     found.traffic = traffic_exposure(coords, details.get("road_class"), lanes)
     found.busy = _busy(coords, details.get("road_class"), lanes)
-    found.twice = ridden_twice(coords)
+    found.twice = ridden_twice(_once_round(found))
     found.climb_per_km = climb(coords) / max(found.metres / 1000, 0.1)
     return found
+
+
+def _once_round(found: Found) -> list[list[float]]:
+    """The line with one lap of each place on it: a second lap was asked for, and is no
+    road ridden twice. Notes how far each place was ridden round on the way."""
+    if not any(n.lap for n in found.nodes):
+        return found.coords
+    at, along = positions(found.coords, found.nodes), travelled(found.coords)
+    out, last = [], 0
+    found.around = {}
+    for ref in dict.fromkeys(n.ref for n in found.nodes if n.lap and n.ref):
+        laps = [(i, n.lap) for i, n in zip(at, found.nodes, strict=True) if n.ref == ref and n.lap]
+        found.around[str(ref)] = along[laps[-1][0]] - along[laps[0][0]]
+        again = next((i for i, lap in laps if lap == 2), None)
+        if again is not None:
+            out += found.coords[last:again]
+            last = laps[-1][0]
+    return [*out, *found.coords[last:]]
 
 
 def climb(coords: list[list[float]]) -> float:
@@ -536,6 +625,10 @@ def cost(
     total += 1.5 * max(0, wanted_stops - len(found.stops))
     total += 2.0 * sum(1 for a in state.avoid if on_road(found, a.name))
     total -= 0.25 * new_ground
+    # A ride that leaves the quest undone is no answer to it, however pretty.
+    total += sum((3.0 + 2.0 * (1 - d.progress)) if d.task.required else 0.4 for d in found.done if not d.met)
+    # Stopping to write is always possible, so it is what is left when no road will do it.
+    total += sum(1.5 for d in found.done if d.met and d.by_hand and d.task.required)
     if base is not None and base.unlike:
         total += 2.0 * max(0.0, similarity(found.coords, base.coords) - 0.4)
     elif base is not None:
@@ -588,27 +681,59 @@ def new_ground(coords: Iterable[Sequence[float]], known: dict[str, str]) -> floa
     return sum(known.get(c) not in ("VISITED", "EXPLORED") for c in cells) / max(1, len(cells))
 
 
+@dataclass
+class Scales:
+    """Measures rides and says what each is worth, the same way every time."""
+
+    state: PlanState
+    rider: Rider
+    target: float | None
+    base: Base | None
+    tasks: Sequence[goals.Task] = ()
+    floor: float = 0.0
+
+    def weigh(self, ride: Found, *, stops: bool = False) -> Found:
+        measure(ride)
+        if self.tasks:
+            line = goals.Line(ride.coords, self.rider.known)
+            ride.done = [goals.judge(task, line) for task in self.tasks]
+        return self.price(ride, stops=stops)
+
+    def price(self, ride: Found, *, stops: bool = False) -> Found:
+        state = self.state if stops else replace_stops(self.state)
+        new = new_ground(ride.coords, self.rider.known)
+        ride.cost = cost(ride, state, self.target, self.base, new, self.floor)
+        return ride
+
+
 async def search(
     engine: RoutingEngine,
     rider: Rider,
     state: PlanState,
     find_places: Any = None,
     base: Base | None = None,
+    tasks: Sequence[goals.Task] = (),
 ) -> Result:
     """`find_places(kind, centre, radius_m)` gives the places of a kind around a point."""
     if isinstance(engine, RegionalRouter):
         await engine.awake()
     roads = Roads(engine, rider, state)
-    fixed = musts(state)
-    somewhere = len(fixed) > (2 if state.is_loop else 1)
+    if roads.ours and (tasks or any(p.around for p in state.checkpoints)):
+        roads.cap += 60  # laps and tasks are tried on the roads before the ride is
+        if any(way.kind == goals.FORM for task in tasks for way in task.ways):
+            roads.cap += 200  # few outlines land on streets that make them: many are tried
     target = state.distanceKm * 1000 if state.distanceKm else None
     prefs = preferences(state, rider)
 
     with budget.plan_budget(roads.cap):
+        ways = await ways_round(roads, state, prefs, rider.comfortable_km * 1000)
+        fixed = ways[0]
+        somewhere = len(fixed) > (2 if state.is_loop else 1)
         floor, found = 0.0, []
         if somewhere:
+            harder = preferences(state, rider, 0.25)
             plain = await roads.rides(
-                [(fixed, prefs), (fixed, preferences(state, rider, 0.25))][: 2 if roads.ours else 1]
+                [(fixed, prefs), (fixed, harder), *((w, prefs) for w in ways[1:])][: 4 if roads.ours else 1]
             )
             found = [f for f in plain if f]
             if not found:
@@ -637,26 +762,31 @@ async def search(
             other = await _home_another_way(roads, fixed, prefs)
             if other is not None:
                 found += await settle(roads, [other], aim, floor, rounds=2)
+        scales = Scales(state, rider, target, base, tasks, floor)
         for ride in found:
-            measure(ride)
-            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known), floor)
+            scales.weigh(ride)
 
         kinds = {k for k, name in (("gravel", state.surface.gravel), ("trail", state.surface.offroad)) if name}
         if kinds and roads.ours and found and not beyond:
-            found += await _by_loose_ground(roads, state, rider, found, kinds, target, floor, base)
+            found += await _by_loose_ground(roads, scales, found, kinds)
+        if tasks and found:
+            found = await _do_tasks(roads, scales, fixed, found)
 
         short: dict[str, int] = {}
         if state.stops and find_places is not None and found:
-            found, short = await _add_stops(roads, state, rider, found, target, floor, base, find_places)
+            found, short = await _add_stops(roads, scales, found, find_places)
 
         options = choose(found, MAX_OPTIONS)
         if somewhere and target is None and len(options) < MAX_OPTIONS:
             # The best ride may be a long way round. Whoever just wants to get there may.
-            plain = min(found, key=lambda f: f.metres)
+            enough = [f for f in found if all(d.met or not d.task.required for d in f.done)]
+            plain = min(enough or found, key=lambda f: f.metres)
             if plain.metres < 0.8 * min(o.metres for o in options):
                 options.append(plain)
         if not roads.ours:
             options = await _with_details(roads, options)
+    for ride in options:
+        ride.new_tiles = goals.Line(ride.coords, rider.known).new_tiles
     return Result(options, target, roads.asked, short, floor)
 
 
@@ -675,32 +805,162 @@ async def _home_another_way(roads: Roads, fixed: list[Node], prefs: RoutePrefere
     return await roads.ride([*fixed[:-1], *held, fixed[-1]], prefs)
 
 
-async def _by_loose_ground(
-    roads: Roads,
-    state: PlanState,
-    rider: Rider,
-    found: list[Found],
-    kinds: set[str],
-    target: float | None,
-    floor: float,
-    base: Base | None,
-) -> list[Found]:
+async def _do_tasks(roads: Roads, scales: Scales, fixed: list[Node], found: list[Found]) -> list[Found]:
+    """Rides that do what the quest or the creature asks, where the ones found do not."""
+    known, prefs = scales.rider.known, preferences(scales.state, scales.rider)
+    kept, few = list(found), not roads.ours
+    lines: list[tuple[list[Node], RoutePreferences]] = [(fixed, prefs)]
+    for i, task in enumerate(scales.tasks):
+        if any(all(d.met and not d.by_hand for d in f.done[: i + 1]) for f in kept):
+            continue
+        seen = [f.coords for f in kept]
+        tried: list[Found] = []
+        # A shape is the dearest thing to find, so it is looked for when nothing else will do.
+        for way in sorted(task.ways, key=lambda w: w.kind == goals.FORM):
+            if way.kind == goals.NOTE:
+                continue
+            if way.kind == goals.FORM and any(f.done[i].met and not f.done[i].by_hand for f in tried):
+                continue
+            base_nodes = lines[0][0]
+            shapes: list[list[Node]] = []
+            if way.kind == goals.EDGE:
+                shapes = goals.round_the_edge(way, base_nodes)
+            elif way.kind == goals.CLIMB:
+                shapes = goals.up_and_down(way, base_nodes, seen)
+            elif way.kind == goals.FORM:
+                shapes = await _formed(roads, way, base_nodes, prefs, few)
+            else:
+                about = task.at or way.near or base_nodes[0].point
+                places = goals.spots(way, known, about, goals.on_roads(seen))
+                if places:
+                    shapes = goals.tours(base_nodes, places, goals.how_many(way), about, 2 if few else 5)
+            rides = [f for f in await roads.rides([(nodes, prefs) for nodes in shapes[: 3 if few else 8]]) if f]
+            trimmed = [(nodes, prefs) for f in rides if (nodes := _to_the_tile(f)) is not None]
+            rides += [f for f in await roads.rides(trimmed) if f] if roads.ours else []
+            if scales.target and roads.ours:
+                # A quest's own length still holds: what is left over goes on the open legs.
+                rides = await _to_length(roads, rides, scales.target, scales.state.is_loop, scales.floor)
+            tried += [scales.weigh(f) for f in rides]
+        kept += tried
+        doing = _doing(kept, i + 1)
+        if doing:
+            # The next task starts from the shortest ride that does the ones before it.
+            best = min(doing, key=lambda f: f.metres)
+            lines = [([n for n in best.nodes if n.role != SHAPE], best.prefs)]
+    doing = _doing(kept, len(scales.tasks))
+    if doing:
+        # The places alone are nearer than that, but they are not what was asked.
+        scales.floor = max(scales.floor, min(f.metres for f in doing))
+        for ride in kept:
+            scales.price(ride)
+    return kept
+
+
+def _doing(rides: list[Found], first: int) -> list[Found]:
+    """The rides that do the first tasks, by road where any of them does."""
+    doing = [f for f in rides if all(d.met or not d.task.required for d in f.done[:first])]
+    return [f for f in doing if not any(d.by_hand for d in f.done[:first])] or doing
+
+
+def _to_the_tile(found: Found) -> list[Node] | None:
+    """The same ride turning round once it is inside a tile, not at its very middle."""
+    at, along = positions(found.coords, found.nodes), travelled(found.coords)
+    nodes, moved = [], False
+    for node, index in zip(found.nodes, at, strict=True):
+        left, right = spur_base(found.coords, index)
+        if node.role == HOLD and not node.lap and along[right] - along[left] > 2 * SPUR_MIN_M:
+            turn = _inside_by(found.coords, along, left, index)
+            if turn is not None and along[index] - along[turn] > SPUR_MIN_M:
+                node, moved = replace(node, lat=found.coords[turn][1], lon=found.coords[turn][0]), True
+        nodes.append(node)
+    return nodes if moved else None
+
+
+def _inside_by(coords: list[list[float]], along: list[float], first: int, last: int) -> int | None:
+    from app.exploration.cells import cell_for
+
+    cell = cell_for(coords[last][1], coords[last][0], goals.RESOLUTION)
+    entered = next((i for i in range(first, last + 1) if cell_for(coords[i][1], coords[i][0], 9) == cell), None)
+    if entered is None:
+        return None
+    return next((i for i in range(entered, last + 1) if along[i] - along[entered] >= 1.5 * goals.WELL_INSIDE_M), None)
+
+
+async def _to_length(roads: Roads, rides: list[Found], target: float, loop: bool, floor: float) -> list[Found]:
+    short = [f for f in rides if f.metres < 0.94 * target]
+    if not short:
+        return rides
+    wider = [
+        (nodes, f.prefs)
+        for f in sorted(short, key=lambda f: f.metres)[:4]
+        for nodes in shaped(f.nodes, (target - f.metres) / WINDING, loop)[:2]
+    ]
+    more = [f for f in await roads.rides(wider) if f]
+    return rides + await settle(roads, more, target, max(floor, min(f.metres for f in short)), rounds=2)
+
+
+async def _formed(
+    roads: Roads, way: goals.Way, fixed: list[Node], prefs: RoutePreferences, few: bool
+) -> list[list[Node]]:
+    """`fixed` with a shape on the way: outlines tried on the roads by themselves, the
+    nearest ones tried again with their corners on other streets, and the ones that still
+    read as the shape once ridden put in whole."""
+    rng, pool = random.Random(roads.rider.seed), []
+    outlines = goals.forms(way, few)
+    for nudge in (None,) if few else (None, *goals.NUDGES_M):
+        if nudge is not None:
+            if time.monotonic() - roads.began > SHAPE_PATIENCE_S:
+                break
+            outlines = [goals.nudged(f.nodes, nudge, rng) for _, _, f in pool[:6] for _ in range(4)]
+        got = [f for f in await roads.rides([(nodes, prefs) for nodes in outlines]) if f]
+        scored = _by_miss(got, way)
+        cut = [nodes for _, _, f in scored[:8] if (short := without_spurs(f))[1] > 0 and (nodes := short[0])]
+        trimmed = [f for f in await roads.rides([(nodes, prefs) for nodes in cut]) if f]
+        pool = sorted([*pool, *scored, *_by_miss(trimmed, way)], key=lambda x: x[:2])[:12]
+        if pool and not pool[0][0]:
+            break
+    out = []
+    for missed, _, ride in pool[:3]:
+        if missed:
+            break
+        # By its own corners: more points on the line would each pull it a little out of shape.
+        points = [replace(n, role=HOLD, lap=1) for n in ride.nodes]
+        leg = min(
+            range(len(fixed) - 1),
+            key=lambda k: math.inf if held(fixed[k], fixed[k + 1]) else _extra(fixed[k], fixed[k + 1], points),
+        )
+        if ride.nodes[0].point == ride.nodes[-1].point:
+            # A closed shape is joined where it is nearest, and ridden all the way round.
+            first = min(range(len(points)), key=lambda k: haversine_m(*fixed[leg].point, *points[k].point))
+            points = [*points[first:-1], *points[: first + 1]]
+        out.append([*fixed[: leg + 1], *points, *fixed[leg + 1 :]])
+    return out
+
+
+def _by_miss(rides: list[Found], way: goals.Way) -> list[tuple[bool, float, Found]]:
+    """Whether each misses the shape and by how much, the nearest to it first."""
+    judged = [(*goals.form_miss(f.coords, way), f) for f in rides]
+    return sorted(((not made, miss, f) for made, miss, f in judged), key=lambda x: x[:2])
+
+
+def _extra(a: Node, b: Node, points: list[Node]) -> float:
+    return haversine_m(*a.point, *points[0].point) + haversine_m(*points[-1].point, *b.point)
+
+
+async def _by_loose_ground(roads: Roads, scales: Scales, found: list[Found], kinds: set[str]) -> list[Found]:
     """A router takes gravel it passes; it does not go looking. These rides go by way of the
     gravel the first ones came across, wherever in the plan's reach that was."""
-    prefs, out = preferences(state, rider, 0.25), []
+    prefs, out = preferences(scales.state, scales.rider, 0.25), []
     for turn in range(2):
         if turn and roads.tired:
             break
         known = stretches([*found, *out], kinds)
-        lines = _spread_out([*found, *out], 4 if floor > LONG_M else 8)
+        lines = _spread_out([*found, *out], 4 if scales.floor > LONG_M else 8)
         tries = [nodes for line in lines if (nodes := through(line.nodes, known))]
         rides = [f for f in await roads.rides([(nodes, prefs) for nodes in tries[: max(0, roads.left // 3)]]) if f]
         if rides:
-            rides = await settle(roads, rides, target, floor, rounds=2)
-        for ride in rides:
-            measure(ride)
-            ride.cost = cost(ride, replace_stops(state), target, base, new_ground(ride.coords, rider.known), floor)
-        out += rides
+            rides = await settle(roads, rides, scales.target, scales.floor, rounds=2)
+        out += [scales.weigh(ride) for ride in rides]
     return out
 
 
@@ -752,6 +1012,9 @@ def _tries(
 
 def _held(base: Base, fixed: list[Node], state: PlanState, target: float | None) -> list[list[Node]]:
     """The ride being talked about, with the plan's places in it as they are now."""
+    laps = [i for i, n in enumerate(fixed) if n.role == HOLD]
+    if laps:
+        return _held_round(base, fixed, laps[0], laps[-1])
     length = travelled(base.coords)[-1]
     clear = [n.point for n in fixed]
     out = []
@@ -769,16 +1032,29 @@ def _held(base: Base, fixed: list[Node], state: PlanState, target: float | None)
     return out
 
 
+def _held_round(base: Base, fixed: list[Node], first: int, last: int) -> list[list[Node]]:
+    """The same with a place ridden round: the way there and the way on are held to the
+    ride on screen, and the laps between them are the plan's own."""
+    coords = base.coords
+    there, _ = nearest_index(coords, fixed[first].point)
+    back, _ = nearest_index(coords[::-1], fixed[last].point)
+    on = max(there, len(coords) - 1 - back)
+
+    def piece(line: list[list[float]], nodes: list[Node]) -> list[Node]:
+        if len(line) < 2 or len(nodes) < 2:
+            return nodes
+        holds = along_line(line, max(600.0, travelled(line)[-1] / 5), [n.point for n in nodes])
+        frame = [nodes[0], *holds, nodes[-1]]
+        return insert_along(frame, line, nodes[1:-1]) if len(nodes) > 2 else frame
+
+    out, home = piece(coords[: there + 1], fixed[: first + 1]), piece(coords[on:], fixed[last:])
+    return [[*out[:-1], *fixed[first : last + 1], *home[1:]]]
+
+
 async def _add_stops(
-    roads: Roads,
-    state: PlanState,
-    rider: Rider,
-    found: list[Found],
-    target: float | None,
-    floor: float,
-    base: Base | None,
-    find_places: Any,
+    roads: Roads, scales: Scales, found: list[Found], find_places: Any
 ) -> tuple[list[Found], dict[str, int]]:
+    state, base, target = scales.state, scales.base, scales.target
     lines = _spread_out(found, 6 if roads.ours else 2)
     middle, reach = _around(lines)
     pool = {w.kind: await find_places(w.kind, middle, reach + 1500) for w in state.stops}
@@ -801,10 +1077,9 @@ async def _add_stops(
             ride.stops = stops
             out.append(ride)
     if target and roads.ours:
-        out = await settle(roads, out, target, floor, rounds=2)
+        out = await settle(roads, out, target, scales.floor, rounds=2)
     for ride in out:
-        measure(ride)
-        ride.cost = cost(ride, state, target, base, new_ground(ride.coords, rider.known), floor)
+        scales.weigh(ride, stops=True)
         ride.cost -= 0.0002 * sum(appeal(s) for s in ride.stops) / max(1, len(ride.stops))
     best = max((len(r.stops) for r in out), default=0)
     counts = {

@@ -113,7 +113,7 @@
       "searchRadiusMeters": 1000
     },
     "RUNE": {
-      "shapes": ["TRIANGLE", "SQUARE", "STAR", "LOOP", "ZIGZAG"],
+      "shapes": ["LOOP", "SQUARE", "TRIANGLE", "ZIGZAG"],
       "scoreThreshold": 0.22,
       "classThreshold": {"WIZARD": 0.3},
       "searchRadiusMeters": 1000,
@@ -121,7 +121,7 @@
       "maxLengthMeters": 4000
     },
     "CLIMB": {"gainMeters": {"1": 40, "2": 80, "3": 150}, "withinMeters": 2000, "classEase": {"WARRIOR": 0.75}},
-    "LORE": {"radiusMeters": 120, "requires": ["photo", "note"], "classRequires": {"SCRIBE": ["note"]}},
+    "LORE": {"radiusMeters": 120, "requires": ["note"]},
     "EXPLORE": {"cells": {"1": 3, "2": 5, "3": 8}, "withinMeters": 1500, "classEase": {"EXPLORER": -2}}
   }
 }

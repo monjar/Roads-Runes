@@ -27,6 +27,21 @@ def _pin_id() -> str:
     return uuid.uuid4().hex[:8]
 
 
+class Around(APIModel):
+    """How far to ride inside a place rather than through it ("20-30 km around the park").
+
+    With neither a distance nor laps it is once round, or as often as the plan's own
+    distance leaves room for.
+    """
+
+    km: float | None = Field(default=None, ge=0.5, le=200)
+    # The far end of a range; None when one distance was named.
+    kmMax: float | None = Field(default=None, ge=0.5, le=200)
+    laps: int | None = Field(default=None, ge=1, le=20)
+    # The place's edge, found when the plan is searched; empty when the map has none.
+    outline: list[Coordinate] | None = Field(default=None, max_length=80)
+
+
 class Pin(APIModel):
     """A place on the map: tapped, found by name, or an objective of a quest."""
 
@@ -37,6 +52,9 @@ class Pin(APIModel):
     # A quest's objective: it stays whatever the rider says, or the quest cannot be done.
     quest: bool = False
     radiusMeters: float | None = None
+    around: Around | None = None
+    # What it is on OpenStreetMap ("W51260440"), which is how its edge is found.
+    osm: str | None = Field(default=None, max_length=24)
 
     @property
     def point(self) -> tuple[float, float]:
@@ -94,6 +112,8 @@ class PlanState(APIModel):
     hills: float | None = Field(default=None, ge=0, le=1)
     scenic: float | None = Field(default=None, ge=0, le=1)
     avoid: list[Avoided] = Field(default_factory=list, max_length=8)
+    # The creature this ride is for: the rides found are ones that can defeat it.
+    quarryId: uuid.UUID | None = None
 
     @property
     def is_loop(self) -> bool:
@@ -124,3 +144,5 @@ class Question(APIModel):
     options: list[Pin] = Field(default_factory=list)
     # Where among the checkpoints it goes; None is last.
     position: int | None = None
+    # It was to be ridden round, not only through.
+    around: Around | None = None

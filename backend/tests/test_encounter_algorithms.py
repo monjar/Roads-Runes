@@ -58,7 +58,27 @@ def test_the_templates_have_their_corners():
     assert claims.corners(claims.rune_templates()["STAR"])[1] > 540
 
 
-@pytest.mark.parametrize("case", FIXTURE["cases"], ids=[c["name"] for c in FIXTURE["cases"]])
+NAMED = [c for c in FIXTURE["cases"] if "expected" in c]
+STREETS = [c for c in FIXTURE["cases"] if "asked" in c]
+
+
+@pytest.mark.parametrize("case", STREETS, ids=[c["name"] for c in STREETS])
+def test_a_shape_asked_for_is_what_a_player_would_call_it(case):
+    track = [tuple(p) for p in case["track"]]
+    got = {shape: claims.traced(track, tuple(FIXTURE["centre"]), shape) is not None for shape in case["asked"]}
+    assert got == case["asked"]
+
+
+@pytest.mark.parametrize("case", NAMED, ids=[c["name"] for c in NAMED])
+def test_the_shape_a_track_makes_is_found_when_asked_for(case):
+    track, centre = [tuple(p) for p in case["track"]], tuple(FIXTURE["centre"])
+    if case["expected"] is not None:
+        assert claims.traced(track, centre, case["expected"]) is not None
+    else:
+        assert not any(claims.traced(track, centre, shape) for shape in claims.RUNE_SHAPES)
+
+
+@pytest.mark.parametrize("case", NAMED, ids=[c["name"] for c in NAMED])
 def test_runes_are_read_from_tracks(case):
     track = [tuple(p) for p in case["track"]]
     match = claims.match_rune(track, tuple(FIXTURE["centre"]))

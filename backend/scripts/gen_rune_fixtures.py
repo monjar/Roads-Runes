@@ -102,6 +102,18 @@ def main() -> None:
         heading += rng.uniform(-35, 35)
         walk.append(walk[-1] + cmath.rect(15, math.radians(heading)))
     cases.append({"name": "random-walk", "expected": None, "track": [to_latlon(p) for p in walk]})
+    # What streets make, and whether it is what a player was asked for ("traced").
+    for name, corners_m, asked in (
+        ("round-a-block", [0, 450, 450 + 250j, 250j, 0], {"LOOP": True, "TRIANGLE": False}),
+        ("there-and-back", [0, 900, 900 + 20j, 20j], {"LOOP": False, "SQUARE": False}),
+        ("lopsided-triangle", [0, 700, 700 + 500j, 0], {"TRIANGLE": True, "LOOP": True, "SQUARE": False}),
+        ("round-a-small-square", [0, 100, 100 + 100j, 100j, 0], {"LOOP": False}),
+        ("an-l-not-closed", [0, 700, 700 + 500j], {"LOOP": False, "TRIANGLE": False}),
+    ):
+        path = [complex(p) for p in corners_m]
+        track = [a + (b - a) * k / 20 for a, b in zip(path, path[1:], strict=False) for k in range(20)] + [path[-1]]
+        track = [p + complex(-300 + rng.gauss(0, 3), -200 + rng.gauss(0, 3)) for p in track]
+        cases.append({"name": name, "asked": asked, "track": [to_latlon(p) for p in track]})
     OUT.write_text(json.dumps({"centre": list(CENTRE), "cases": cases}, indent=1) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 
