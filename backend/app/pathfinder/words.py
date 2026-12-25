@@ -525,7 +525,7 @@ def tell(
 
 NOTHING_TO_CHANGE = "Tell me what to change, like “shorter”, “a pub after the park” or “avoid main roads”."
 NO_READER = "I can't read messages right now. The buttons above still work."
-NOT_READ = "I didn't catch that. Try it in other words."
+NOT_READ = "I couldn't read that just now. Try again, or use the buttons above."
 NO_ANSWER = "The maps aren't answering right now. Your plan is kept, so try again in a minute."
 
 

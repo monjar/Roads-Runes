@@ -39,7 +39,7 @@ CLEARLY_NEARER = 2.5
 AT_HAND_M = 1500.0
 # What a place is called when its kind says more than its name: "Victoria station".
 KIND_WORDS = {
-    "station": {"station", "stop", "halt"},
+    "station": {"station", "stop", "halt", "train_station"},
     "pub": {"pub", "bar", "biergarten"},
     "cafe": {"cafe"},
     "park": {"park", "garden", "nature_reserve", "common"},
@@ -136,6 +136,8 @@ def fit(said: str, place: _Place) -> float:
         + (0.1 if exact else 0.0)
         - (0.2 if place.key == "highway" and own[-1] not in ROAD_WORDS else 0.0)
         - (0.1 if exact and _is_station(place) and "station" not in asked else 0.0)
+        # A fire station, a bus station or the station's car park is not the station.
+        - (0.3 if "station" in asked and place.key != "highway" and not _is_station(place) and not whole else 0.0)
     )
 
 
@@ -242,6 +244,10 @@ async def _nominatim(
     span = REACH_KM / 111.0
     box = f"{near[1] - span * 1.6},{near[0] + span},{near[1] + span * 1.6},{near[0] - span}"
     params = {"q": phrase, "format": "jsonv2", "limit": 10, "bounded": 1, "viewbox": box}
+    asked = [w for w in phrase.split() if SPELLED.get(w.lower(), w.lower()) != "station"]
+    if asked and len(asked) < len(phrase.split()):
+        # A station is called Richmond, not Richmond station, so it is asked for by its kind.
+        params["q"] = f"[railway station] {' '.join(asked)}"
     answer = await client.get(settings.nominatim_url, params=params)
     answer.raise_for_status()
     rows = answer.json()

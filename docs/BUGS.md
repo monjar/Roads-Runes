@@ -89,6 +89,7 @@ longer than 6.7 s.
 | P24 | Major | The planner opens before the phone knows where it is: "Can't find your location yet… or try again", and trying again never works | It looks again, and uses the place the map already shows | `testAFixThatComesLateIsUsed` | Fixed in 0.13 |
 | P25 | Minor | "Hampton Court" is a cycle path in Islington, being nearer than the palace | The palace | `test_the_place_people_mean` | Fixed in 0.13 |
 | P26 | Major | When the public map server is busy, a ride has no pub and says "the map shows none" | A second place to ask, and the truth when neither answers | `test_when_the_map_is_busy_the_place_search_is_asked`, `test_a_map_that_did_not_answer_is_not_said_to_be_empty` | Fixed in 0.13 |
+| P27 | Minor | With Claude out of reach the planner says "I didn't catch that. Try it in other words" | That it couldn't read just now, and that the buttons work | Seen when the account ran out of credit | Fixed in 0.13 |
 
 ## Quests and chests
 

@@ -87,8 +87,9 @@ private struct PathfinderScreen: View {
             routeColor: LookStyle.routeColor(container.session.inventory),
             emphasis: .cycling,
             onMarkerTap: tapped,
-            onOptionTap: { id in
-                guard model.picking == nil, let id = UUID(uuidString: id) else { return }
+            // While a place is being picked, a tap on a ride's line is a tap on the map there.
+            onOptionTap: model.picking != nil ? nil : { id in
+                guard let id = UUID(uuidString: id) else { return }
                 withAnimation(.snappy) { model.choose(id) }
             },
             onMarkerMoved: { marker, place in Task { await model.move(pin: marker.id, to: place) } },

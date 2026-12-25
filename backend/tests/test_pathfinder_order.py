@@ -456,6 +456,15 @@ async def test_what_is_left_out_is_on_the_card_too(explorer_client, heard, monke
         ),
         ("Abbey Road", [("Abbey Road", "highway", "secondary", 9), ("Abbey Road", "railway", "station", 7)], "Abbey Road"),
         ("Elm station", [("Elm Station", "railway", "station", 9), ("Elm Station Parking", "amenity", "parking", 8.9)], "Elm Station"),
+        (
+            "Richmond station",
+            [
+                ("Richmond Fire Station", "amenity", "fire_station", 19),
+                ("Richmond Station Parking", "amenity", "parking", 20),
+                ("Richmond", "railway", "station", 20.4),
+            ],
+            "Richmond",
+        ),
         ("Greenwich", [("Greenwich", "place", "suburb", 3), ("Greenwich Palace", "historic", "palace", 2)], "Greenwich"),
     ],
 )  # fmt: skip
