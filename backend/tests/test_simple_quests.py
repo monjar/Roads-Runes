@@ -16,6 +16,7 @@ from app.quests import generator
 from app.quests.models import QuestInstance
 from app.quests.pay import quest_pay
 from app.quests.templates import ANY_CLASS, all_templates, templates_for
+from app.routing.service import TOO_FAR
 from app.world_objects import service as world_objects
 from app.world_objects.models import WorldObject
 from tests.test_class_quests import context
@@ -293,6 +294,22 @@ def test_no_quest_is_far_beyond_what_the_rider_is_comfortable_with():
                         template["id"],
                         quest.recommended_distance_km,
                     )
+
+
+async def test_far_too_long_is_a_board_quest_nobody_took_at_1_8_times_comfortable(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.routing import service as routing
+
+    monkeypatch.setattr(routing, "TOO_FAR", TOO_FAR)
+
+    def left(km: float, status: str = "AVAILABLE", story: str | None = None, rewards: dict | None = None) -> bool:
+        rewards = {"scale": {"comfortableKm": 25}} if rewards is None else rewards
+        quest = SimpleNamespace(status=status, story_quest_id=story, rewards=rewards)
+        return routing._too_far(quest, SimpleNamespace(distance_meters=km * 1000))
+
+    assert not left(44.9) and left(45.1)
+    assert not left(83, status="ACCEPTED") and not left(83, story="a step") and not left(83, rewards={})
 
 
 async def test_a_quest_whose_road_is_far_too_long_is_swapped_before_it_is_seen(explorer_client, monkeypatch):
