@@ -315,6 +315,8 @@ struct InkPillButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(selected ? Theme.Colors.ink : Theme.Colors.surface, in: Capsule())
+            // On a card of its own colour it read as plain text (docs/BUGS.md, A9).
+            .overlay(Capsule().stroke(Theme.Colors.ink.opacity(selected ? 0 : 0.22), lineWidth: 1))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
             .dimmedWhenDisabled()

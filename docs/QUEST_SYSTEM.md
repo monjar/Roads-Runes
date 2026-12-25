@@ -8,7 +8,7 @@
 
 * **Template** (`backend/app/quests/config/templates.json`) – class, type,
   minimum class level, weight, objective rules and objective specs, narrative
-  variants. 13 Explorer templates plus one each for Wizard/Warrior/Scribe.
+  variants, and `summary`, the sentence the quest is told in.
 * **QuestInstance** – a template instantiated for one user, with concrete
   objectives, difficulty, XP, expiry (14 days, or when the chest or monster it
   points at expires) and a status. Its origin is where the player last was when
@@ -36,6 +36,20 @@ the Watch's "Start quest" then follow it.
 Rewards stay the quest's own. The long way and new ground add a small bonus,
 paid only when the journey did what the way promised (`ways.json`).
 
+## How it is told and started (0.11.0)
+
+A quest is one plain sentence, how far it is and what it pays: "Ride to the water
+at Connaught Passage · 29.7 km · 57 coins". The sentence is `narrative.summary`,
+written with the template (`summary` in `templates.json`); a quest from before
+0.11.0 is told by its first required objective. The title is a small line above,
+and the story is read behind a tap.
+
+There is one button, **Start quest**. It takes the quest up if it is new and rides
+the route on its page. **Change route** opens the Pathfinder on that route.
+
+The Quests tab (`QuestBoard` in RoadsAndRunesCore) shows the quest in hand, up to
+three new ones and one story step, each quest once. The rest is under **More**.
+
 ## State machine
 
 ```
@@ -61,8 +75,11 @@ with the Trail Sense ability), unlocked templates from abilities, seed.
 
 Stage 1 (`generator.py`, deterministic):
 
-1. Filter templates by class, level and ability unlocks; weight by template
-   weight, down-weight recently completed templates. **A template the rider
+1. Filter templates by class, level and ability unlocks, and weight them.
+   Another class's template marked `"open": true` is lent to everyone, a little
+   less often. **Nothing comes back too soon** (0.11.0): a kind rests 14 days and a
+   place 30, counted from when the quest was offered, finished or not. If fewer than
+   two are left for the board, the longest-rested come back first. **A template the rider
    already has open is never dealt again**: a board holds one quest per
    template, and asking for more than there are templates returns fewer, then
    none. (It used to fall back to generating without that exclusion "rather
@@ -71,7 +88,7 @@ Stage 1 (`generator.py`, deterministic):
    tidies any such repeats an older server left — the nearer copy stays.)
 2. For each pick, `instantiate()` resolves rules:
    * `distanceKm` / `newTerritoryKm` / `elevationMeters` ranges scaled by
-     the rider's comfortable distance (0.5×–2×);
+     the rider's comfortable distance, and never past 1.5× of it;
    * `poiCategory` (+ `poiTagAny`, `requireUnexplored`, `requiresGravel`) →
      choose a POI in the distance band; missing POI → template skipped;
    * `regionCount` → unexplored cells at random bearings/distances, or
@@ -82,9 +99,9 @@ Stage 1 (`generator.py`, deterministic):
      template whose narrative promised "one straight idea").
 3. Objectives get coordinates (POI, cell centre with a 250 m radius, or the
    origin for RETURN_TO_START) and targets.
-4. Difficulty = distance vs comfortable distance (EASY < 0.7×, MODERATE
-   < 1.15×, HARD < 1.7×, else EPIC), nudged by elevation. Base XP comes from
-   `xp_rules.json` `questBase[difficulty]`.
+4. Difficulty, XP and coins come from the distance as a share of what is
+   comfortable (`quests/pay.py`): farther pays more, and a steep quest a little
+   more again.
 5. A second pass re-rolls region templates with new seeds if sparse POI data
    left fewer than the requested count.
 6. The board is the class's and everyone's: one class quest and one open
@@ -94,6 +111,11 @@ Stage 1 (`generator.py`, deterministic):
 Stage 2 (`narrative.py`): if `llm_narrative` is on, Claude rewrites title,
 hook and completion text from the facts. Objectives and coordinates are never
 touched. Any failure falls back to the template narrative.
+
+Then the board draws each quest's route, and the route has the last word
+(`settle_quest_routes`, `fit_goals`): the distance and pay become the route's, a goal
+larger than its route can give comes down to it, in every sentence that says it, and a
+quest whose road turned out 1.8 times too long is swapped before it is seen.
 
 After persisting, target cells/POIs are marked `DISCOVERED` on the user's map
 so the fog shows where to go.
@@ -197,5 +219,5 @@ an exact point.
 
 Add an entry to `templates.json` with an existing objective type set; unit
 tests assert every objective type is known. Keep `minLevel` honest and add a
-narrative variant or two. If the template needs new rules, extend
+narrative variant or two, and a plain `summary`. If the template needs new rules, extend
 `instantiate()` and the post-ride `evaluate_objectives()` together.

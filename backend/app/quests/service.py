@@ -183,7 +183,8 @@ async def list_quests(
     if status:
         stmt = stmt.where(QuestInstance.status == status)
     stmt = stmt.order_by(QuestInstance.created_at.desc()).limit(limit * 3)
-    rows = list((await db.execute(stmt)).scalars())
+    # One that left the board before anyone saw it (`settle_quest_routes`) was never on it.
+    rows = [r for r in (await db.execute(stmt)).scalars() if not (r.narrative or {}).get("unseen")]
     if latitude is not None and longitude is not None:
         rows = [
             r
@@ -237,6 +238,25 @@ async def _resting(
             if isinstance(to, dict):
                 places.append((float(to["latitude"]), float(to["longitude"])))
     return kinds, places, tiles
+
+
+async def _too_far_today(db: AsyncSession, user_id: uuid.UUID, latitude: float, longitude: float) -> set[str]:
+    """Kinds of quest dropped unseen near here in the last day (`settle_quest_routes`)."""
+    rows = (
+        await db.execute(
+            select(QuestInstance).where(
+                QuestInstance.user_id == user_id,
+                QuestInstance.status == "EXPIRED",
+                QuestInstance.created_at >= utcnow() - timedelta(days=1),
+            )
+        )
+    ).scalars()
+    return {
+        q.template_id
+        for q in rows
+        if (q.narrative or {}).get("unseen")
+        and haversine_m(latitude, longitude, q.latitude, q.longitude) <= REST_NEARBY_M
+    }
 
 
 def _among(latitude: float, longitude: float, places: list[tuple[float, float]]) -> bool:
@@ -449,11 +469,13 @@ async def generate_quests(
     # and counting its template as "already dealt" would retire that template from
     # the ordinary board for as long as the arc waits.
     open_templates = {template for (template, _, story_id) in existing if story_id is None}
+    # Nor one whose road here was just found far too long: it would be again.
+    off_board = open_templates | await _too_far_today(db, user.id, latitude, longitude)
     try:
         generated = generate(
             ctx,
             count,
-            exclude_template_ids=open_templates,
+            exclude_template_ids=off_board,
             only_any=only_any,
             board_classes={character_class for (_, character_class, _story) in existing},
             at_least=at_least,
@@ -465,7 +487,7 @@ async def generate_quests(
     # back to generating without the exclusions "rather than returning nothing",
     # and a rider who had been offered every template got the whole board again:
     # The Old Stones twice, a street apart. A full board is full.
-    generated = [g for g in generated if g.template_id not in open_templates]
+    generated = [g for g in generated if g.template_id not in off_board]
     now = utcnow()
     quests: list[QuestInstance] = []
     if settings.flags.get("llm_narrative"):

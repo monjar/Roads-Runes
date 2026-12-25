@@ -50,10 +50,12 @@ struct DistrictRow: View {
             PercentRing(percent: district.percent, tiles: district.exploredTiles, size: 46, yours: district.yours)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(district.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(1)
+                    Text(district.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink).lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     if district.yours { YoursBadge() }
                 }
-                Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
+                Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
             Spacer(minLength: 6)
             if district.yours {

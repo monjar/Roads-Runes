@@ -1,16 +1,17 @@
 # Screens
 
-## As built (0.9.2)
+## As built (0.11.0)
 
 Captured on the iPhone 17 Pro simulator (iOS 26.5) on 2026-10-19 against the
 local backend: a new Explorer in Rotherhithe, from choosing a class through a
-quest's route, a short simulated ride and its reckoning, to the Journal. They
-live in `docs/screenshots/app/` at half the device resolution.
+quest's route, a short simulated ride and its reckoning, to the Journal. World,
+Quests, Quest detail and Character were taken again on 2026-12-25 for 0.11.0.
+They live in `docs/screenshots/app/` at half the device resolution.
 
 | Choose your class | World | Quests | Quest detail |
 |---|---|---|---|
 | ![Choose your class](screenshots/app/01-choose-class.png) | ![World](screenshots/app/02-world.png) | ![Quests](screenshots/app/03-quests.png) | ![Quest detail](screenshots/app/04-quest-detail.png) |
-| The name, then the four trades; any class can take any quest. | Ride anywhere beside Plan a ride, place shortcuts, the fog's dashed edges, chests, creatures and mysteries on the map; Next up and the streak above the tabs. | Your own journey, a sealed quest by time, the week's notice, today's bounty, rune rides, then quests nearby. | The quest's fixed route through its stops, the notice that posted it, the objective and the journey facts before Start quest. |
+| The name, then the four trades; any class can take any quest. | Ride anywhere beside Plan a ride, place shortcuts, and quests, chests and creatures on the map; Next up and the streak above the tabs. | The quest in hand with its one Start button, a story step, up to three new quests, each in one sentence with its distance and coins. The rest is under More. | The route through its stops, what the quest asks, how far, how long and what it pays, then Start quest. The story is a tap away. |
 
 | Quest route | On the ride | Journey's end | Journal |
 |---|---|---|---|
@@ -20,7 +21,7 @@ live in `docs/screenshots/app/` at half the device resolution.
 | Character | Ride anywhere | Reporting a problem | The report |
 |---|---|---|---|
 | ![Character](screenshots/app/09-character.png) | ![Ride anywhere](screenshots/app/10-ride-anywhere.png) | ![The Snitch tab](screenshots/app/11-qa-tab.png) | ![The report sheet](screenshots/app/12-qa-report.png) |
-| Class level and title, the two XP bars, what the rider has explored, found and finished, and the skills still to learn. | The card Ride anywhere opens: no route, and everything on the way counts. | Test builds only (Snitch, `docs/QA.md`): the terracotta tab on the right edge, and the card a new install shows once. | Pulled left, the tab opens the sheet: Bug, Idea or Other, what happened, the screenshot and the last seconds of video. |
+| Class, title and one level bar, then a row for each thing: skills, runes, gear, the stall, titles and deeds, and the rider's own profile and friends. | The card Ride anywhere opens: no route, and everything on the way counts. | Test builds only (Snitch, `docs/QA.md`): the terracotta tab on the right edge, and the card a new install shows once. | Pulled left, the tab opens the sheet: Bug, Idea or Other, what happened, the screenshot and the last seconds of video. |
 
 The Watch has not been captured yet; its screens below are still the design
 renders.
@@ -113,7 +114,8 @@ of events (`RideEvent`, in `RoadsAndRunesCore`) feeds the chimes, the voice, the
 - Off route (4c): the instruction card changes voice, not colour alone; one haptic, no dialog.
 - Paused (8d): the stats pill becomes the paused card; Resume is the big sage pill, End sits beside it.
 - Route cannot be generated (8f): the planner shows the server's message and keeps the request editable.
-- Your own adventure (1a without a quest): the dashed "Ride somewhere new" card on the Quests tab, or the terracotta button on the World, opens the planner with no quest; "Ride here" on a place opens it with that destination (A → B, no distance slider). The ride is named from the request or "Ride to <place>", and the Journal and summary show that name instead of "Free ride".
+- Your own adventure (1a without a quest): the terracotta **Plan a ride** button on the World, or the dashed card under More on the Quests tab, opens the planner with no quest; "Ride here" on a place opens it with that destination (A → B, no distance slider). The ride is named from the request or "Ride to <place>", and the Journal and summary show that name instead of "Free ride".
+- Simpler quests (0.11.0), where the app now differs from the designs below: a quest is headed by its sentence, with its title as a small line above and its story behind **Read story**; one **Start quest** rides the route shown, and **Change route** opens the Pathfinder. Character has one level bar, and Skills and the riding profile have pages of their own. The World shows quests, chests and creatures until **Show everything** is on, in the map's layers or its legend.
 - Ride anywhere (0.9.2, flag `ride_anywhere`): on the World tab, a cream pill with a terracotta edge, **Ride anywhere** (Run / Walk anywhere for the rider's activity), sits to the left of the terracotta **Plan a ride**. It opens a small card (the quick-start sheet at 300 pt): the button's name as the title, "No route. Every chest, creature and place on the way counts.", and **Start ride**. The same card opens from Siri ("Ride anywhere with Roads & Runes") and from `roadsandrunes://quickstart?kind=roam`. The ride screen is the free-ride screen ("Free ride", "Every new road counts.") with the world drawn round the rider and refreshed as they go. Journey's end adds "Also finished: <quest>" with a scroll mark when the journey met an accepted quest's goal.
 - A journey left standing (0.9.2): after 20 minutes without moving 50 m, an ink card under the top card asks "Still out? End ride or keep going." with **End ride** (terracotta) and **Keep going** (cream); again at an hour. Moving takes it away. A Ride anywhere left two hours ends itself at the last time it moved.
 - Garmin (`docs/GARMIN.md`, step 2): **Send to Garmin** under the chosen route in the planner and on a quick start's route card (never for a sealed quest's route, never mid-ride), and **Save for Garmin** beside Share card on Journey's end and on a journey's page in the Journal. Each opens one small sheet that downloads the FIT file with the rider's token, gives the steps into Garmin Connect, then offers Share file. The Journal's **Export GPX** opens the same sheet for a GPX file, so other apps get the file itself, not a link they can't open.

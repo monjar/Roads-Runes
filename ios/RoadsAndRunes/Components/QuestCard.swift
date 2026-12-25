@@ -18,7 +18,7 @@ struct QuestCard: View {
                 Text(quest.sentence)
                     .font(compact ? Theme.Typography.cardTitle : Theme.Typography.voice(17, relativeTo: .title3))
                     .foregroundStyle(Theme.Colors.ink)
-                    .lineLimit(3)
+                    .lineLimit(5)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(facts).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted).lineLimit(1)
                 if let reward = quest.rewards.rewardItems.first {

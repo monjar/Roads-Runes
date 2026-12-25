@@ -75,6 +75,11 @@ struct CharacterView: View {
                     }
                 }
             }
+            // The class's colour behind the clock, so scrolled rows do not show through it.
+            .overlay(alignment: .top) {
+                ClassStyle.color(model?.character?.characterClass ?? .explorer)
+                    .ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false)
+            }
             // Settings where a phone keeps them: a gear at the top, not the bottom of a long sheet.
             .overlay(alignment: .topTrailing) {
                 NavigationLink { SettingsView() } label: {

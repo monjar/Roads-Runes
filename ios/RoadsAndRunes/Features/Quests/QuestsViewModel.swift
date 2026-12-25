@@ -288,8 +288,9 @@ final class QuestDetailModel {
         }
     }
 
+    /// How far off an objective is. Coming home has none: the start is next to the rider until they leave.
     func distance(to objective: Objective) -> Double? {
-        guard let position, let target = objective.coordinate else { return nil }
+        guard objective.objectiveType != .returnToStart, let position, let target = objective.coordinate else { return nil }
         return GeoMath.distance(position, target)
     }
 }

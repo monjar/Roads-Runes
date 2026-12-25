@@ -16,9 +16,10 @@ of what it earned. Rides, runs and walks all count. The world is in
 
 ## Screens
 
-Version 0.9.2 on the iPhone 17 Pro simulator, played by a new Explorer in
-Rotherhithe against the local backend, from choosing a class to the first
-journey's entry in the Journal.
+The iPhone 17 Pro simulator, played by a new Explorer in Rotherhithe against
+the local backend, from choosing a class to the first journey's entry in the
+Journal. World, Quests, Quest detail and Character are 0.11.0; the rest are
+0.9.2.
 
 | Choose your class | World | Quests | Quest detail |
 |---|---|---|---|
@@ -158,8 +159,8 @@ riding, not building.
 | 0.9.2 Ride anywhere | A journey with no route, "to X and back" as a real loop, route cards that differ, `/admin` |
 | 0.9.3 No ride lost | A ride is kept whatever happens to the signal, the app or the phone, and what the bug hunt found ([docs/BUGS.md](docs/BUGS.md)) |
 | 0.10.0 The Pathfinder | A ride from any mix of wishes, one to four to choose from, changed by talking; our own router |
-| 0.11.0 Simpler quests and chests | Next |
-| 1.0 The long way round | After that |
+| 0.11.0 Simpler quests and chests | Nothing comes back too soon, a quest is one sentence with one Start, a quieter map, one level |
+| 1.0 The long way round | Next |
 
 TestFlight builds still leave out the widgets, the Live Activity and the
 Watch complication until their App IDs carry the app group (`ios/README.md`).

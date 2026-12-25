@@ -412,7 +412,8 @@ aside, and the player's purse pays 50 coins only if something comes.
   "templateId": "EXPLORER_NEW_TERRITORY",
   "title": "Beyond the Water",
   "description": "...",
-  "narrative": {"hook": "...", "completion": "...",
+  "narrative": {"summary": "Ride to Old Station on 5 km of new roads",
+                "hook": "...", "completion": "...",
                 "poster": {"castId": "nell-foss", "name": "Nell Foss", "line": "By the pond. Not there at lamp-lighting."}},
   "difficulty": "EASY|MODERATE|HARD|EPIC",
   "recommendedDistanceKm": 28,
@@ -423,7 +424,7 @@ aside, and the player's purse pays 50 coins only if something comes.
   "storyQuestId": null,
   "origin": {"latitude": 51.49, "longitude": -0.04},
   "objectives": [Objective],
-  "rewards": {"xp": 350, "items": [], "titles": []},
+  "rewards": {"xp": 350, "ac": 60, "items": [], "titles": []},
   "suggestedRouteId": null,
   "acceptedAt": null, "startedAt": null, "completedAt": null
 }
@@ -467,7 +468,9 @@ quest still passes the place, but the app cannot name or pin it, and neither the
 story nor the model is told its name. The app renders such an objective as "hidden".
 
 Every notice carries `narrative.poster` (0.6.2, optional): who put it up and one of their
-lines, picked by seed and attached after the story is written. `narrative.completion` is
+lines, picked by seed and attached after the story is written. `narrative.summary` (0.11.0) is
+what the quest asks in one plain sentence, always sent; an app from before it shows `hook`.
+`rewards.ac` is what it pays in coins, always sent since 0.11.0. `narrative.completion` is
 an authored line for every template and every story step.
 
 - `GET /quests?latitude&longitude&status=AVAILABLE&limit` → paginated. If the

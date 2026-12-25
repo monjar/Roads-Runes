@@ -2819,7 +2819,7 @@ async def settle_quest_routes(
     quests: list[QuestInstance],
     *,
     origin: Coordinate | None = None,
-    limit: int = 5,
+    limit: int = 8,
 ) -> int:
     """Routes the quests in hand that have no route from about here yet, so their
     distance is real before the rider ever sees it. A quest that cannot be routed

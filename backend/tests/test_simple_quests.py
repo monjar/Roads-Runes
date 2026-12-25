@@ -313,11 +313,26 @@ async def test_a_quest_whose_road_is_far_too_long_is_swapped_before_it_is_seen(e
     board = [q for q in await deal(c) if not q["storyQuestId"]]
     assert turned_away and len(board) >= 3
     assert all(q["status"] == "AVAILABLE" for q in board)
-    # Never seen, so its kind does not rest: it may be dealt again at once.
+    # Nor on the whole list, today or the next time it is asked for.
+    for _ in range(2):
+        everything = (await c.get("/quests", params=HERE)).json()["items"]
+        assert "EXPIRED" not in {q["status"] for q in everything}
+    # Never seen, so its kind does not rest for two weeks, only until tomorrow: the
+    # same quest used to be drawn in its own place, and leave the board one short.
+    assert turned_away[0] not in {q["templateId"] for q in board}
     async with get_session_factory()() as db:
-        gone = next(q for q in (await db.execute(select(QuestInstance))).scalars() if q.status == "EXPIRED")
         from app.quests.service import _resting
 
-        if sum(q["templateId"] == gone.template_id for q in board) == 0:
-            kinds, _, _ = await _resting(db, gone.user_id, *ORIGIN)
-            assert gone.template_id not in kinds
+        gone = next(q for q in (await db.execute(select(QuestInstance))).scalars() if q.status == "EXPIRED")
+        kinds, _, _ = await _resting(db, gone.user_id, *ORIGIN)
+        assert gone.template_id not in kinds
+
+
+async def test_every_quest_on_the_board_has_its_route_before_it_is_shown(explorer_client):
+    """The sixth used to be listed with its first guess: "Climb 450 m" on a road that climbs 103."""
+    await seed_discoveries()
+    r = await explorer_client.post("/quests/generate", json={**HERE, "count": 6})
+    assert r.status_code == 200, r.text
+    board = await deal(explorer_client)
+    assert len(board) >= 6
+    assert [q["title"] for q in board if q["suggestedRouteId"] is None] == []

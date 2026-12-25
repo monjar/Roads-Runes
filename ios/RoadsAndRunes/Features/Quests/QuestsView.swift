@@ -228,14 +228,17 @@ struct QuestDetailView: View {
                         HStack {
                             IconCircleButton(symbol: "chevron.left") { dismiss() }.accessibilityLabel("Back").accessibilityIdentifier("quest.back")
                             Spacer()
-                            HStack(spacing: 8) {
-                                ClassEmblem(characterClass: quest.characterClass, size: 22)
-                                Eyebrow(text: "\(ClassStyle.name(quest.characterClass)) quest", color: Theme.Colors.cream)
+                            // Only for a class's own quest: "Open quest" on anyone's read like a button.
+                            if quest.characterClass != .any {
+                                HStack(spacing: 8) {
+                                    ClassEmblem(characterClass: quest.characterClass, size: 22)
+                                    Eyebrow(text: "\(ClassStyle.name(quest.characterClass)) quest", color: Theme.Colors.cream)
+                                }
+                                .foregroundStyle(Theme.Colors.cream)
+                                .padding(.horizontal, 14)
+                                .frame(height: 40)
+                                .background(ClassStyle.color(quest.characterClass), in: Capsule())
                             }
-                            .foregroundStyle(Theme.Colors.cream)
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .background(ClassStyle.color(quest.characterClass), in: Capsule())
                         }
                         .padding(.horizontal, 16)
                         // The scroll view runs under the status bar; keep the controls below it.

@@ -40,6 +40,10 @@ final class ScreenWalkUITests: RiderUITestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.4)).press(forDuration: 1.2)
         pause(2)
         snap("dropped pin")
+        // The pin's card, then the search still open behind it.
+        tap("Close")
+        tap("Close")
+        if tap("world.plan") { planner("custom") }
 
         tapTab("Quests")
         _ = app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 60)
@@ -53,15 +57,6 @@ final class ScreenWalkUITests: RiderUITestCase {
         }
         if tap("quests.findMore") { pause(6); pages("quests, more found", 3) }
         if tap("quests.more") { pause(1); pages("quests more", 6); tap("questsMore.back") }
-        tapTab("World")
-        if tap("world.plan") { planner("custom") }
-        if tap("world.legend") {
-            pages("legend", 3)
-            if app.switches["legend.showEverything"].firstMatch.exists { app.switches["legend.showEverything"].switches.firstMatch.tap() }
-            tap("legend.done")
-            pause(2)
-            snap("world with everything")
-        }
     }
 
     func testBJournalAndCharacter() throws {
@@ -193,6 +188,45 @@ final class ScreenWalkUITests: RiderUITestCase {
         tapTab("Journal")
         pause(4)
         snap("journal")
+    }
+
+    /// The World as it opens, and with every mark on it.
+    func testHEveryMark() throws {
+        // The switch is kept on the phone: start with it off, whatever the last run left.
+        app.launchArguments += ["-showEverything", "NO"]
+        enter()
+        snap("quests, chests and creatures")
+        guard tap("world.legend") else { return }
+        let everything = app.switches["legend.showEverything"].firstMatch
+        for _ in 0..<6 where !(everything.exists && everything.isHittable) { app.swipeUp() }
+        everything.switches.firstMatch.tap()
+        XCTAssertEqual(everything.value as? String, "1", "Show everything did not turn on")
+        tap("legend.done")
+        pause(3)
+        snap("every mark")
+    }
+
+    /// A quest from its page to the ride and back: the card of the quest in hand.
+    func testGQuestInHand() throws {
+        enter()
+        tapTab("Quests")
+        guard tap("questRow", 60), tap("quest.start", 40) else { return }
+        allowSystemAlertIfShown()
+        guard app.buttons["ride.pause"].waitForExistence(timeout: 60) else { missed.append("ride screen"); snap("no ride"); return }
+        snap("riding the quest")
+        ride(steps: 8, north: 0.0002, east: 0.0001)
+        endAndSave()
+        _ = app.buttons["summary.collect"].waitForExistence(timeout: 60)
+        pages("summary", 3)
+        tap("summary.collect")
+        pause(4)
+        snap("quest in hand")
+        tap("quest.back")
+        pause(2)
+        snap("quests with one in hand")
+        tapTab("World")
+        pause(2)
+        snap("world with a quest")
     }
 
     /// Location turned off for the app, before the run:
