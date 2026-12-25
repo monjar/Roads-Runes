@@ -58,6 +58,9 @@ DATABASE_URL=$TEST_DATABASE_URL pytest
 ruff check . && ruff format --check .
 ```
 
+How well the Pathfinder understands riders is asked of the real Claude, by hand and never in CI:
+`pytest evals -q --tb=no` ([evals/README.md](evals/README.md)).
+
 `tests/test_first_playable_journey.py` drives the whole spec §96 journey
 through the HTTP API.
 
@@ -91,6 +94,7 @@ app/
                 (off until ADMIN_TOKEN is set; ../infra/README.md)
   api/v1/       router assembly
 alembic/        migrations (PostGIS columns + indexes live here)
+evals/          the prompt suite: real sentences, asked of the real Claude, by hand
 scripts/        gen_levels.py, seed_discoveries.py, seed_dev.py, eval_requests.py,
                 gen_rune_fixtures.py, play_report.py
 ```

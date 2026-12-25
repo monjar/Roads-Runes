@@ -1,6 +1,6 @@
 """The Pathfinder (0.10.0): plans where every input is optional, and changes to them by
 talking. The roads are the synthetic router's and Claude's reading is scripted; what the
-real ones do is scripts/pathfinder_benchmark.py's and scripts/eval_chat.py's to say."""
+real ones do is scripts/pathfinder_benchmark.py's and the prompt suite's (evals/) to say."""
 
 from __future__ import annotations
 
