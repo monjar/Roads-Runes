@@ -1,4 +1,5 @@
 import AuthenticationServices
+import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
@@ -38,9 +39,80 @@ struct OnboardingFlow: View {
                     }
                 }
             }
-            .background(Theme.Colors.cream.ignoresSafeArea())
+            .pageGround()
             .toolbar(.hidden, for: .navigationBar)
         }
+    }
+}
+
+/// One question of the way in: what is asked, the answers, and Continue at the foot.
+struct OnboardingPage<Content: View, Actions: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                PageTitle(title: title, detail: detail, back: false).padding(.bottom, 6)
+                content()
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 36)
+            .padding(.bottom, 24)
+        }
+        .statusBarBacking()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 6, content: actions)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
+                .pageActionBacking()
+        }
+    }
+}
+
+/// The one drawing on a page that only says something: a coin, a lamp-lit icon, a playing piece.
+struct PlatePicture: View {
+    let icon: GameIcon
+    var size: CGFloat = 176
+
+    var body: some View {
+        Group {
+            switch Skin.current {
+            case .today:
+                IconShape(icon).fill(Theme.Colors.ink).padding(size * 0.22)
+                    .background(Circle().fill(Theme.Colors.surface))
+                    .overlay(Circle().strokeBorder(Theme.Colors.ink, lineWidth: 1.5))
+            case .lanternlight:
+                IconShape(icon).fill(Theme.Colors.lamp).padding(size * 0.06).lampGlow(18, 0.4)
+            case .tabletop:
+                PieceMark(face: .icon(icon)).padding(size * 0.12)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A page with one drawing, a line and a few words, all in the middle.
+struct PlateWords: View {
+    let icon: GameIcon
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 14) {
+            PlatePicture(icon: icon).padding(.bottom, 14)
+            Text(title).font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail).font(Theme.Typography.text(15)).foregroundStyle(Theme.Colors.muted).lineSpacing(3)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -49,56 +121,41 @@ struct WelcomeView: View {
     @State private var devSubject = "rider-1"
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.lg) {
-            Spacer()
-            ZStack {
-                Circle().fill(Theme.Colors.surface).frame(width: 196, height: 196)
-                Circle().stroke(Theme.Colors.terracotta.opacity(0.28), lineWidth: 1.5).frame(width: 222, height: 222)
-                Circle().stroke(Theme.Colors.terracotta.opacity(0.14), lineWidth: 1).frame(width: 252, height: 252)
-                Image("Logo").resizable().scaledToFit().frame(width: 150, height: 150)
-                    .accessibilityLabel("Roads & Runes")
-            }
-            .padding(.bottom, 8)
-            Text("Roads & Runes").font(Theme.Typography.voice(40, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-            Text("Explore real roads. Lift the fog,\nmeet its creatures, gather the runes.")
-                .font(Theme.Typography.text(15))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.Colors.muted)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            if Config.allowsAppleSignIn {
-                SignInWithAppleButton(.signIn) { request in
-                    request.requestedScopes = [.fullName]
-                } onCompletion: { result in
-                    Task { await container.session.signInWithApple(result: result) }
+        VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            PlateWords(icon: .runeStone, title: "Roads & Runes",
+                       detail: "Explore real roads. Lift the fog,\nmeet its creatures, gather the runes.")
+            Spacer(minLength: 0)
+            Group {
+                if Config.allowsAppleSignIn {
+                    // Apple's own button: its words and logo may not be redrawn, only its corners.
+                    SignInWithAppleButton(.signIn) { request in
+                        request.requestedScopes = [.fullName]
+                    } onCompletion: { result in
+                        Task { await container.session.signInWithApple(result: result) }
+                    }
+                    .signInWithAppleButtonStyle(Skin.current == .today || SkinStore.shared.isLanternDay ? .black : .white)
+                    .id(Skin.current)
+                    .frame(height: 56)
+                    .clipShape(PillShape())
+                } else {
+                    Text("Sign in with Apple needs a paid Apple developer account, so this build leaves it out.")
+                        .font(Theme.Typography.caption)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Theme.Colors.muted)
                 }
-                .signInWithAppleButtonStyle(.black)
-                .frame(height: 56)
-                .clipShape(Capsule())
-                .padding(.horizontal, 22)
-            } else {
-                Text("Sign in with Apple needs a paid Apple developer account, so this build leaves it out.")
-                    .font(Theme.Typography.caption)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(Theme.Colors.muted)
-                    .padding(.horizontal, 32)
-            }
-            if Config.allowsDevSignIn {
-                VStack(spacing: Theme.Spacing.sm) {
-                    TextField("Developer subject", text: $devSubject).textFieldStyle(CreamFieldStyle()).padding(.horizontal, 22)
+                if Config.allowsDevSignIn {
+                    TextField("Developer subject", text: $devSubject).textFieldStyle(CreamFieldStyle())
                     Button("Developer sign in") {
                         Task { await container.session.devSignIn(subject: devSubject, displayName: "Dev Rider") }
                     }
-                    .font(Theme.Typography.captionStrong)
-                    .foregroundStyle(Theme.Colors.terracottaDeep)
+                    .buttonStyle(.quiet)
                 }
+                if let error = container.session.lastError { ErrorLine(text: error) }
             }
-            if let error = container.session.lastError {
-                ErrorLine(text: error).padding(.horizontal, 22)
-            }
-            Spacer().frame(height: Theme.Spacing.lg)
+            .padding(.horizontal, 24)
         }
+        .padding(.bottom, 12)
     }
 }
 
@@ -110,12 +167,11 @@ struct CreamFieldStyle: TextFieldStyle {
             .foregroundStyle(Theme.Colors.ink)
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
-            .background(Theme.Colors.surface, in: Capsule())
+            .pillPanel()
     }
 }
 
-/// "How do you like to explore?" (design 11a): four heraldic cards, each with
-/// its fantasy in one line and how it plays. Any class can take any quest.
+/// "Choose your class": four cards, each with its fantasy in one line. Any class can take any quest.
 struct CharacterCreationView: View {
     @Environment(AppContainer.self) private var container
     let onDone: () -> Void
@@ -125,29 +181,24 @@ struct CharacterCreationView: View {
     @State private var saving = false
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Choose your\nclass").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                    Text("Your class decides which quests you get and what earns the most. Nothing is ever locked.")
-                        .font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.muted).lineSpacing(2)
-                    TextField("Your name", text: $name).textFieldStyle(CreamFieldStyle()).padding(.vertical, 4)
-                    ForEach(classes) { info in
-                        let value = info.characterClass
-                        Button {
-                            if info.enabled { withAnimation(.snappy) { selected = value } }
-                        } label: {
-                            ClassCard(info: info, selected: selected == value && info.enabled)
-                        }
-                        .buttonStyle(.pressable)
-                    }
-                    if let error = container.session.lastError { ErrorLine(text: error) }
+        OnboardingPage(title: "Choose your class", detail: "It decides which quests you get and what earns the most. Nothing is ever locked.") {
+            TextField("Your name", text: $name).textFieldStyle(CreamFieldStyle()).padding(.bottom, 4)
+            ForEach(classes) { info in
+                let value = info.characterClass
+                Button {
+                    withAnimation(.snappy) { selected = value }
+                } label: {
+                    ClassOption(characterClass: value, name: info.name, line: info.enabled ? info.tagline : "Coming soon.",
+                                selected: selected == value && info.enabled)
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 24)
-                .padding(.bottom, 110)
+                .buttonStyle(.pressable)
+                .disabled(!info.enabled)
+                .opacity(info.enabled ? 1 : 0.55)
+                .accessibilityAddTraits(selected == value ? .isSelected : [])
             }
-            Button {
+            if let error = container.session.lastError { ErrorLine(text: error) }
+        } actions: {
+            Button(saving ? "Creating…" : LoreCopy.become(ClassStyle.name(selected))) {
                 saving = true
                 Task {
                     if await container.session.createCharacter(name: name.trimmingCharacters(in: .whitespaces), characterClass: selected) {
@@ -155,14 +206,10 @@ struct CharacterCreationView: View {
                     }
                     saving = false
                 }
-            } label: {
-                Text(saving ? "Creating…" : LoreCopy.become(ClassStyle.name(selected)))
             }
             .buttonStyle(.primary)
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             .accessibilityIdentifier("onboarding.createCharacter")
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
         }
         .task {
             classes = (try? await container.api.classes()) ?? [
@@ -172,79 +219,76 @@ struct CharacterCreationView: View {
     }
 }
 
-struct ClassCard: View {
-    let info: ClassInfo
-    let selected: Bool
-
-    var body: some View {
-        let characterClass = info.characterClass
-        HStack(spacing: 14) {
-            ClassEmblem(characterClass: characterClass, size: 56)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(info.name).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                    Spacer()
-                    if selected {
-                        Eyebrow(text: "Chosen", color: Theme.Colors.sageDeep)
-                    } else if !info.enabled {
-                        Eyebrow(text: "Coming soon", color: Theme.Colors.muted)
-                    }
-                }
-                Text(info.tagline).font(Theme.Typography.text(13)).foregroundStyle(Theme.Colors.inkSoft).lineSpacing(2)
-                Text(info.description).font(Theme.Typography.text(11.5, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted).lineLimit(2)
-            }
-        }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(selected ? ClassStyle.color(characterClass) : .clear, lineWidth: 2))
-        .opacity(info.enabled ? 1 : 0.55)
-    }
-}
-
 struct BikeSetupView: View {
     @Environment(AppContainer.self) private var container
     let onDone: () -> Void
     @State private var name = "My bike"
     @State private var type: BikeType = .gravel
+    @State private var gravel = true
+    @State private var trails = false
     @State private var saving = false
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 14) {
-                Eyebrow(text: "Cycling profile", color: Theme.Colors.sageDeep)
-                Text("Your bike").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                Text("Routing respects what your bike can ride. It keeps quests suitable and never changes your level.")
-                    .font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.muted).lineSpacing(2)
-                TextField("Bike name", text: $name).textFieldStyle(CreamFieldStyle())
-                FlowLayout(spacing: 8) {
-                    ForEach([BikeType.road, .gravel, .mountain, .hybrid, .folding, .other], id: \.self) { value in
-                        Button(value.rawValue.capitalized) { type = value }
-                            .buttonStyle(InkPillButtonStyle(selected: type == value))
-                    }
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 24)
-            Button {
+        OnboardingPage(title: "Your bike", detail: "Routes stick to what your bike can ride.") {
+            BikeFields(name: $name, type: $type, gravel: $gravel, trails: $trails)
+        } actions: {
+            Button("Continue") {
                 saving = true
                 Task {
-                    _ = try? await container.api.createBike(BikeIn(name: name, bikeType: type, isDefault: true))
+                    _ = try? await container.api.createBike(BikeIn(name: name, bikeType: type, allowGravel: gravel, allowTrails: trails, isDefault: true))
                     saving = false
                     onDone()
                 }
-            } label: { Text("Continue") }
-                .buttonStyle(.primary)
-                .disabled(saving)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 2)
-            Button("Skip for now") { onDone() }
-                .font(Theme.Typography.captionStrong)
-                .foregroundStyle(Theme.Colors.terracottaDeep)
-                .padding(.bottom, 8)
-                .accessibilityIdentifier("onboarding.bike.skip")
+            }
+            .buttonStyle(.primary)
+            .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Skip for now") { onDone() }.buttonStyle(.quiet).accessibilityIdentifier("onboarding.bike.skip")
         }
+    }
+}
+
+/// A bike's name, its kind and where it may go: asked on the way in and in the riding profile.
+struct BikeFields: View {
+    @Binding var name: String
+    @Binding var type: BikeType
+    @Binding var gravel: Bool
+    @Binding var trails: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Bike name").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).accessibilityHidden(true)
+                TextField("Bike name", text: $name).textFieldStyle(CreamFieldStyle())
+            }
+            FlowLayout(spacing: 8) {
+                ForEach([BikeType.road, .gravel, .mountain, .hybrid, .folding, .other], id: \.self) { value in
+                    Button(value.rawValue.capitalized) {
+                        type = value
+                        // What such a bike can usually do; the two switches below still say otherwise.
+                        gravel = value != .road && value != .folding
+                        trails = value == .mountain
+                    }
+                    .buttonStyle(InkPillButtonStyle(selected: type == value))
+                    .accessibilityAddTraits(type == value ? .isSelected : [])
+                }
+            }
+            VStack(spacing: 12) {
+                ground("Gravel", "Compacted paths and towpaths", $gravel)
+                RowRule()
+                ground("Trails", "Rough or muddy ground", $trails)
+            }
+            .card()
+        }
+    }
+
+    private func ground(_ title: String, _ detail: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                Text(detail).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+            }
+        }
+        .tint(Theme.Colors.sageDeep)
     }
 }
 
@@ -253,33 +297,19 @@ struct LocationPermissionView: View {
     let onDone: () -> Void
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.lg) {
-            Spacer()
-            ZStack {
-                Circle().fill(Theme.Colors.surface).frame(width: 112, height: 112)
-                Circle().fill(Theme.Colors.sage).frame(width: 26, height: 26)
-                Circle().stroke(Theme.Colors.sage.opacity(0.35), lineWidth: 10).frame(width: 52, height: 52)
-            }
-            Text("Your steps\ndraw the map").font(Theme.Typography.voice(30, relativeTo: .largeTitle)).multilineTextAlignment(.center).foregroundStyle(Theme.Colors.ink)
-            Text(
-                "Roads & Runes needs your location to draw the world map, the fog around you and the quests nearby. " +
-                "During a journey it records your route in the background, so the fog lifts and objectives complete even when your phone is locked. " +
-                "Your live location is never shared."
-            )
-            .font(Theme.Typography.text(14))
-            .multilineTextAlignment(.center)
-            .foregroundStyle(Theme.Colors.muted)
-            .lineSpacing(3)
-            .padding(.horizontal, 22)
-            Spacer()
-            Button {
+        VStack(spacing: 6) {
+            Spacer(minLength: 0)
+            PlateWords(icon: .treasureMap, title: "Your steps draw the map",
+                       detail: "Your location draws the map, the fog and the quests nearby. During a journey it records your route, even when your phone is locked. Your live location is never shared.")
+            Spacer(minLength: 0)
+            Button("Allow location") {
                 container.location.requestWhenInUse()
                 onDone()
-            } label: { Text("Allow location") }
-                .buttonStyle(.primary)
-                .padding(.horizontal, 20)
-            Button("Not now", action: onDone).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
-            Spacer().frame(height: Theme.Spacing.lg)
+            }
+            .buttonStyle(.primary)
+            .padding(.horizontal, 24)
+            Button("Not now", action: onDone).buttonStyle(.quiet)
         }
+        .padding(.bottom, 8)
     }
 }

@@ -7,9 +7,9 @@ final class MarkImageCache {
     static let shared = MarkImageCache()
     private let cache = NSCache<NSString, UIImage>()
 
-    func image(_ mark: Mark, size: CGFloat, palette: InkPalette = .phone) -> UIImage? {
+    func image(_ mark: Mark, size: CGFloat, palette: InkPalette = .standard()) -> UIImage? {
         let scale = UIScreen.main.scale
-        let key = "\(mark.id)|\(size)|\(scale)|\(palette.paper.red)" as NSString
+        let key = "\(mark.id)|\(size)|\(scale)|\(palette.hashValue)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
         guard let cg = MarkRenderer.cgImage(mark, size: size, scale: scale, palette: palette) else { return nil }
         let image = UIImage(cgImage: cg, scale: scale, orientation: .up)

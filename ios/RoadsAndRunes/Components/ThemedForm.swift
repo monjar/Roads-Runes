@@ -14,7 +14,7 @@ struct ThemedFormStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .background(Theme.Colors.cream)
+            .pageGround()
             .font(Theme.Typography.body)
             .tint(Theme.Colors.terracottaDeep)
             .contentMargins(.bottom, clearsTabBar ? Theme.Layout.tabBarClearance : 0, for: .scrollContent)

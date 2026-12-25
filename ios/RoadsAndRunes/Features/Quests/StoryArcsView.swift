@@ -1,3 +1,4 @@
+import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
@@ -59,175 +60,112 @@ final class StoryArcsModel {
 
 struct StoryArcsView: View {
     @Environment(AppContainer.self) private var container
-    @Environment(\.dismiss) private var dismiss
     @State private var model: StoryArcsModel?
     var onOpenQuest: (UUID) -> Void = { _ in }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    IconCircleButton(symbol: "chevron.left", background: Theme.Colors.surface) { dismiss() }
-                    Text("Story").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                    Spacer()
+        InnerPage(title: "Your story", corner: .openBook) {
+            if let model {
+                if let error = model.error { ErrorLine(text: error) }
+                if model.loaded, model.arcs.isEmpty {
+                    EmptyState(icon: .openBook, title: "No story yet", message: "Story quests show up here when they're ready for you.")
                 }
-                if let model {
-                    if let error = model.error { ErrorLine(text: error) }
-                    Text("Finish each step to open the next. Steps wait for you and never expire.")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    if model.loaded, model.arcs.isEmpty {
-                        EmptyState(icon: .openBook, title: "No story yet", message: "Story quests show up here when they're ready for you.")
-                    }
-                    ForEach(model.seasons) { arc in
-                        SeasonArcCard(arc: arc, onOpenQuest: onOpenQuest)
-                    }
-                    ForEach(model.acts, id: \.number) { act in
-                        Eyebrow(text: "Act \(LoreCopy.roman(act.number))\(act.title.map { " · \($0)" } ?? "")", color: Theme.Colors.terracottaDeep)
-                            .padding(.top, 6)
+                ForEach(model.seasons) { arc in ArcPart(arc: arc, over: SeasonCopy.name(arc.season) ?? "Festival", onOpenQuest: onOpenQuest) }
+                ForEach(model.acts, id: \.number) { act in
+                    let open = act.chapters.filter(\.unlocked)
+                    ForEach(open) { arc in
+                        ArcPart(arc: arc, over: "Act \(LoreCopy.roman(act.number))\(act.title.map { ", \($0)" } ?? "")", onOpenQuest: onOpenQuest)
                             .accessibilityIdentifier("story.act")
-                        ForEach(act.chapters) { arc in
-                            ArcCard(arc: arc, afterTitle: model.title(of: arc.after), onOpenQuest: onOpenQuest)
-                        }
                     }
-                    if !model.ordered.isEmpty {
-                        Eyebrow(text: model.acts.isEmpty ? "Story arcs" : "Your class", color: Theme.Colors.muted).padding(.top, 6)
-                    }
-                    ForEach(model.ordered) { arc in ArcCard(arc: arc, onOpenQuest: onOpenQuest) }
-                } else {
-                    ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
+                    locked(act.chapters.filter { !$0.unlocked }, model)
                 }
+                ForEach(model.ordered.filter(\.unlocked)) { arc in
+                    ArcPart(arc: arc, over: arc.characterClass.map { "For \(ClassStyle.name($0))s" } ?? "For anyone", onOpenQuest: onOpenQuest)
+                }
+                locked(model.ordered.filter { !$0.unlocked }, model)
+                if !model.arcs.isEmpty {
+                    Text("Finish each step to open the next. They wait for you and never run out.")
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
         }
-        .background(Theme.Colors.cream)
-        .toolbar(.hidden, for: .navigationBar)
         .task {
             if model == nil { model = StoryArcsModel(container: container) }
             await model?.load()
         }
         .refreshable { await model?.load() }
     }
+
+    /// What is coming is shown, dim: it is the reason to come back.
+    @ViewBuilder
+    private func locked(_ arcs: [StoryArc], _ model: StoryArcsModel) -> some View {
+        if !arcs.isEmpty {
+            RowList(arcs) { arc in
+                InfoRow(icon: .hourglass, title: arc.title, detail: reason(arc, after: model.title(of: arc.after)), dim: true)
+                    .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func reason(_ arc: StoryArc, after: String?) -> String {
+        if let after { return "Opens after \(after)" }
+        guard let characterClass = arc.characterClass else { return "Opens at level \(arc.minLevel)" }
+        return "Opens at \(LoreCopy.classLevel(ClassStyle.name(characterClass), arc.minLevel))"
+    }
 }
 
-private struct ArcCard: View {
+/// One chapter: what it is part of, its name and how far along, its line, its steps.
+private struct ArcPart: View {
     let arc: StoryArc
-    var afterTitle: String?
+    let over: String
     let onOpenQuest: (UUID) -> Void
-
-    private var accent: Color {
-        arc.characterClass.map { ClassStyle.textColor($0) } ?? Theme.Colors.terracottaDeep
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Eyebrow(text: eyebrow, color: accent)
-                Spacer()
-                Text("\(arc.completedCount)/\(arc.quests.count)")
-                    .font(Theme.Typography.captionStrong)
-                    .foregroundStyle(arc.isComplete ? Theme.Colors.sageDeep : Theme.Colors.muted)
+            VStack(alignment: .leading, spacing: 4) {
+                Eyebrow(text: over, color: Theme.Colors.value)
+                SectionHeader(title: arc.title, subtitle: arc.isComplete ? "Finished" : "\(arc.completedCount) of \(arc.quests.count)")
+                Text(arc.description).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
             }
-            Text(arc.title).font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-            Text(arc.description).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            if let giver = LoreCopy.castName(arc.giver) {
-                Text("Posted by \(giver)").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.inkSoft)
-            }
-            if !arc.unlocked {
-                Text(lockedReason).font(Theme.Typography.caption).foregroundStyle(accent)
-            }
-            if let reward = LoreCopy.arcReward(arc.reward), !arc.isComplete {
-                Text(reward).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(arc.quests.enumerated()), id: \.element.id) { index, step in
-                    StepRow(step: step, accent: accent, last: index == arc.quests.count - 1, onOpenQuest: onOpenQuest)
-                }
-            }
-            .padding(.top, 2)
+            ArcSteps(arc: arc, onOpenQuest: onOpenQuest)
         }
-        .card()
-        .opacity(arc.unlocked ? 1 : 0.78)
-    }
-
-    private var eyebrow: String {
-        if arc.isComplete { return "Finished" }
-        if arc.isCampaign, let chapter = arc.chapter { return "Chapter \(chapter)" }
-        guard let characterClass = arc.characterClass else { return "For anyone" }
-        return "\(ClassStyle.name(characterClass)) arc"
-    }
-
-    private var lockedReason: String {
-        if let afterTitle { return "Opens when \(afterTitle) is finished." }
-        guard let characterClass = arc.characterClass else { return "Opens at level \(arc.minLevel)." }
-        return "Opens at \(LoreCopy.classLevel(ClassStyle.name(characterClass), arc.minLevel))."
+        .accessibilityElement(children: .contain)
     }
 }
 
-/// One step, drawn as a rung on the chain: the line between the dots is the arc.
-private struct StepRow: View {
-    let step: StoryStep
-    let accent: Color
-    let last: Bool
+/// An arc's quests, one row each, and what finishing it pays.
+struct ArcSteps: View {
+    let arc: StoryArc
     let onOpenQuest: (UUID) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 0) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 22, height: 22)
-                if !last {
-                    Rectangle()
-                        .fill(step.state == .completed ? tint.opacity(0.5) : Theme.Colors.hatch)
-                        .frame(width: 1.5)
-                        .frame(maxHeight: .infinity)
-                }
-            }
-            .frame(minHeight: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(step.title)
-                    .font(Theme.Typography.cardTitle)
-                    .foregroundStyle(step.state == .locked ? Theme.Colors.muted : Theme.Colors.ink)
-                    .strikethrough(step.state == .completed, color: Theme.Colors.muted)
-                // A locked step keeps its words: knowing what is coming is the point.
-                Text(step.description).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                if step.state == .waiting {
-                    Text(step.waitingReason ?? "Waiting for a good spot near you.")
-                        .font(Theme.Typography.captionStrong).foregroundStyle(accent)
-                        .accessibilityIdentifier("story.waiting")
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            RowList(arc.quests) { step in
                 if step.state == .open, let questId = step.questId {
-                    Button("Open quest") { onOpenQuest(questId) }
-                        .font(Theme.Typography.captionStrong)
-                        .foregroundStyle(accent)
-                        .padding(.top, 2)
+                    Button { onOpenQuest(questId) } label: { InfoRow(icon: .scroll, title: step.title, detail: "Ready to ride", chevron: true) }
+                        .buttonStyle(.pressable)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("story.openQuest")
+                } else {
+                    InfoRow(icon: step.state == .completed ? .trophy : step.state == .ready ? .scroll : .hourglass, title: step.title, detail: detail(step),
+                            dim: step.state != .completed && step.state != .ready)
+                        .accessibilityElement(children: .combine)
                 }
             }
-            .padding(.bottom, last ? 0 : 12)
-            Spacer(minLength: 0)
+            if !arc.isComplete, let reward = LoreCopy.arcReward(arc.reward) {
+                Text(reward).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    private var symbol: String {
+    /// A step that is waiting keeps its words: knowing what is coming is the point.
+    private func detail(_ step: StoryStep) -> String {
         switch step.state {
-        case .completed: return "checkmark.circle.fill"
-        case .open: return "circle.circle.fill"
-        case .ready: return "circle"
-        case .waiting: return "hourglass"
-        case .locked, .unknown: return "lock.fill"
-        }
-    }
-
-    private var tint: Color {
-        switch step.state {
-        case .completed: return Theme.Colors.sageDeep
-        case .open: return accent
-        case .ready: return Theme.Colors.ink
-        case .waiting: return accent
-        case .locked, .unknown: return Theme.Colors.muted
+        case .completed: return "Finished"
+        case .waiting: return step.waitingReason ?? "Waiting for a good spot near you."
+        default: return step.description
         }
     }
 }

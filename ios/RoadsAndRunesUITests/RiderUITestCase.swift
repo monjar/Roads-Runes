@@ -115,6 +115,35 @@ class RiderUITestCase: XCTestCase {
         return element
     }
 
+    // MARK: - Going out
+
+    /// The Ride button, then "Plan a ride": the planner with nothing in it.
+    func openPlanner() {
+        tapOffCentre(waitFor(app.buttons["tab.ride"], 30), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.plan"], 10), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.go"], 10), dx: 0.3)
+    }
+
+    /// The Ride button, then "Anywhere": the ride starts at once.
+    func rideAnywhere() {
+        tapOffCentre(waitFor(app.buttons["tab.ride"], 30), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.anywhere"], 10), dx: 0.5)
+        tapOffCentre(waitFor(app.buttons["ride.go"], 10), dx: 0.3)
+    }
+
+    /// The key to the marks, in the map's layers menu.
+    @discardableResult
+    func openLegend() -> Bool {
+        let layers = app.buttons["world.layers"]
+        guard layers.waitForExistence(timeout: 20), layers.isHittable else { return false }
+        layers.tap()
+        let key = app.buttons["What's on the map"]
+        guard key.waitForExistence(timeout: 5) else { return false }
+        key.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        return true
+    }
+
     // MARK: - The planner
 
     /// Tells the Pathfinder something and sends it.

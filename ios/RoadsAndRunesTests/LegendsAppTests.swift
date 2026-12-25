@@ -79,7 +79,7 @@ final class LegendsAppTests: XCTestCase {
         let result = ConsumableUseResult(clue: clue.clue, treasureId: clue.treasureId)
         let stack = ConsumableStack(id: ConsumableId.treasureMap, name: "Treasure map", text: "", count: 1)
         XCTAssertEqual(GearModel.line(for: result, used: stack), "Treasure map used. Follow its clue to the buried treasure.")
-        XCTAssertEqual(ConsumableRow.verb(stack), "Use treasure map")
+        XCTAssertEqual(ConsumablePage.verb(stack), "Use treasure map")
         container.legends.opened(clue)
         XCTAssertEqual(container.legends.clues.map(\.clue), [clue.clue])
         await container.legends.refreshClues()

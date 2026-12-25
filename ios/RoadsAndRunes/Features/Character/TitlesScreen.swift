@@ -17,82 +17,46 @@ struct TitlesScreen: View {
     private var pinned: Bool { container.session.character?.titlePinned == true }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if missing {
-                    EmptyState(icon: .laurels, title: "Titles aren't here yet", message: "They arrive with the next server update.")
-                } else if let error {
-                    ErrorLine(text: error)
-                }
-                Text("You wear your newest title until you choose one here.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                let earned = titles.filter(\.earned)
-                if !earned.isEmpty {
-                    SectionHeader(title: "Earned", subtitle: "\(earned.count) of \(titles.count)")
-                    VStack(spacing: 0) {
-                        ForEach(earned) { title in
-                            Button { Task { await wear(title.worn && pinned ? nil : title.slug) } } label: { row(title) }
-                                .buttonStyle(.pressable)
-                                .disabled(saving != nil)
-                                .accessibilityIdentifier("title.\(title.slug)")
-                        }
-                    }
-                    .card()
-                    if pinned {
-                        Button("Wear newest title") { Task { await wear(nil) } }
-                            .font(Theme.Typography.captionStrong)
-                            .foregroundStyle(Theme.Colors.terracottaDeep)
-                            .accessibilityIdentifier("titles.newest")
-                    }
-                }
-                let ahead = titles.filter { !$0.earned }
-                if !ahead.isEmpty {
-                    SectionHeader(title: "Still to earn")
-                    VStack(spacing: 0) {
-                        ForEach(ahead) { row($0) }
-                    }
-                    .card()
-                }
-                if loaded, titles.isEmpty, !missing, error == nil {
-                    EmptyState(icon: .laurels, title: "No titles yet", message: "Finish your first journey to earn Passer-by.")
-                }
-                if container.session.character?.sheet?.inscribed != nil {
-                    SectionHeader(title: "Deeds", subtitle: "your lifetime records")
-                    DeedsCard()
-                }
+        InnerPage(title: "Titles and deeds", detail: "You wear your newest title until you choose one here.") {
+            if missing {
+                EmptyState(icon: .laurels, title: "Titles aren't here yet", message: "They arrive with the next server update.")
+            } else if let error {
+                ErrorLine(text: error)
             }
-            .padding(22)
+            if !titles.isEmpty {
+                RowList(titles.filter(\.worn) + titles.filter { $0.earned && !$0.worn } + titles.filter { !$0.earned }) { row($0) }
+            }
+            if pinned {
+                Button("Wear my newest title") { Task { await wear(nil) } }
+                    .buttonStyle(.quiet)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("titles.newest")
+            }
+            if loaded, titles.isEmpty, !missing, error == nil {
+                EmptyState(icon: .laurels, title: "No titles yet", message: "Finish your first journey to earn Passer-by.")
+            }
+            if container.session.character?.sheet?.inscribed != nil {
+                SectionHeader(title: "Deeds")
+                DeedsCard()
+            }
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Titles and deeds")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
+    @ViewBuilder
     private func row(_ title: TitleInfo) -> some View {
-        HStack(spacing: 12) {
-            Group {
-                if title.worn {
-                    IconShape(.laurels).foregroundStyle(Theme.Colors.terracottaDeep).frame(width: 22, height: 22)
-                } else {
-                    Image(systemName: title.earned ? "circle" : "lock.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.Colors.muted)
-                }
+        if title.earned {
+            Button { Task { await wear(title.worn && pinned ? nil : title.slug) } } label: {
+                InfoRow(icon: .laurels, title: title.name, detail: title.worn ? "You wear this one" : "Earned",
+                        value: saving == title.slug ? "…" : title.worn ? "Worn" : "Wear")
             }
-            .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.name).font(Theme.Typography.text(15, .semibold))
-                    .foregroundStyle(title.earned ? Theme.Colors.ink : Theme.Colors.muted)
-                Text(title.worn ? (pinned ? "Wearing it, by choice" : "Wearing it") : title.how)
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer(minLength: 0)
-            if saving == title.slug { ProgressView().tint(Theme.Colors.terracotta) }
+            .buttonStyle(.pressable)
+            .disabled(saving != nil)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("title.\(title.slug)")
+        } else {
+            InfoRow(icon: .hourglass, title: title.name, detail: title.how, dim: true).accessibilityElement(children: .combine)
         }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 
     private func load() async {

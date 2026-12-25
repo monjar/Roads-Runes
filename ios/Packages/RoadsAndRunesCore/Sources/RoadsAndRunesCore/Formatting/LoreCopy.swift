@@ -152,6 +152,12 @@ public extension LoreCopy {
         return "Rune: \(rune). \(action) near it."
     }
 
+    /// "Distance, rune shape": the kinds alone, for a line that has its own label.
+    static func kinds(_ kinds: [String]) -> String {
+        let words = kinds.map(kind).joined(separator: ", ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
     /// "Weak to: distance and rune shape".
     static func weakTo(_ kinds: [String]) -> String {
         "Weak to: \(list(kinds.map(kind)))"

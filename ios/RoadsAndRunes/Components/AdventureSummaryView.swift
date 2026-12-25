@@ -55,7 +55,7 @@ struct AdventureSummaryView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Theme.Colors.cream.ignoresSafeArea()
+            PageGround().ignoresSafeArea()
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
                     MapLibreView(
@@ -77,13 +77,12 @@ struct AdventureSummaryView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
-                            SheetHandle().frame(maxWidth: .infinity)
                             header
                             if stage >= .fight, !fights.isEmpty { fightSection.id(Stage.fight) }
                             // The legend (0.8.0): damage, the phase bar, "Phase broken!", what it paid.
                             if stage >= .legend, let legend = summary.legend { LegendOutcomeSection(outcome: legend).id(Stage.legend) }
                             if stage >= .legend, let woke = summary.legendWoke { LegendWokeLine(woke: woke) }
-                            if stage >= .xp, animated, let character { levelBar(character) }
+                            if stage >= .xp { if animated, let character { levelBar(character) } else { earnedXP } }
                             if stage >= .lines, !xpLines.isEmpty { breakdown(xpLines.map { (RewardCopy.xp(source: $0.source, className: className, detail: $0.detail), "+\($0.xp)") }).id(Stage.lines) }
                             if stage >= .coins, coins > 0 { coinSection.id(Stage.coins) }
                             if stage >= .levels { levelCards.id(Stage.levels) }
@@ -106,8 +105,8 @@ struct AdventureSummaryView: View {
                             if stage >= .entry, let letters = summary.letters, !letters.isEmpty { FoundLettersSection(letters: letters) }
                             if stage >= .rest { restSection.id(Stage.rest) }
                         }
-                        .padding(.horizontal, 22)
-                        .padding(.top, 14)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 24)
                         .padding(.bottom, 12)
                         .contentShape(Rectangle())
                         .onTapGesture { showEverything() }
@@ -123,10 +122,14 @@ struct AdventureSummaryView: View {
                     onDone()
                 }
                 .buttonStyle(.primary)
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 24)
                 .padding(.top, 6)
-                .padding(.bottom, 16)
                 .accessibilityIdentifier("summary.collect")
+                // The picture of this journey to send someone (0.7.3).
+                Button("Share card") { sharing = true }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("summary.share")
+                    .sheet(isPresented: $sharing) { ShareCardSheet(summary: summary) }
             }
             .frame(maxHeight: 500)
             .sheetSurface()
@@ -280,25 +283,24 @@ struct AdventureSummaryView: View {
     // MARK: Parts
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 4) {
-                Eyebrow(text: LoreCopy.journeysEnd, color: Theme.Colors.sageDeep)
-                Text(summary.quest?.title ?? summary.ride.title ?? LoreCopy.free(summary.ride.activity))
-                    .font(Theme.Typography.voice(28, relativeTo: .title))
-                    .foregroundStyle(Theme.Colors.ink)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                CountingText(value: shownXP, prefix: "+").font(Theme.Typography.text(40, .bold, relativeTo: .largeTitle))
-                Text("XP").font(Theme.Typography.text(14, .semibold))
-            }
-            .foregroundStyle(Theme.Colors.sageDeep)
-            .opacity(stage >= .xp ? 1 : 0.25)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(LoreCopy.journeysEnd).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(summary.quest?.title ?? summary.ride.title ?? LoreCopy.free(summary.ride.activity))
+                .font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(formatter.distance(meters: summary.ride.distanceMeters)), \(formatter.duration(seconds: Double(summary.ride.durationSeconds))), \(formatter.elevation(meters: summary.ride.elevationGainMeters)) climbed")
+                .font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
+        }
+    }
+
+    /// "+231 XP", counting up.
+    private var earnedXP: some View {
+        CountingText(value: shownXP, prefix: "+", suffix: " XP").font(Theme.Typography.text(15, .bold))
+            .foregroundStyle(Theme.Colors.value)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(summary.xpAwarded) XP")
             .accessibilityIdentifier("summary.xp")
-        }
     }
 
     /// The level as it stands now, filling from where it stood before the ride.
@@ -308,21 +310,13 @@ struct AdventureSummaryView: View {
         let span = Double(max(1, (character.nextOverallLevelXP ?? character.overallXP) - character.overallLevelFloorXP))
         let before = levelled ? 0 : max(0, after - Double(summary.xpAwarded) / span)
         let shown = before + (after - before) * levelFill
-        return VStack(alignment: .leading, spacing: 5) {
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.Colors.surface)
-                    Capsule().fill(Theme.Colors.sageDeep).frame(width: max(6, geometry.size.width * shown))
-                }
-            }
-            .frame(height: 8)
+        return VStack(alignment: .leading, spacing: 8) {
+            ProgressTrack(fraction: shown, height: 10)
             HStack {
-                Text("Level \(character.overallLevel)").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.ink)
+                earnedXP
                 Spacer()
-                if let next = character.nextOverallLevelXP {
-                    Text("\((next - character.overallXP).formatted()) XP to level \(character.overallLevel + 1)")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                }
+                Text(character.nextOverallLevelXP.map { "Level \(character.overallLevel), \(($0 - character.overallXP).formatted()) XP to go" } ?? "Level \(character.overallLevel)")
+                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
             }
         }
         .transition(.opacity)
@@ -331,15 +325,18 @@ struct AdventureSummaryView: View {
 
     /// The lines of a breakdown, each arriving in turn.
     private func breakdown(_ lines: [(String, String)]) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 if index < linesShown || !animated {
-                    HStack {
-                        Text(line.0).foregroundStyle(Theme.Colors.inkSoft)
-                        Spacer()
-                        Text(line.1).fontWeight(.semibold).foregroundStyle(Theme.Colors.sageDeep).monospacedDigit()
+                    VStack(spacing: 0) {
+                        RowRule()
+                        HStack {
+                            Text(line.0).font(Theme.Typography.text(15)).foregroundStyle(Theme.Colors.ink)
+                            Spacer()
+                            Text(line.1).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.value).monospacedDigit()
+                        }
+                        .padding(.vertical, 10)
                     }
-                    .font(Theme.Typography.text(14))
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -366,7 +363,7 @@ struct AdventureSummaryView: View {
                             .font(Theme.Typography.caption)
                             .foregroundStyle(Theme.Colors.inkSoft)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.Colors.surface, in: Capsule())
+                            .pillPanel()
                     }
                 }
             }
@@ -381,7 +378,7 @@ struct AdventureSummaryView: View {
             HStack(spacing: 14) {
                 Text("\(levelUp.to)")
                     .font(Theme.Typography.text(34, .bold, relativeTo: .largeTitle))
-                    .foregroundStyle(Theme.Colors.cream)
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .frame(width: 62, height: 62)
                     .background(Theme.Colors.sageDeep, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
@@ -403,7 +400,7 @@ struct AdventureSummaryView: View {
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(24), style: .continuous))
             .transition(.scale(scale: 0.85).combined(with: .opacity))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("summary.levelUp")
@@ -720,14 +717,11 @@ struct AdventureSummaryView: View {
 
     private var restSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                FactTile(value: "\(summary.discoveries.count)", label: summary.discoveries.count == 1 ? "New place" : "New places")
-                FactTile(value: formatter.distance(meters: summary.newTerritoryMeters), label: "Newly explored")
-                FactTile(value: formatter.distance(meters: max(0, summary.ride.distanceMeters - summary.newRoadsMeters)), label: "Explored before")
-            }
-            Text("\(formatter.distance(meters: summary.ride.distanceMeters)) · \(formatter.duration(seconds: Double(summary.ride.durationSeconds))) · \(formatter.elevation(meters: summary.ride.elevationGainMeters)) climbed")
-                .font(Theme.Typography.caption)
-                .foregroundStyle(Theme.Colors.muted)
+            StatStrip([
+                .init("\(summary.discoveries.count)", summary.discoveries.count == 1 ? "New place" : "New places"),
+                .init(formatter.distance(meters: summary.newTerritoryMeters), "New ground"),
+                .init(formatter.distance(meters: max(0, summary.ride.distanceMeters - summary.newRoadsMeters)), "Explored before"),
+            ])
             if !summary.discoveries.isEmpty { chips(summary.discoveries.map(\.name), tint: Theme.Colors.surface, text: Theme.Colors.ink) }
             if !summary.flags.isEmpty {
                 // Never the flags themselves: they are codes, and say nothing a rider can act on.
@@ -738,21 +732,12 @@ struct AdventureSummaryView: View {
                 Label("Saved to Health", systemImage: "heart.fill").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.sageDeep)
             }
             stravaLine
-            FlowLayout(spacing: 8) {
-                // The picture of this journey to send someone (0.7.3).
-                Button { sharing = true } label: {
-                    Label("Share card", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(.surfacePill)
-                .accessibilityIdentifier("summary.share")
-                .sheet(isPresented: $sharing) { ShareCardSheet(summary: summary) }
-                Button { export = .garminActivity(rideId: summary.ride.id, activity: summary.ride.activity) } label: {
-                    Label("Save for Garmin", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(.surfacePill)
-                .accessibilityIdentifier("summary.garmin")
-                .sheet(item: $export) { ExportFileSheet(request: $0) }
+            Button { export = .garminActivity(rideId: summary.ride.id, activity: summary.ride.activity) } label: {
+                Label("Save for Garmin", systemImage: "square.and.arrow.down")
             }
+            .buttonStyle(.surfacePill)
+            .accessibilityIdentifier("summary.garmin")
+            .sheet(item: $export) { ExportFileSheet(request: $0) }
             if let nudge = comeBackLine {
                 Label(nudge, systemImage: "flame.fill")
                     .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.terracottaDeep)
@@ -769,7 +754,7 @@ struct AdventureSummaryView: View {
                     .font(Theme.Typography.captionStrong)
                     .foregroundStyle(text)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(tint, in: Capsule())
+                    .background(tint, in: PillShape())
             }
         }
     }
@@ -883,7 +868,7 @@ struct RideHoldingView: View {
 
     var body: some View {
         ZStack {
-            Theme.Colors.cream.ignoresSafeArea()
+            PageGround().ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18) {
                 Spacer(minLength: 0)
                 Eyebrow(text: "\((pending.activity ?? .ride).verb) saved", color: Theme.Colors.sageDeep)

@@ -46,8 +46,8 @@ struct LegendOutcomeSection: View {
             if let rewards = outcome.rewards { RewardLines(rewards: rewards) }
         }
         .padding(14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+        .panel(radius: Theme.Radius.row)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.row), style: .continuous)
             .stroke(Theme.Colors.gold.opacity(celebrated ? 0.85 : 0), lineWidth: 1.5))
         .transition(.scale(scale: 0.92).combined(with: .opacity))
         .accessibilityElement(children: .contain)

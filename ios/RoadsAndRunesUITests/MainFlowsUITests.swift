@@ -160,7 +160,7 @@ final class MainFlowsUITests: RiderUITestCase {
         tapTab("Quests")
         XCTAssertTrue(app.buttons.matching(identifier: "questRow").firstMatch.waitForExistence(timeout: 120), "No quests in Paris")
         tapTab("World")
-        tapOffCentre(waitFor(app.buttons["world.plan"], 20), dx: 0.7)
+        openPlanner()
         waitFor(app.buttons["planner.find"], 30)
         ridesCome(find: true)
         tapOffCentre(app.buttons["planner.close"], dx: 0.5)

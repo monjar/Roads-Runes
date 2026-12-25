@@ -13,7 +13,7 @@ struct RootView: View {
         Group {
             if container.session.state == .loading {
                 ZStack {
-                    Theme.Colors.cream.ignoresSafeArea()
+                    PageGround().ignoresSafeArea()
                     ProgressView(LoreCopy.loading).font(Theme.Typography.caption).tint(Theme.Colors.terracotta)
                 }
             } else if container.session.state != .ready || container.session.isOnboarding {
@@ -64,13 +64,25 @@ struct RootView: View {
         }
         .onChange(of: WidgetSnapshotWriter.watched(container.session)) { WidgetSnapshotWriter.shared.write() }
         .tint(Theme.Colors.terracotta)
-        // Every colour in the app is a fixed hex on cream; there is no dark palette
-        // yet (docs/ROADMAP.md, 1.0), so stock forms must not go dark under it.
-        .preferredColorScheme(.light)
+        // The skin says whether stock controls and the clock are drawn light or dark
+        // (docs/SKINS.md); the phone's own setting only matters to Lanternlight.
+        .preferredColorScheme(SkinStore.shared.colorScheme)
+        .background { PhoneSchemeReader() }
     }
 }
 
-/// World · Quests · Journal · Character. Ride is a mode, not a tab.
+/// Tells the skin store whether the phone is set to dark. The scheme SwiftUI hands down
+/// is the one asked for above, so this reads the screen's own.
+private struct PhoneSchemeReader: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { UIView() }
+    func updateUIView(_ view: UIView, context: Context) {
+        let dark = UIScreen.main.traitCollection.userInterfaceStyle == .dark
+        DispatchQueue.main.async { if SkinStore.shared.phoneIsDark != dark { SkinStore.shared.phoneIsDark = dark } }
+    }
+}
+
+/// World · Quests · Ride · Journal · Character. Ride is a mode, not a tab: its button
+/// asks where to.
 enum AppTab: Int, CaseIterable, Identifiable {
     case world, quests, journal, character
 
@@ -101,6 +113,11 @@ struct MainTabView: View {
     /// A quest a World marker pointed at, for the Quests tab to open.
     @State private var questToOpen: UUID?
     @State private var tabBar = TabBarVisibility()
+    @State private var askingWhereTo = false
+    /// What was chosen on the Ride screen, done once it has closed: a ride's own screen
+    /// and the planner cannot rise over it.
+    @State private var going: RideScreen.Choice?
+    @State private var planning = false
 
     init() {
         UITabBar.appearance().isHidden = true
@@ -122,15 +139,21 @@ struct MainTabView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !tabBar.isHidden {
-                FloatingTabBar(selected: $tab)
-                    .padding(.horizontal, 20)
+                SkinTabBar(selected: $tab) { askingWhereTo = true }
                     .padding(.bottom, Theme.Layout.tabBarBottomPadding)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.3), value: tabBar.isHidden)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .environment(tabBar)
+        .fullScreenCover(isPresented: $askingWhereTo, onDismiss: go) {
+            RideScreen { choice in
+                going = choice
+                askingWhereTo = false
+            }
+        }
+        .fullScreenCover(isPresented: $planning) { PathfinderView() }
         // A widget's or a Shortcut's link to a tab (0.7.3), once the tabs are up.
         .onChange(of: DeepLinkInbox.shared.destination, initial: true) {
             guard let link = DeepLinkInbox.shared.takeDestination(), let target = AppTab(link: link) else { return }
@@ -152,12 +175,23 @@ struct MainTabView: View {
             QuickStartSheet(coordinator: QuickStartCoordinator.shared)
         }
     }
+
+    private func go() {
+        defer { going = nil }
+        switch going {
+        case .anywhere: QuickStartCoordinator.shared.handle(.roam(activity: container.session.defaultActivity), autoStart: true)
+        case .plan: planning = true
+        case nil: break
+        }
+    }
 }
 
-/// The floating ink pill; the active tab is a terracotta pill inside it.
-struct FloatingTabBar: View {
+/// The four tabs with the Ride button standing in the middle: a floating ink capsule,
+/// lit names over the dark, or the edge of a white board.
+struct SkinTabBar: View {
     @Environment(AppContainer.self) private var container
     @Binding var selected: AppTab
+    let onRide: () -> Void
 
     /// A skill point waiting and a skill to spend it on: the Character tab says so.
     private var skillWaiting: Bool {
@@ -166,40 +200,109 @@ struct FloatingTabBar: View {
     }
 
     var body: some View {
+        let skin = Skin.current
         HStack(spacing: 0) {
-            ForEach(AppTab.allCases) { tab in
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { selected = tab }
-                } label: {
-                    VStack(spacing: 3) {
-                        IconShape(tab.icon).frame(width: 22, height: 22)
-                            .overlay(alignment: .topTrailing) {
-                                if tab == .character, skillWaiting {
-                                    Circle().fill(Theme.Colors.gold).frame(width: 9, height: 9)
-                                        .offset(x: 4, y: -2)
-                                        .accessibilityLabel("A skill point to spend")
-                                }
-                            }
-                        Text(tab.title).font(Theme.Typography.tab).lineLimit(1).fixedSize()
+            slot(.world)
+            slot(.quests)
+            RideKnob(title: container.session.defaultActivity.noun.capitalized, action: onRide)
+                .frame(width: 84)
+                .disabled(container.rideRecorder.isActive)
+            slot(.journal)
+            slot(.character)
+        }
+        .padding(.horizontal, skin == .today ? 12 : 8)
+        .frame(height: Theme.Layout.tabBarHeight)
+        .background { ground(skin) }
+        .padding(.horizontal, skin == .today ? 18 : 0)
+    }
+
+    @ViewBuilder
+    private func ground(_ skin: Skin) -> some View {
+        switch skin {
+        case .today:
+            Capsule().fill(Theme.Colors.ink).shadow(color: .black.opacity(0.28), radius: 9, y: 6)
+        case .lanternlight:
+            LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream.opacity(0.94), Theme.Colors.cream], startPoint: .top, endPoint: .bottom)
+                .padding(.top, -44)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        case .tabletop:
+            Color.white.ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    private func color(_ tab: AppTab) -> Color {
+        let chosen = selected == tab
+        switch Skin.current {
+        case .today: return chosen ? Color(hex: 0xFFF6E8) : Color(hex: 0xC0B6A5)
+        case .lanternlight: return chosen ? Theme.Colors.lamp : Theme.Colors.muted
+        case .tabletop: return chosen ? Color(hex: 0xC5341F) : Color(hex: 0x1D3F80)
+        }
+    }
+
+    private func slot(_ tab: AppTab) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { selected = tab }
+        } label: {
+            VStack(spacing: 4) {
+                IconShape(tab.icon).frame(width: 24, height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if tab == .character, skillWaiting {
+                            Circle().fill(Theme.Colors.gold).frame(width: 9, height: 9)
+                                .offset(x: 4, y: -2)
+                                .accessibilityLabel("A skill point to spend")
+                        }
                     }
-                    .foregroundStyle(selected == tab ? Theme.Colors.cream : Theme.Colors.line)
-                    .padding(.horizontal, 10)
-                    .frame(minWidth: 66)
-                    .padding(.vertical, 8)
-                    .background(selected == tab ? Theme.Colors.terracotta : .clear, in: Capsule())
-                    // The whole slot takes the tap, not only the pill.
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selected == tab ? [.isSelected] : [])
+                Text(tab.title).font(Theme.Typography.tab).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(color(tab))
+            // The whole slot takes the tap, not only the words.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected == tab ? [.isSelected] : [])
+    }
+}
+
+/// The Ride button in the middle of the tab bar.
+struct RideKnob: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Theme.Typography.voice(18, relativeTo: .headline))
+                .foregroundStyle(Theme.Colors.onPrimary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 8)
+                .frame(width: Skin.current == .tabletop ? 84 : 74, height: 74)
+                .background { ground }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .offset(y: Skin.current == .today ? 0 : -14)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("tab.ride")
+    }
+
+    @ViewBuilder
+    private var ground: some View {
+        switch Skin.current {
+        case .today:
+            Circle().fill(Theme.Colors.primary).overlay(Circle().strokeBorder(Color(hex: 0xF5EAD8), lineWidth: 4))
+                .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+        case .lanternlight:
+            Circle().fill(Theme.Colors.primary)
+                .overlay(Circle().strokeBorder(Theme.Colors.primaryEdge, lineWidth: 1).padding(4))
+                .padding(3).lampGlow(14, 0.5)
+        case .tabletop:
+            ZStack {
+                HexShape().fill(Theme.Colors.primaryEdge).offset(y: 5)
+                HexShape().fill(Theme.Colors.primary)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: Theme.Layout.tabBarHeight)
-        .background(Theme.Colors.ink, in: Capsule())
-        .shadow(color: Theme.Colors.ink.opacity(0.25), radius: 16, y: 12)
     }
 }
 

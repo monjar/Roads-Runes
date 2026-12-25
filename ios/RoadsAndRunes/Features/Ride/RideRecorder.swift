@@ -61,6 +61,8 @@ final class RideRecorder {
     /// What has happened on this ride, in order: what the chimes and the voice were given.
     private(set) var eventLog: [RideEvent] = []
     private(set) var localCellStates: [String: CellState] = [:]
+    /// Tiles ridden through for the first time ever, on this journey.
+    private(set) var newCellCount = 0
     var recoverableRide: ActiveRideState?
     /// A journey with no route (0.9.2, Ride anywhere): the world round the rider loads
     /// with the first fix and is refreshed as they go.
@@ -205,6 +207,7 @@ final class RideRecorder {
         completedObjectiveIDs = []
         newTerritoryMeters = 0
         localCellStates = [:]
+        newCellCount = 0
         statistics = RideStatistics()
         stats = statistics.snapshot
         machine = NavigationStateMachine()
@@ -476,6 +479,7 @@ final class RideRecorder {
             if !entered.isEmpty {
                 for cell in entered { localCellStates[cell] = recorder.localState(for: cell) }
                 newTerritoryMeters = recorder.newTerritoryMeters
+                newCellCount = recorder.newCellCount
                 // New ground sings: each cell never ridden is the next note up.
                 for cell in entered where !recorder.knownCells.contains(cell) {
                     emit(.newGround(run: newGround.entered(at: enriched.timestamp)), at: enriched.timestamp)
@@ -1401,6 +1405,7 @@ final class RideRecorder {
             configureTrackers(for: nil, start: saved.lastFix?.coordinate)
             exploration?.restore(visitedCells: saved.visitedCells, pendingUpload: saved.pendingCells, newTerritoryMeters: saved.newTerritoryMeters ?? 0)
         }
+        newCellCount = exploration?.newCellCount ?? 0
         restoreGameLayer(saved)
         // A roam whose world was loaded before the crash carries on refreshing it from
         // the next fix; one that had not loaded it yet loads it with the next fix.
@@ -1439,6 +1444,7 @@ final class RideRecorder {
         }
         isRoaming = saved.isRoam && package == nil
         // What the phone claimed before the crash goes with the ride.
+        newCellCount = exploration?.newCellCount ?? 0
         restoreGameLayer(saved)
         machine = NavigationStateMachine(state: .recovery)
         state = .recovery

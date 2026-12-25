@@ -7,7 +7,6 @@ import SwiftUI
 /// the share sheet with the picture.
 struct ShareCardSheet: View {
     @Environment(AppContainer.self) private var container
-    @Environment(\.dismiss) private var dismiss
     let summary: AdventureSummary
     @State private var addRoute = false
     @State private var trace: [Coordinate]?
@@ -26,47 +25,36 @@ struct ShareCardSheet: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Eyebrow(text: "Share card", color: Theme.Colors.terracottaDeep)
-                    Spacer()
-                    IconCircleButton(symbol: "xmark", background: Theme.Colors.surface, size: 34) { dismiss() }
-                        .accessibilityLabel("Close")
-                        .accessibilityIdentifier("share.close")
-                }
-                ShareCardView(content: content)
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 6)
-                    .frame(maxWidth: .infinity)
-                Toggle(isOn: $addRoute) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Add my route").font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
-                        Text(tooShort ? TraceMask.tooShortLine : "The first and last kilometre are left off, so where you start and end stays yours.")
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(tooShort ? Theme.Colors.terracottaDeep : Theme.Colors.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("share.routeNote")
-                    }
-                }
-                .tint(Theme.Colors.sage)
-                .disabled(loadingTrace || tooShort)
-                .accessibilityIdentifier("share.addRoute")
-                Text("The card shows no map and no place names.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                if let image {
-                    ShareLink(item: Image(uiImage: image), preview: SharePreview("Share card", image: Image(uiImage: image))) {
-                        Label("Share card", systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.primary)
-                    .accessibilityIdentifier("share.send")
-                } else {
-                    ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
+        InnerPage(title: "Share card", closes: true, backId: "share.close") {
+            ShareCardView(content: content)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.fitted(26), style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                .frame(maxWidth: .infinity)
+            Toggle(isOn: $addRoute) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Add my route").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                    Text(tooShort ? TraceMask.tooShortLine : "The first and last kilometre are left off, so where you start and end stays yours.")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(tooShort ? Theme.Colors.terracottaDeep : Theme.Colors.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("share.routeNote")
                 }
             }
-            .padding(22)
+            .tint(Theme.Colors.sageDeep)
+            .disabled(loadingTrace || tooShort)
+            .accessibilityIdentifier("share.addRoute")
+            .card()
+            Text("No map and no place names.")
+                .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
+        } actions: {
+            if let image {
+                ShareLink(item: Image(uiImage: image), preview: SharePreview("Share card", image: Image(uiImage: image))) { Text("Share") }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("share.send")
+            } else {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity, minHeight: 54)
+            }
         }
-        .background(Theme.Colors.cream.ignoresSafeArea())
         .task {
             loadingTrace = true
             trace = (try? await container.api.rideGeometry(id: summary.ride.id))?.path ?? []

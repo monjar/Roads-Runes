@@ -38,7 +38,7 @@ struct LetterSheet: View {
                 .lineLimit(3...6)
                 .focused($writing)
                 .padding(14)
-                .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                .panel(radius: Theme.Radius.tile)
                 .onChange(of: text) { _, new in
                     if new.count > LetterRules.maxLength { text = String(new.prefix(LetterRules.maxLength)) }
                 }
@@ -57,7 +57,7 @@ struct LetterSheet: View {
             } label: {
                 ZStack {
                     Text("Leave a letter").opacity(sending ? 0 : 1)
-                    if sending { ProgressView().tint(Theme.Colors.cream) }
+                    if sending { ProgressView().tint(Theme.Colors.onPrimary) }
                 }
             }
             .buttonStyle(.primary)
@@ -65,7 +65,7 @@ struct LetterSheet: View {
             .accessibilityIdentifier("letter.send")
         }
         .padding(22)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .onAppear { writing = true }
     }
 
@@ -90,35 +90,35 @@ struct LettersView: View {
     @State private var letters: [Letter] = []
     @State private var loaded = false
     @State private var error: String?
+    @State private var writing: Spot?
+
+    private struct Spot: Identifiable {
+        let id = UUID()
+        let coordinate: Coordinate
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Leave one at a standstill on a journey, or from a place on the map. It comes back when you pass there a season or more later.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let error { ErrorLine(text: error) }
-                if loaded, letters.isEmpty, error == nil {
-                    EmptyState(icon: .quillInk, title: "No letters yet",
-                               message: "Stop somewhere on a journey, or open a place on the map, and leave one.")
-                        .accessibilityIdentifier("letters.empty")
-                }
-                ForEach(letters) { letter in
-                    LetterRow(letter: letter)
-                        .contextMenu {
-                            Button(role: .destructive) { Task { await delete(letter) } } label: { Label("Delete letter", systemImage: "trash") }
-                        }
-                }
-                if !loaded { ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity) }
+        InnerPage(title: "Your letters", detail: "Notes to yourself. Pass the same place a season later and one comes back.") {
+            if let error { ErrorLine(text: error) }
+            if loaded, letters.isEmpty, error == nil {
+                EmptyState(icon: .quillInk, title: "No letters yet",
+                           message: "Leave one here, at a stop on a journey, or from a place on the map.")
+                    .accessibilityIdentifier("letters.empty")
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
+            ForEach(letters) { letter in
+                LetterRow(letter: letter)
+                    .contextMenu {
+                        Button(role: .destructive) { Task { await delete(letter) } } label: { Label("Delete letter", systemImage: "trash") }
+                    }
+            }
+            if !loaded { ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity) }
+        } actions: {
+            Button("Leave a letter") { writing = container.location.lastFix.map { Spot(coordinate: $0.coordinate) } }
+                .buttonStyle(.primary)
+                .disabled(container.location.lastFix == nil)
+                .accessibilityIdentifier("letters.leave")
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Letters")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .hidesTabBar()
+        .sheet(item: $writing) { spot in LetterSheet(coordinate: spot.coordinate) { _ in Task { await load() } } }
         .task { await load() }
         .refreshable { await load() }
     }
@@ -147,18 +147,15 @@ struct LetterRow: View {
     let letter: Letter
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow(text: letter.placeName.flatMap { $0.isEmpty ? nil : $0 } ?? "Where you stopped", color: Theme.Colors.value)
             Text("\u{201C}\(letter.text)\u{201D}")
-                .font(Theme.Typography.text(15)).italic().foregroundStyle(Theme.Colors.ink)
+                .font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                MarkView(.icon(.quillInk, spot: .terracotta)).frame(width: 14, height: 14)
-                Text(Self.where(letter)).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.inkSoft).lineLimit(1)
-                Text("· \(letter.writtenAt.formatted(date: .abbreviated, time: .omitted))")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
+            Text("Written \(letter.writtenAt.formatted(date: .long, time: .omitted)).")
+                .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
             if let shown = letter.shownAt {
-                Label("Shown on \(shown.formatted(date: .abbreviated, time: .omitted))", systemImage: "envelope.open")
+                Text("It came back on \(shown.formatted(date: .long, time: .omitted)).")
                     .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageDeep)
                     .accessibilityIdentifier("letter.shown")
             }
@@ -167,11 +164,6 @@ struct LetterRow: View {
         .card()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("letterRow")
-    }
-
-    static func `where`(_ letter: Letter) -> String {
-        if let name = letter.placeName, !name.isEmpty { return "At \(name)" }
-        return "Where you stopped"
     }
 }
 

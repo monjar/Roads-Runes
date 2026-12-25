@@ -32,17 +32,12 @@ enum Config {
         #endif
     }
 
+    /// The base map: the worn skin's own (docs/SKINS.md), or OpenFreeMap's detailed one
+    /// for a rider who asked for everything. Cycling and Outdoors differ in what is drawn on top.
     static func mapStyleURL(for style: MapStyleKey) -> URL {
-        let key = "MAP_STYLE_\(style.rawValue)"
-        let raw = info[key] as? String ?? "https://tiles.openfreemap.org/styles/bright"
+        if style != .detailed || Skin.current != .today, let own = SkinMap.worn.styleURL { return own }
+        let raw = info["MAP_STYLE_\(style.rawValue)"] as? String ?? "https://tiles.openfreemap.org/styles/bright"
         return URL(string: raw) ?? URL(string: "https://tiles.openfreemap.org/styles/bright")!
-    }
-
-    /// The parchment map (0.7.3): OpenFreeMap's positron recoloured as ink on paper,
-    /// bundled, with the `openmaptiles` source and its layer ids kept so POI taps work.
-    static var parchmentStyleURL: URL? {
-        Bundle.main.url(forResource: "parchment", withExtension: "json", subdirectory: "MapStyles")
-            ?? Bundle.main.url(forResource: "parchment", withExtension: "json")
     }
 
     enum MapStyleKey: String {

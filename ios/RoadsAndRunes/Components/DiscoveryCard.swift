@@ -39,7 +39,7 @@ struct DiscoveryCard: View {
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        .panel(radius: Theme.Radius.row)
     }
 }
 
@@ -58,75 +58,6 @@ struct DiscoveryTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-    }
-}
-
-/// Friends are initials on their class colour, set in the companion voice.
-struct FriendAvatar: View {
-    let name: String
-    let characterClass: CharacterClass?
-    var size: CGFloat = 52
-
-    var body: some View {
-        ZStack {
-            Circle().fill(ClassStyle.color(characterClass ?? .unknown))
-            Text(String(name.prefix(1)).uppercased())
-                .font(Theme.Typography.voice(size * 0.38, relativeTo: .title3))
-                .foregroundStyle(Theme.Colors.cream)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-struct FriendCard: View {
-    let friend: FriendSummary
-
-    var body: some View {
-        HStack(spacing: 12) {
-            FriendAvatar(name: friend.displayName, characterClass: friend.characterClass, size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(friend.displayName).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.Colors.muted)
-        }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-    }
-
-    private var subtitle: String {
-        var parts: [String] = []
-        if let characterClass = friend.characterClass, let level = friend.overallLevel {
-            parts.append("\(ClassStyle.name(characterClass)) — Level \(level)")
-        } else if let level = friend.overallLevel {
-            parts.append("Level \(level)")
-        }
-        if let title = friend.title { parts.append("“\(title)”") }
-        return parts.isEmpty ? "Adventurer" : parts.joined(separator: " · ")
-    }
-}
-
-struct PartyCard: View {
-    let party: Party
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Party").font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                Spacer()
-                Eyebrow(text: party.status.rawValue, color: Theme.Colors.terracottaDeep)
-            }
-            HStack(spacing: -8) {
-                ForEach(party.members.prefix(5)) { member in
-                    FriendAvatar(name: member.user.displayName, characterClass: member.user.characterClass, size: 30)
-                        .overlay(Circle().stroke(Theme.Colors.surface, lineWidth: 2))
-                }
-            }
-            Text(party.members.map { $0.user.displayName }.joined(separator: ", ")).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-        }
-        .card()
+        .panel(radius: Theme.Radius.row)
     }
 }

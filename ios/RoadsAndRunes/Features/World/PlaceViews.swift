@@ -3,21 +3,26 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// The World's search pill: magnifier, prompt, and the rider's emblem with
-/// their level (opens Character), like an account avatar on a maps app.
+/// The top of the World map: search, and the rider's level (opens Character). One
+/// capsule today; two buttons in the corners in the other skins.
 struct WorldSearchBar: View {
     let character: Character?
     let onSearch: () -> Void
     let onCharacter: () -> Void
 
     var body: some View {
+        if Skin.current == .today { capsule } else { corners }
+    }
+
+    private var capsule: some View {
         HStack(spacing: 10) {
             Button(action: onSearch) {
                 HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.Colors.muted)
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.Colors.ink)
                     Text("Search places").font(Theme.Typography.text(16)).foregroundStyle(Theme.Colors.muted)
                     Spacer(minLength: 0)
                 }
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
@@ -28,52 +33,54 @@ struct WorldSearchBar: View {
                 Button(action: onCharacter) {
                     HStack(spacing: 6) {
                         Text("Lv \(character.overallLevel)")
-                            .font(Theme.Typography.text(12, .bold))
-                            .foregroundStyle(Theme.Colors.inkSoft)
+                            .font(Theme.Typography.text(13, .bold))
+                            .foregroundStyle(Theme.Colors.ink)
                         ClassEmblem(characterClass: character.characterClass, size: 34)
                     }
+                    .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("\(character.name), level \(character.overallLevel)")
             }
         }
         .padding(.leading, 18)
-        .padding(.trailing, 8)
+        .padding(.trailing, 10)
         .frame(height: 54)
-        .background(Theme.Colors.cream, in: Capsule())
-        .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 8, y: 3)
+        .floating(in: PillShape())
+    }
+
+    private var corners: some View {
+        HStack {
+            IconCircleButton(symbol: "magnifyingglass", size: 48, action: onSearch)
+                .accessibilityLabel("Search places")
+            Spacer()
+            if let character {
+                Button(action: onCharacter) { LevelBadge(character: character) }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("\(character.name), level \(character.overallLevel)")
+            }
+        }
     }
 }
 
-/// Cafés · Pubs · Parks … under the search bar; the active one is ink.
-struct PlaceShortcutChips: View {
-    var active: PlaceShortcut?
-    let onSelect: (PlaceShortcut) -> Void
+/// The level in the World's corner: in a ring that fills with XP, or on a white tile.
+struct LevelBadge: View {
+    let character: Character
+    var size: CGFloat = 48
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(PlaceShortcut.allCases) { shortcut in
-                    Button { onSelect(shortcut) } label: {
-                        HStack(spacing: 6) {
-                            IconShape(shortcut.icon).frame(width: 16, height: 16)
-                            Text(shortcut.title)
-                        }
-                            .font(Theme.Typography.text(13, .semibold))
-                            .foregroundStyle(active == shortcut ? Theme.Colors.cream : Theme.Colors.ink)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(active == shortcut ? Theme.Colors.ink : Theme.Colors.cream, in: Capsule())
-                            .shadow(color: Theme.Colors.ink.opacity(0.14), radius: 3, y: 1)
-                    }
-                    .buttonStyle(.pressable)
+        Text("\(character.overallLevel)")
+            .font(Theme.Typography.voice(20, relativeTo: .headline)).foregroundStyle(Theme.Colors.ink)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .frame(width: size, height: size)
+            .floating(in: KnobShape())
+            .overlay {
+                if Skin.current == .lanternlight {
+                    Circle().stroke(Theme.Colors.edge, lineWidth: 3).padding(1.5)
+                    Circle().trim(from: 0, to: character.levelFraction)
+                        .stroke(Theme.Colors.lamp, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(1.5)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-        }
-        // Six shortcuts never fit across a phone; the fade says the row goes on.
-        .horizontalEdgeFade()
     }
 }
 
@@ -100,9 +107,8 @@ struct PlaceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
-                PlaceIcon(mark: place.mark, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(place.name).font(Theme.Typography.voice(20, relativeTo: .title3)).foregroundStyle(Theme.Colors.ink).lineLimit(2)
+                    Text(place.name).font(Theme.Typography.title).foregroundStyle(Theme.Colors.ink).lineLimit(2)
                     if !facts.isEmpty {
                         Text(facts).font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.muted).lineLimit(1)
                     }
@@ -117,35 +123,27 @@ struct PlaceCard: View {
                     }
                 }
                 Spacer(minLength: 0)
-                IconCircleButton(symbol: "xmark", background: Theme.Colors.surface, size: 34, action: onClose)
+                IconCircleButton(symbol: "xmark", background: Theme.Colors.track, size: 36, action: onClose)
                     .accessibilityLabel("Close")
-            }
-            HStack(spacing: 10) {
-                Button(action: onDirections) {
-                    let activity = container.session.defaultActivity
-                    HStack(spacing: 10) {
-                        Image(systemName: activity.symbol)
-                        Text("\(activity.verb) here")
-                    }
-                }
-                .buttonStyle(.primary)
-                .accessibilityIdentifier("place.directions")
-                Button { writingLetter = true } label: {
-                    Label("Leave a letter", systemImage: "envelope")
-                }
-                .buttonStyle(.secondary)
-                .accessibilityIdentifier("place.leaveLetter")
-            }
-            .sheet(isPresented: $writingLetter) {
-                LetterSheet(coordinate: place.coordinate, placeName: place.name).presentationDetents([.medium, .large])
             }
             if let lampCost {
                 lampSection(cost: lampCost)
             }
+            Button(action: onDirections) {
+                Text("\(container.session.defaultActivity.verb) here")
+            }
+            .buttonStyle(.primary)
+            .accessibilityIdentifier("place.directions")
+            Button { writingLetter = true } label: { Text("Leave a letter").frame(maxWidth: .infinity) }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("place.leaveLetter")
+                .padding(.vertical, -8)
+                .sheet(isPresented: $writingLetter) {
+                    LetterSheet(coordinate: place.coordinate, placeName: place.name).presentationDetents([.medium, .large])
+                }
         }
         .padding(18)
-        .background(Theme.Colors.cream, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 4)
+        .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.card), style: .continuous))
         .task(id: place.id) {
             lore = nil
             guard case .discovery(let id) = place.source else { return }
@@ -157,7 +155,7 @@ struct PlaceCard: View {
         var parts: [String] = []
         if let category = place.category { parts.append(category) }
         if let distanceMeters { parts.append("\(UnitFormatter(units: units).distance(meters: distanceMeters)) away") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -177,7 +175,7 @@ struct PlaceResultsCard: View {
                 Text(title).font(Theme.Typography.voice(20, relativeTo: .title3)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
                 if isLoading { ProgressView().tint(Theme.Colors.terracotta) }
                 Spacer()
-                IconCircleButton(symbol: "xmark", background: Theme.Colors.surface, size: 34, action: onClose)
+                IconCircleButton(symbol: "xmark", background: Theme.Colors.track, size: 36, action: onClose)
                     .accessibilityLabel("Clear results")
             }
             if places.isEmpty && !isLoading {
@@ -198,8 +196,7 @@ struct PlaceResultsCard: View {
         .padding(18)
         .frame(maxHeight: 320)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Theme.Colors.cream, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 4)
+        .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.card), style: .continuous))
     }
 }
 
@@ -224,7 +221,7 @@ struct PlaceRow: View {
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .panel(radius: 16)
     }
 }
 
@@ -239,30 +236,25 @@ extension PlaceCard {
         // A lamp in the bag is used before coins (0.7.2): no price, and the purse does not matter.
         let fromBag = lampCheck?.usesLampFromBag == true
         let cannotPay = !fromBag && purse < cost
-        Divider().overlay(Theme.Colors.line)
-        HStack(alignment: .top, spacing: 10) {
-            MarkView(.lamp).frame(width: 34, height: 34)
+        RowRule()
+        HStack(alignment: .center, spacing: 12) {
+            RowIcon(.lantern, tone: .red)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Light a lamp").font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
+                Text("Light a lamp").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
                 Text(lampLine(cost: cost, purse: purse, fromBag: fromBag))
                     .font(Theme.Typography.caption).foregroundStyle(refused ? Theme.Colors.terracottaDeep : Theme.Colors.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("place.lampLine")
             }
-        }
-        Button(action: onLamp) {
-            HStack(spacing: 8) {
-                if leavingLamp { ProgressView().tint(Theme.Colors.ink) } else { IconShape(.lantern).frame(width: 18, height: 18) }
-                Text(fromBag ? "Light a lamp" : "Light a lamp · \(LoreCopy.purse(cost))")
+            Spacer(minLength: 4)
+            Button(action: onLamp) {
+                if leavingLamp { ProgressView().tint(Theme.Colors.onChip) } else { Text(fromBag ? "Light" : LoreCopy.purse(cost)) }
             }
-            .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.ink)
-            .frame(maxWidth: .infinity).frame(height: 40)
-            .background(Theme.Colors.surface, in: Capsule())
+            .buttonStyle(.surfacePill)
+            .accessibilityLabel(fromBag ? "Light a lamp" : "Light a lamp for \(LoreCopy.purse(cost))")
+            .disabled(leavingLamp || cannotPay || refused)
+            .accessibilityIdentifier("place.lamp")
         }
-        .buttonStyle(.pressable)
-        .disabled(leavingLamp || cannotPay || refused)
-        .opacity(cannotPay || refused ? 0.5 : 1)
-        .accessibilityIdentifier("place.lamp")
         if let lampError { ErrorLine(text: lampError) }
     }
 
@@ -305,73 +297,67 @@ struct PlaceSearchScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.Colors.ink).frame(width: 36, height: 36)
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("Back to map")
-                TextField("Search places", text: $search.query)
-                    .font(Theme.Typography.text(17))
-                    .foregroundStyle(Theme.Colors.ink)
-                    .focused($focused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .onSubmit {
-                        let text = search.query.trimmingCharacters(in: .whitespaces)
-                        if !text.isEmpty { onSubmit(text) }
+            HStack(spacing: 10) {
+                IconCircleButton(symbol: "chevron.left") { dismiss() }
+                    .accessibilityLabel("Back to map")
+                HStack(spacing: 8) {
+                    TextField("Search places", text: $search.query)
+                        .font(Theme.Typography.text(17))
+                        .foregroundStyle(Theme.Colors.ink)
+                        .focused($focused)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                        .onSubmit {
+                            let text = search.query.trimmingCharacters(in: .whitespaces)
+                            if !text.isEmpty { onSubmit(text) }
+                        }
+                    if !search.query.isEmpty {
+                        Button { search.query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.Colors.mutedLight)
+                        }
+                        .buttonStyle(.pressable)
+                        .accessibilityLabel("Clear")
                     }
-                if !search.query.isEmpty {
-                    Button { search.query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.Colors.mutedLight)
-                    }
-                    .buttonStyle(.pressable)
-                    .accessibilityLabel("Clear")
                 }
+                .padding(.horizontal, 18)
+                .frame(height: 50)
+                .pillPanel()
             }
-            .padding(.leading, 6)
-            .padding(.trailing, 14)
-            .frame(height: 54)
-            .background(Theme.Colors.surface, in: Capsule())
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.top, 8)
+            .padding(.bottom, 6)
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if search.query.isEmpty {
-                        ForEach(PlaceShortcut.allCases) { shortcut in
-                            Button { onShortcut(shortcut) } label: { row(icon: shortcut.icon, title: shortcut.title, subtitle: "Near the map") }
+                VStack(alignment: .leading, spacing: 18) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: search.query.isEmpty ? 3 : 4), spacing: 16) {
+                        ForEach(Array(PlaceShortcut.allCases.prefix(search.query.isEmpty ? 6 : 4).enumerated()), id: \.element.id) { index, shortcut in
+                            Button { onShortcut(shortcut) } label: { GridCell(face: .icon(shortcut.icon), title: shortcut.title, tint: .at(index)).contentShape(Rectangle()) }
                                 .buttonStyle(.pressable)
-                        }
-                    } else {
-                        ForEach(search.suggestions, id: \.self) { suggestion in
-                            Button { onPick(suggestion) } label: { row(icon: .pin, title: suggestion.title, subtitle: suggestion.subtitle) }
-                                .buttonStyle(.pressable)
+                                .accessibilityElement(children: .combine)
                         }
                     }
+                    if !search.query.isEmpty, !search.suggestions.isEmpty {
+                        SectionHeader(title: "Near the map")
+                        VStack(spacing: 0) {
+                            ForEach(Array(search.suggestions.enumerated()), id: \.element) { index, suggestion in
+                                if index > 0 || Skin.current != .tabletop { RowRule() }
+                                Button { onPick(suggestion) } label: {
+                                    InfoRow(icon: .pin, title: suggestion.title, detail: suggestion.subtitle.isEmpty ? nil : suggestion.subtitle, chevron: true)
+                                }
+                                .buttonStyle(.pressable)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .rowGroup()
+                    }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.horizontal, 24)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .onAppear { focused = true }
-    }
-
-    private func row(icon: GameIcon, title: String, subtitle: String) -> some View {
-        HStack(spacing: 14) {
-            MarkView(.token(icon)).frame(width: 36, height: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                if !subtitle.isEmpty {
-                    Text(subtitle).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.Colors.track).frame(height: 1).padding(.leading, 50) }
     }
 }

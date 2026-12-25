@@ -64,8 +64,7 @@ enum NextUp: Equatable {
     }
 }
 
-/// The card for `NextUp`: the thing's mark, a line saying what it is, a line
-/// saying what to do, and one button that does it.
+/// The card for `NextUp`: what it is, how far and what it is worth, and one button.
 struct NextUpCard: View {
     let next: NextUp
     let units: Units
@@ -78,18 +77,18 @@ struct NextUpCard: View {
 
     private var formatter: UnitFormatter { UnitFormatter(units: units) }
 
+    /// Lanternlight's stands straight on the map; the others are cards.
+    private var bare: Bool { Skin.current == .lanternlight }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             main
             if let pledge {
-                Divider().overlay(Theme.Colors.line)
+                RowRule()
                 PledgeRow(pledge: pledge)
             }
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .background(Theme.Colors.cream, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Theme.Colors.ink.opacity(0.16), radius: 6, y: 3)
+        .modifier(NextUpGround(bare: bare))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nextUp")
     }
@@ -104,40 +103,23 @@ struct NextUpCard: View {
             } else {
                 about
             }
-            Button(action: onAction) {
-                Text(button)
-                    .font(Theme.Typography.text(13, .semibold))
-                    .foregroundStyle(Theme.Colors.cream)
-                    .padding(.horizontal, 14)
-                    .frame(height: 34)
-                    .background(Theme.Colors.terracotta, in: Capsule())
-            }
-            .buttonStyle(.pressable)
-            .accessibilityIdentifier("nextUp.action")
+            Button(action: onAction) { Text(button) }
+                .buttonStyle(.go)
+                .accessibilityIdentifier("nextUp.action")
         }
     }
 
     private var about: some View {
-        HStack(spacing: 12) {
-            MarkView(mark).frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(1)
-                Text(detail)
-                    .font(Theme.Typography.text(12, relativeTo: .caption)).foregroundStyle(Theme.Colors.muted).lineLimit(2)
-            }
-            Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: bare ? 2 : 3) {
+            if bare { Text(detail).font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.terracottaDeep).lineLimit(2) }
+            Text(title)
+                .font(Theme.Typography.voice(bare ? 31 : 21, relativeTo: .title2)).foregroundStyle(Theme.Colors.ink)
+                .lineLimit(bare ? 2 : 1).minimumScaleFactor(0.7)
+            if !bare { Text(detail).font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.muted).lineLimit(2) }
         }
-    }
-
-    private var mark: Mark {
-        switch next {
-        case .firstRide: return .rider(activity.rawValue)
-        case .inReach(let object), .creature(let object, _), .treasure(let object, _): return .of(object)
-        case .legend(let legend, _): return .of(legend)
-        case .skillPoints: return .token(.star, ring: .gold)
-        case .quests: return .quest
-        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var title: String {
@@ -145,10 +127,8 @@ struct NextUpCard: View {
         case .firstRide: return "Your first \(activity.noun)"
         case .inReach(let object): return "\(object.name) is in reach"
         case .skillPoints(let count): return count == 1 ? "A skill point to spend" : "\(count) skill points to spend"
-        case .creature(let object, let meters), .treasure(let object, let meters):
-            return "\(object.name) · \(formatter.distance(meters: meters))"
-        case .legend(let legend, let meters):
-            return "\(legend.name) · \(formatter.distance(meters: meters))"
+        case .creature(let object, _), .treasure(let object, _): return object.name
+        case .legend(let legend, _): return legend.name
         case .quests: return "Find a quest"
         }
     }
@@ -159,13 +139,13 @@ struct NextUpCard: View {
         case .inReach(let object):
             return object.kind == .chest ? "Open it for \(LoreCopy.purse(object.rewardAC))." : "Pick it up."
         case .skillPoints: return "Learn a new skill on your character."
-        case .creature(let object, _):
-            let at = object.anchorName.map { "At \($0). " } ?? ""
-            return object.isBounty ? "\(at)Today's bounty: worth double." : "\(at)Ride near it to defeat it."
-        case .treasure(let object, _): return "Open it for \(LoreCopy.purse(object.rewardAC))."
-        case .legend(let legend, _):
-            let weak = legend.currentPhase.map { " \(LoreCopy.weakTo($0.weakTo))." } ?? ""
-            return "A legend · \(legend.phaseLine).\(weak)"
+        // How far, and the one thing to know about it.
+        case .creature(let object, let meters):
+            return "\(formatter.distance(meters: meters)), \(object.isBounty ? "worth double today" : "ride near it to defeat it")"
+        case .treasure(let object, let meters):
+            return "\(formatter.distance(meters: meters)), \(LoreCopy.purse(object.rewardAC)) inside"
+        case .legend(let legend, let meters):
+            return "A legend, \(formatter.distance(meters: meters)). \(legend.phaseLine)"
         case .quests: return "The board has quests near you."
         }
     }
@@ -177,6 +157,22 @@ struct NextUpCard: View {
         case .skillPoints: return "Learn"
         case .creature, .treasure, .legend: return "Go"
         case .quests: return "Quests"
+        }
+    }
+}
+
+private struct NextUpGround: ViewModifier {
+    let bare: Bool
+
+    func body(content: Content) -> some View {
+        if bare {
+            content.padding(.horizontal, 6).padding(.bottom, 10)
+        } else {
+            content
+                .padding(.vertical, 14)
+                .padding(.leading, 20)
+                .padding(.trailing, 14)
+                .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(26), style: .continuous))
         }
     }
 }

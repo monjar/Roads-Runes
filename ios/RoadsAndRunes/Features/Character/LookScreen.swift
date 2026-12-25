@@ -14,28 +14,21 @@ struct LookScreen: View {
     private var look: Look { inventory?.look ?? .plain }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                preview
-                if let error { ErrorLine(text: error) }
-                if inventory != nil, inventory?.look == nil, inventory?.cosmetics == nil {
-                    EmptyState(icon: .inkSwirl, title: "Looks aren't here yet", message: "They arrive with the next server update.")
-                        .accessibilityIdentifier("look.missing")
-                } else {
-                    inkSection
-                    markerSection
-                    crestSection
-                    Text("More inks and frames come to the stall. Crest frames also come from your deeds.")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        InnerPage(title: "Look") {
+            preview
+            if let error { ErrorLine(text: error) }
+            if inventory != nil, inventory?.look == nil, inventory?.cosmetics == nil {
+                EmptyState(icon: .inkSwirl, title: "Looks aren't here yet", message: "They arrive with the next server update.")
+                    .accessibilityIdentifier("look.missing")
+            } else {
+                inkSection
+                markerSection
+                crestSection
+                Text("More inks and frames come to the stall. Crest frames also come from your deeds.")
+                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(22)
-            .padding(.bottom, Theme.Layout.tabBarClearance)
         }
-        .background(Theme.Colors.cream)
-        .navigationTitle("Look")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await container.session.refreshInventory() }
         .refreshable { await container.session.refreshInventory() }
     }
@@ -58,7 +51,7 @@ struct LookScreen: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .panel(radius: Theme.Radius.card)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("look.preview")
     }
@@ -92,58 +85,98 @@ struct LookScreen: View {
     }
 
     private var inkSection: some View {
-        section(.ink, hint: "Your route and your journeys on the map.") { cosmetic, worn in
-            Circle().fill(LookStyle.swatch(cosmetic))
-                .frame(width: 38, height: 38)
-                .overlay(Circle().stroke(worn ? Theme.Colors.ink : Theme.Colors.ink.opacity(0.2), lineWidth: worn ? 3 : 1).padding(-4))
+        let inks = VStack(alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12)], spacing: 14) {
+                ForEach(choices(.ink)) { cosmetic in
+                    let worn = isWorn(cosmetic, .ink)
+                    choice(cosmetic, .ink, worn: worn) {
+                        VStack(spacing: 6) {
+                            RouteSample(color: LookStyle.swatch(cosmetic), cased: false)
+                                .frame(height: 26)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 14)
+                                .background(inkGround, in: inkShape)
+                                .overlay { if worn { inkShape.strokeBorder(inkEdge, lineWidth: 3) } }
+                                .overlay { if wearing == cosmetic.itemId { ProgressView().tint(Theme.Colors.ink) } }
+                            Text(cosmetic.name).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.ink)
+                                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: CosmeticKind.ink.name)
+            if Skin.current == .lanternlight { inks } else { inks.card() }
+        }
+    }
+
+    private var inkShape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.fitted(16), style: .continuous) }
+    private var inkGround: Color {
+        switch Skin.current {
+        case .today: return Theme.Colors.cream
+        case .lanternlight: return Theme.Colors.surface
+        case .tabletop: return Color(hex: 0xEAF1FC)
+        }
+    }
+    private var inkEdge: Color {
+        switch Skin.current {
+        case .today: return Theme.Colors.ink
+        case .lanternlight: return Theme.Colors.terracotta
+        case .tabletop: return Color(hex: 0xFFC93C)
         }
     }
 
     private var markerSection: some View {
-        section(.markerFrame, hint: "Round your marker on the World map and on the ride.") { cosmetic, worn in
+        section(.markerFrame, plain: "A simple ring", other: "Round your marker on the map") { cosmetic in
             MarkerFrameSample(frame: LookStyle.MarkerFrame(cosmetic.itemId), size: 40)
-                .overlay(Circle().stroke(worn ? Theme.Colors.ink : .clear, lineWidth: 2.5).padding(-3))
         }
     }
 
     private var crestSection: some View {
-        section(.crestFrame, hint: "Round your crest on your character. Each deed tier you reach gives one.") { cosmetic, worn in
+        section(.crestFrame, plain: "Your crest as it is", other: "Round your crest on your character") { cosmetic in
             FramedCrest(characterClass: container.session.character?.characterClass ?? .explorer, size: 34, frameId: cosmetic.itemId)
-                .overlay(Circle().stroke(worn ? Theme.Colors.ink : .clear, lineWidth: 2.5).padding(-3))
         }
     }
 
-    private func section(_ kind: CosmeticKind, hint: String, @ViewBuilder sample: @escaping (Cosmetic, Bool) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func section(_ kind: CosmeticKind, plain: String, other: String, @ViewBuilder sample: @escaping (Cosmetic) -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: kind.name)
-            Text(hint).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 10)], spacing: 10) {
-                ForEach(choices(kind)) { cosmetic in
-                    let worn = isWorn(cosmetic, kind)
-                    Button { Task { await wear(cosmetic, kind) } } label: {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                sample(cosmetic, worn)
-                                if wearing == cosmetic.itemId { ProgressView().tint(Theme.Colors.ink) }
-                            }
-                            .frame(height: 46)
-                            Text(cosmetic.name).font(Theme.Typography.text(12, worn ? .bold : .regular)).foregroundStyle(Theme.Colors.ink)
-                                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            RowList(choices(kind)) { cosmetic in
+                let worn = isWorn(cosmetic, kind)
+                choice(cosmetic, kind, worn: worn) {
+                    HStack(spacing: 12) {
+                        sample(cosmetic).frame(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(cosmetic.name).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                            Text(CosmeticKind.bareId(cosmetic.itemId) == Self.plainId(kind) ? plain : other)
+                                .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(worn ? Theme.Colors.sageTint : Theme.Colors.surface,
-                                    in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        if wearing == cosmetic.itemId {
+                            ProgressView().tint(Theme.Colors.ink)
+                        } else {
+                            Text(worn ? "Worn" : "Wear").font(Theme.Typography.text(14, .semibold))
+                                .foregroundStyle(worn ? Theme.Colors.value : Theme.Colors.muted)
+                        }
                     }
-                    .buttonStyle(.pressable)
-                    .disabled(wearing != nil)
-                    // Not disabled: that greyed out the very one you wear.
-                    .allowsHitTesting(!worn)
-                    .accessibilityLabel("\(cosmetic.name)\(worn ? ", worn" : "")")
-                    .accessibilityIdentifier("look.\(kind.prefix).\(CosmeticKind.bareId(cosmetic.itemId))")
+                    .padding(.vertical, 9)
+                    .contentShape(Rectangle())
                 }
             }
         }
+    }
+
+    private func choice(_ cosmetic: Cosmetic, _ kind: CosmeticKind, worn: Bool, @ViewBuilder label: () -> some View) -> some View {
+        Button { Task { await wear(cosmetic, kind) } } label: { label() }
+            .buttonStyle(.pressable)
+            .disabled(wearing != nil)
+            // Not disabled: that greyed out the very one you wear.
+            .allowsHitTesting(!worn)
+            .accessibilityLabel("\(cosmetic.name)\(worn ? ", worn" : "")")
+            .accessibilityIdentifier("look.\(kind.prefix).\(CosmeticKind.bareId(cosmetic.itemId))")
     }
 
     private func wear(_ cosmetic: Cosmetic, _ kind: CosmeticKind) async {
@@ -162,6 +195,7 @@ struct LookScreen: View {
 /// A short curve of route in an ink, for the Look screen.
 struct RouteSample: View {
     let color: Color
+    var cased = true
 
     var body: some View {
         Canvas { context, size in
@@ -170,7 +204,7 @@ struct RouteSample: View {
             path.addCurve(to: CGPoint(x: size.width - 4, y: size.height * 0.35),
                           control1: CGPoint(x: size.width * 0.35, y: -size.height * 0.2),
                           control2: CGPoint(x: size.width * 0.6, y: size.height * 1.3))
-            context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+            if cased { context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 9, lineCap: .round)) }
             context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 5, lineCap: .round))
         }
         .accessibilityHidden(true)

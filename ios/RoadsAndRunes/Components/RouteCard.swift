@@ -26,9 +26,9 @@ struct RouteCard: View {
                     if let badge = badge ?? (bestMatch ? "Best match" : nil) {
                         Text(badge)
                             .font(Theme.Typography.eyebrow)
-                            .foregroundStyle(Theme.Colors.cream)
+                            .foregroundStyle(Theme.Colors.onAccent)
                             .padding(.horizontal, 9).padding(.vertical, 4)
-                            .background(Theme.Colors.terracotta, in: Capsule())
+                            .background(Theme.Colors.terracotta, in: PillShape())
                     } else if route.engine == "synthetic" {
                         Eyebrow(text: "Preview", color: Theme.Colors.terracottaDeep)
                     }
@@ -52,13 +52,13 @@ struct RouteCard: View {
         }
         .padding(.vertical, 14)
         .padding(.horizontal, 16)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(selected ? Theme.Colors.terracotta : .clear, lineWidth: 2))
+        .panel(radius: Theme.Radius.card)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.card), style: .continuous).stroke(selected ? Theme.Colors.terracotta : .clear, lineWidth: 2))
     }
 
     @ViewBuilder
     private var colorBar: some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.fitted(3), style: .continuous)
         switch RouteStyle.of(route.label) {
         case .fast:
             shape.fill(Theme.Colors.mutedLight)
@@ -140,7 +140,7 @@ struct SurfaceBar: View {
                 context.fill(Path(CGRect(x: x, y: 0, width: size.width - x, height: size.height)), with: .color(Theme.Colors.line))
             }
         }
-        .clipShape(Capsule())
+        .clipShape(PillShape())
     }
 }
 
@@ -217,9 +217,9 @@ struct RouteStopRow: View {
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        .panel(radius: Theme.Radius.row)
         .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.row), style: .continuous)
                 .stroke(selected ? Theme.Colors.terracotta : .clear, lineWidth: 2)
         )
     }

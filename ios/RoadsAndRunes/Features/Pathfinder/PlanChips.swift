@@ -135,7 +135,7 @@ struct PlanChips: View {
             .foregroundStyle(Theme.Colors.sageText)
             .padding(.horizontal, 14)
             .frame(height: 48)
-            .background(Theme.Colors.sageTint.opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.Colors.sageTint.opacity(0.96), in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(16), style: .continuous))
         }
         .buttonStyle(.pressable)
         .accessibilityLabel("Remove \(text)")
@@ -158,7 +158,7 @@ struct PlanChips: View {
         .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, 14)
         .frame(height: 48)
-        .background(set ? Theme.Colors.ink : Theme.Colors.cream.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(set ? Theme.Colors.ink : Theme.Colors.cream.opacity(0.94), in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(16), style: .continuous))
         .shadow(color: Theme.Colors.ink.opacity(0.12), radius: 2, y: 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name): \(value)")
@@ -206,7 +206,7 @@ private struct SheetFrame<Content: View>: View {
             Spacer(minLength: 0)
         }
         .padding(22)
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .presentationDragIndicator(.visible)
     }
 }
@@ -345,7 +345,7 @@ private struct PlacePickerSheet: View {
                 .autocorrectionDisabled()
                 .padding(.horizontal, 18)
                 .frame(height: 52)
-                .background(Theme.Colors.surface, in: Capsule())
+                .pillPanel()
                 .accessibilityIdentifier("planner.place.search")
             if let error { ErrorLine(text: error) }
             ScrollView {
@@ -443,6 +443,6 @@ private struct RideDetailsSheet: View {
                 )
             }
         }
-        .background(Theme.Colors.cream)
+        .pageGround()
     }
 }

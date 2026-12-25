@@ -24,7 +24,7 @@ struct WeekNoticeCard: View {
             }
         }
         .padding(16)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .panel(radius: 26)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("weekNotice")
     }

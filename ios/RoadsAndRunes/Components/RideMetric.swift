@@ -19,7 +19,7 @@ struct RideMetric: View {
     }
 }
 
-/// Navigation-mode metric inside the ink stats pill: cream digits, quiet label.
+/// A number on the riding screen's foot: large enough for a glance, its label under it.
 struct NavMetric: View {
     let title: String
     let value: String
@@ -27,14 +27,15 @@ struct NavMetric: View {
     var alignment: HorizontalAlignment = .leading
 
     var body: some View {
-        VStack(alignment: alignment, spacing: 4) {
+        VStack(alignment: alignment, spacing: 2) {
             Text(value)
-                .font(Theme.Typography.numberLarge.monospacedDigit())
-                .foregroundStyle(accent ? Theme.Colors.sageLight : Theme.Colors.cream)
+                .font(Theme.Typography.figure(34, relativeTo: .title))
+                .foregroundStyle(accent ? Theme.Colors.sageDeep : Theme.Colors.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(title).font(Theme.Typography.text(11, relativeTo: .caption2)).foregroundStyle(Theme.Colors.line).lineLimit(1)
+            Text(title).font(Theme.Typography.text(14, relativeTo: .caption)).foregroundStyle(Theme.Colors.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+        .accessibilityElement(children: .combine)
     }
 }

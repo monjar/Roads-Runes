@@ -61,6 +61,7 @@ the design option it implements, and the design renders beside them.
 | [STORE_PAGE.md](docs/STORE_PAGE.md) | Every field of the App Store page, counted |
 | [FIELD_TESTS.md](docs/FIELD_TESTS.md) | One ride per question: the protocols a release is ridden against |
 | [QA.md](docs/QA.md) | Reporting a problem from a test build (Snitch), and where reports go |
+| [SKINS.md](docs/SKINS.md) | Three looks on trial, and how a screen wears them |
 | [SCREENS.md](docs/SCREENS.md) | Every screen, the design option behind it, and what a ride says |
 
 Elsewhere: `infra/README.md` (the Fly apps and environments), `routing/README.md`
@@ -165,6 +166,7 @@ riding, not building.
 | 0.11.1 Ready for a stranger | Delete account, privacy and help pages, Block and Report; the App Store page and checklist |
 | 0.12.0 Routes that do it | A ride planned for a creature or a quest does what it asks; tiles on the map; every step says how |
 | 0.13.0 In the order you said | Stops go where you ask for them, many more things can be asked for, and rides say why when something falls short |
+| 0.14.0 Three looks to choose from | The same app in three designs, changed in Settings in test builds |
 | 1.0 The long way round | Next |
 
 TestFlight builds still leave out the widgets, the Live Activity and the

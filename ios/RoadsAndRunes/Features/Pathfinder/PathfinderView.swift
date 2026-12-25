@@ -13,7 +13,7 @@ struct PathfinderView: View {
 
     var body: some View {
         ZStack {
-            Theme.Colors.cream.ignoresSafeArea()
+            PageGround().ignoresSafeArea()
             if let model { PathfinderScreen(model: model) } else { ProgressView().tint(Theme.Colors.terracotta) }
         }
         .task {
@@ -161,7 +161,7 @@ private struct PathfinderScreen: View {
                 .lineLimit(1)
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Theme.Colors.cream.opacity(0.94), in: Capsule())
+                .floating(in: PillShape())
                 .accessibilityIdentifier("planner.title")
             if model.plan?.canUndo == true {
                 IconCircleButton(symbol: "arrow.uturn.backward") { Task { await model.undo() } }
@@ -190,7 +190,7 @@ private struct PathfinderScreen: View {
         }
         .foregroundStyle(Theme.Colors.cream)
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(Theme.Colors.ink, in: Capsule())
+        .background(Theme.Colors.ink, in: PillShape())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("planner.picking")
     }
@@ -203,7 +203,7 @@ private struct PathfinderScreen: View {
                 .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Theme.Colors.cream.opacity(0.94), in: Capsule())
+        .floating(in: PillShape())
         .accessibilityElement(children: .combine)
         .accessibilityHint(MapTiles.whatIsATile)
         .accessibilityIdentifier("planner.tiles")
@@ -337,7 +337,7 @@ private struct PathfinderScreen: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 13)
-                    .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .panel(radius: 24)
                     .accessibilityLabel("Tell the Pathfinder")
                     .accessibilityIdentifier("planner.text")
                 Button { say(text) } label: {
@@ -345,7 +345,7 @@ private struct PathfinderScreen: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Theme.Colors.cream)
                         .frame(width: 48, height: 48)
-                        .background(Theme.Colors.ink, in: Circle())
+                        .background(Theme.Colors.ink, in: KnobShape())
                 }
                 .buttonStyle(.pressable)
                 .disabled(model.isWorking || unsent.isEmpty)
@@ -395,7 +395,7 @@ private struct PathfinderScreen: View {
                     Task { if await model.start() { dismiss() } }
                 } label: {
                     HStack(spacing: 10) {
-                        if model.isStarting { ProgressView().tint(Theme.Colors.cream) } else { Image(systemName: "play.fill") }
+                        if model.isStarting { ProgressView().tint(Theme.Colors.onPrimary) } else { Image(systemName: "play.fill") }
                         Text(model.isStarting ? "Getting ready…" : "Start \(model.activity.noun)").lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
@@ -424,7 +424,7 @@ private struct PlanBubble: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, message.isRider ? 14 : 0)
             .padding(.vertical, message.isRider ? 8 : 0)
-            .background(message.isRider ? Theme.Colors.ink : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(message.isRider ? Theme.Colors.ink : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(18), style: .continuous))
             .frame(maxWidth: .infinity, alignment: message.isRider ? .trailing : .leading)
             .accessibilityLabel(message.isRider ? "You: \(message.text)" : message.text)
     }
@@ -462,8 +462,8 @@ private struct PlanOptionCard: View {
         }
         .padding(14)
         .frame(width: 252, alignment: .leading)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).stroke(selected ? Theme.Colors.terracotta : .clear, lineWidth: 2.5))
+        .panel(radius: Theme.Radius.tile)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.fitted(Theme.Radius.tile), style: .continuous).stroke(selected ? Theme.Colors.terracotta : .clear, lineWidth: 2.5))
         .accessibilityElement(children: .combine)
     }
 }
@@ -512,7 +512,7 @@ private struct QuestionOptions: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .panel(radius: 16)
                 }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("planner.answer")

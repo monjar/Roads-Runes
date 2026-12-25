@@ -1,3 +1,4 @@
+import RoadsAndRunesArt
 import SwiftUI
 
 @main
@@ -7,6 +8,8 @@ struct RoadsAndRunesApp: App {
 
     init() {
         QAReporting.start()
+        // Every drawn mark takes the worn skin's colours unless told otherwise.
+        InkPalette.standard = { .app }
     }
 
     var body: some Scene {

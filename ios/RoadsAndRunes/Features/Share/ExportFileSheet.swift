@@ -90,7 +90,7 @@ struct ExportFileSheet: View {
             }
             .padding(22)
         }
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .pageGround()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task(id: attempt) { await download() }
@@ -113,7 +113,7 @@ struct ExportFileSheet: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .panel(radius: Theme.Radius.tile)
         .accessibilityIdentifier("export.steps")
     }
 

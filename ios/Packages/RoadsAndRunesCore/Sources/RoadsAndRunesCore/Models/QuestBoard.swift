@@ -49,10 +49,10 @@ public extension Quest {
         return (goals.first { $0.required } ?? goals.first)?.title ?? title
     }
 
-    /// "12 km · 40 coins": how far, and what it pays.
+    /// "12 km, 40 coins": how far, and what it pays.
     func facts(units: Units) -> String {
         let far = UnitFormatter(units: units).distance(meters: recommendedDistanceKm * 1000)
-        guard let coins = rewards.ac, coins > 0 else { return "\(far) · \(rewards.xp ?? baseXP) XP" }
-        return "\(far) · \(coins) \(coins == 1 ? "coin" : "coins")"
+        guard let coins = rewards.ac, coins > 0 else { return "\(far), \(rewards.xp ?? baseXP) XP" }
+        return "\(far), \(coins) \(coins == 1 ? "coin" : "coins")"
     }
 }

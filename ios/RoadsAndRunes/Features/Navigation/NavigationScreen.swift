@@ -2,10 +2,9 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// Active navigation (design 4a/12a): instruction card on cream over the map,
-/// the quest as a second, quieter ink line, three stats in an ink pill.
-/// Objective complete (12b) and off route (4c) replace the instruction card;
-/// paused (8d) replaces the stats pill. No XP animation while moving (spec §33).
+/// Active navigation (0.14.0): the next turn on a floating card over the map, the quest as
+/// a second, quieter line, and at the foot how far, how much is new, and Pause.
+/// Objective complete and off route replace the turn; paused is a sheet with every number. No XP animation while moving (spec §33).
 struct NavigationScreen: View {
     @Environment(AppContainer.self) private var container
     @State private var confirmingEnd = false
@@ -111,8 +110,7 @@ struct NavigationScreen: View {
                             Label("Leave a letter", systemImage: "envelope")
                                 .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
                                 .padding(.horizontal, 12).frame(height: 34)
-                                .background(Theme.Colors.cream, in: Capsule())
-                                .shadow(color: Theme.Colors.ink.opacity(0.14), radius: 2, y: 1)
+                                .floating(in: PillShape())
                         }
                         .buttonStyle(.pressable)
                         .accessibilityIdentifier("ride.leaveLetter")
@@ -127,16 +125,18 @@ struct NavigationScreen: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 if recorder.state == .paused {
-                    pausedPill
+                    pausedSheet.padding(.horizontal, -14).padding(.bottom, -8)
+                        .transition(.move(edge: .bottom))
                 } else {
-                    statsPill
+                    statsCard
                 }
             }
             .padding(.horizontal, 14)
             .padding(.top, 4)
             .padding(.bottom, 8)
         }
-        .background(Theme.Colors.cream.ignoresSafeArea())
+        .animation(.snappy(duration: 0.3), value: recorder.state == .paused)
+        .pageGround()
         .confirmationDialog("End this \(journey)?", isPresented: $confirmingEnd, titleVisibility: .visible) {
             Button("Save \(journey)") { Task { await recorder.finish() } }
                 .accessibilityIdentifier("ride.save")
@@ -200,34 +200,34 @@ struct NavigationScreen: View {
         return quest.requiredObjectives.filter { !recorder.completedObjectiveIDs.contains($0.id) && $0.status != .completed }.count
     }
 
-    private var statsPill: some View {
+    /// How far, how much of it new, and one round button; the clock is on the paused sheet.
+    private var statsCard: some View {
         HStack(spacing: 0) {
-            NavMetric(title: "\(formatter.distanceUnitLabel) \(LoreCopy.travelled(recorder.activity))", value: formatter.distanceValue(meters: recorder.stats.distanceMeters).formatted(.number.precision(.fractionLength(1))))
-            NavMetric(title: "\(formatter.distanceUnitLabel) new", value: formatter.distanceValue(meters: recorder.newTerritoryMeters).formatted(.number.precision(.fractionLength(1))), accent: true, alignment: .center)
-                .padding(.horizontal, 10)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.Colors.cream.opacity(0.15)).frame(width: 1) }
-                .overlay(alignment: .trailing) { Rectangle().fill(Theme.Colors.cream.opacity(0.15)).frame(width: 1) }
-            TimelineView(.periodic(from: .now, by: 1)) { clock in
-                NavMetric(title: "time", value: formatter.duration(seconds: recorder.elapsedSeconds(at: clock.date)), alignment: .trailing)
-            }
+            NavMetric(title: "\(formatter.distanceUnitLabel) \(LoreCopy.travelled(recorder.activity))",
+                      value: formatter.distanceValue(meters: recorder.stats.distanceMeters).formatted(.number.precision(.fractionLength(1))), alignment: .leading)
+            NavMetric(title: newTiles == 1 ? "new tile" : "new tiles", value: "\(newTiles)", accent: true, alignment: .leading)
             Button { recorder.pause() } label: {
                 Image(systemName: "pause.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Theme.Colors.cream)
-                    .frame(width: 48, height: 48)
-                    .background(Theme.Colors.inkSoft, in: Circle())
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(Theme.Colors.onPrimary)
+                    .frame(width: 64, height: 64)
+                    .background {
+                        if Skin.current == .tabletop { KnobShape().fill(Theme.Colors.primaryEdge).offset(y: 4) }
+                        KnobShape().fill(Theme.Colors.primary)
+                    }
             }
             .buttonStyle(.pressable)
-            .padding(.leading, 18)
             .accessibilityLabel("Pause \(journey)")
             .accessibilityIdentifier("ride.pause")
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 22)
-        .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .padding(.vertical, 14)
+        .padding(.leading, 24)
+        .padding(.trailing, 16)
+        .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
         .overlay(alignment: .top) { routeProgress }
-        .shadow(color: Theme.Colors.ink.opacity(0.25), radius: 16, y: 12)
     }
+
+    private var newTiles: Int { recorder.newCellCount }
 
     /// How much of the route is behind, as a thin line along the top of the pill, and
     /// how far is left. Only on the route: off it, "to go" is not a number anyone has.
@@ -237,17 +237,17 @@ struct NavigationScreen: View {
             VStack(spacing: 5) {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.Colors.cream.opacity(0.14))
-                        Capsule().fill(Theme.Colors.sageLight).frame(width: max(4, geometry.size.width * progress.fractionComplete))
+                        PillShape().fill(Theme.Colors.track)
+                        PillShape().fill(Theme.Colors.sage).frame(width: max(4, geometry.size.width * progress.fractionComplete))
                     }
                 }
                 .frame(height: 3)
                 .padding(.horizontal, 26)
                 Text("\(formatter.distance(meters: progress.distanceRemaining)) to go")
-                    .font(Theme.Typography.text(10.5, .semibold, relativeTo: .caption2))
-                    .foregroundStyle(Theme.Colors.ink)
+                    .font(Theme.Typography.text(12, .semibold, relativeTo: .caption2))
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .padding(.horizontal, 9).padding(.vertical, 2)
-                    .background(Theme.Colors.sageLight, in: Capsule())
+                    .background(Theme.Colors.sageDeep, in: PillShape())
                     .offset(y: -15)
             }
             .offset(y: 5)
@@ -258,47 +258,44 @@ struct NavigationScreen: View {
         }
     }
 
-    /// Ride paused (design 8d): auto-pause explained, Resume is huge, End beside it.
-    private var pausedPill: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Eyebrow(text: "Paused", color: Theme.Colors.line)
-                Spacer()
-                Text("Starts again when you move").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.line)
+    /// Standing still: the numbers in full, Resume as large as it gets, End under it.
+    private var pausedSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Paused").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Starts again when you move.").font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 20) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(formatter.distanceValue(meters: recorder.stats.distanceMeters).formatted(.number.precision(.fractionLength(1)))).font(Theme.Typography.text(26, .bold))
-                    Text(formatter.distanceUnitLabel).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.line)
-                }
-                Text(formatter.duration(seconds: recorder.stats.elapsedSeconds)).font(Theme.Typography.text(26, .bold).monospacedDigit())
-                Spacer()
+            StatStrip(pausedNumbers)
+            VStack(spacing: 2) {
+                Button("Resume \(journey)") { recorder.resume() }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("ride.resume")
+                Button { confirmingEnd = true } label: { Text("End \(journey)").frame(maxWidth: .infinity) }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("ride.end")
             }
-            .foregroundStyle(Theme.Colors.cream)
-            HStack(spacing: 10) {
-                Button { recorder.resume() } label: {
-                    HStack(spacing: 8) { Image(systemName: "play.fill"); Text("Resume \(journey)") }
-                }
-                .buttonStyle(.sage)
-                .accessibilityIdentifier("ride.resume")
-                .frame(maxWidth: .infinity)
-                Button { confirmingEnd = true } label: {
-                    Text("End \(journey)")
-                        .font(Theme.Typography.buttonSmall)
-                        .foregroundStyle(Theme.Colors.terracottaLight)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(Theme.Colors.inkSoft, in: Capsule())
-                }
-                .buttonStyle(.pressable)
-                .frame(width: 120)
-                .accessibilityIdentifier("ride.end")
-            }
+            .padding(.top, 8)
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 22)
-        .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: Theme.Colors.ink.opacity(0.25), radius: 16, y: 12)
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sheetSurface()
+        .background(alignment: .bottom) { Theme.Colors.sheet.frame(height: 60).ignoresSafeArea(edges: .bottom).offset(y: 30) }
+    }
+
+    private var pausedNumbers: [StatStrip.Item] {
+        var items: [StatStrip.Item] = [
+            .init(formatter.distance(meters: recorder.stats.distanceMeters), LoreCopy.travelled(recorder.activity).capitalizedFirst),
+            .init(formatter.duration(seconds: recorder.stats.elapsedSeconds), "Time"),
+        ]
+        if let progress = recorder.progress, (recorder.package?.route.distanceMeters ?? 0) > 0 {
+            items.append(.init(formatter.distance(meters: progress.distanceRemaining), "To go"))
+        } else {
+            items.append(.init("\(newTiles)", newTiles == 1 ? "New tile" : "New tiles"))
+        }
+        return items
     }
 
     private var markers: [MapMarker] {
@@ -355,14 +352,12 @@ struct TurnCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     let parts = split(formatter.distance(meters: progress?.distanceToNextInstruction ?? instruction.distanceMeters))
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(parts.value).font(Theme.Typography.numberHero.monospacedDigit()).foregroundStyle(Theme.Colors.ink).lineLimit(1).minimumScaleFactor(0.6)
-                        Text(parts.unit).font(Theme.Typography.text(24, .semibold)).foregroundStyle(Theme.Colors.ink)
+                        Text(parts.value).font(Theme.Typography.figure(44, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(parts.unit).font(Theme.Typography.figure(30, relativeTo: .title)).foregroundStyle(Theme.Colors.ink)
                     }
-                    Text(TurnArrowView.phrase(for: instruction.sign)).font(Theme.Typography.text(18, .semibold)).foregroundStyle(Theme.Colors.ink)
-                    if let detail = detailLine(street: instruction.streetName, text: instruction.text, sign: instruction.sign) {
-                        Text(detail)
-                            .font(Theme.Typography.text(15)).foregroundStyle(Theme.Colors.muted).lineLimit(2).minimumScaleFactor(0.8)
-                    }
+                    // The road to turn onto; with no name for it, the turn in words.
+                    Text(detailLine(street: instruction.streetName, text: instruction.text, sign: instruction.sign) ?? TurnArrowView.phrase(for: instruction.sign))
+                        .font(Theme.Typography.text(18, .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(2).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
                 if let next = route?.instructions.first(where: { $0.index > instruction.index }) {
@@ -377,9 +372,9 @@ struct TurnCard: View {
                     .foregroundStyle(Theme.Colors.muted)
                 }
             } else {
-                Image(systemName: state == .paused ? "pause.fill" : "location.north.line.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(Theme.Colors.ink).frame(width: 64)
+                Image(systemName: state == .paused ? "pause.fill" : "location.north.line.fill").font(.system(size: 36, weight: .bold)).foregroundStyle(Theme.Colors.terracotta).frame(width: 56)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(state == .paused ? "Paused" : (route == nil ? LoreCopy.free(activity) : "Follow the route")).font(Theme.Typography.text(24, .bold)).foregroundStyle(Theme.Colors.ink)
+                    Text(state == .paused ? "Paused" : (route == nil ? LoreCopy.free(activity) : "Follow the route")).font(Theme.Typography.title).foregroundStyle(Theme.Colors.ink)
                     Text(route == nil ? "Every new road counts." : "Directions start at the first turn.").font(Theme.Typography.text(15)).foregroundStyle(Theme.Colors.muted)
                 }
                 Spacer(minLength: 0)
@@ -388,8 +383,7 @@ struct TurnCard: View {
         .padding(.vertical, 18)
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Colors.cream, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 6)
+        .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
     }
 
     /// The street to turn onto; otherwise the engine's text only when it says more than the
@@ -410,9 +404,9 @@ struct TurnArrowView: View {
 
     var body: some View {
         Image(systemName: Self.symbol(for: sign))
-            .font(.system(size: 56, weight: .bold))
-            .foregroundStyle(Theme.Colors.ink)
-            .frame(width: 72)
+            .font(.system(size: 46, weight: .bold))
+            .foregroundStyle(Theme.Colors.terracotta)
+            .frame(width: 64)
             .accessibilityLabel(Self.phrase(for: sign))
     }
 
@@ -483,22 +477,22 @@ struct NearbyStopCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(poi.name)
                     .font(Theme.Typography.text(15, .bold))
-                    .foregroundStyle(Theme.Colors.cream)
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .lineLimit(1)
                 Text("the \(poi.category.rawValue.lowercased()) you asked for")
                     .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Colors.cream.opacity(0.85))
+                    .foregroundStyle(Theme.Colors.onAccent.opacity(0.85))
             }
             Spacer(minLength: 8)
             if let distanceMeters {
                 Text(formatter.distance(meters: distanceMeters))
                     .font(Theme.Typography.text(17, .bold).monospacedDigit())
-                    .foregroundStyle(Theme.Colors.cream)
+                    .foregroundStyle(Theme.Colors.onAccent)
             }
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 14)
-        .background(Theme.Colors.sage, in: Capsule())
+        .background(Theme.Colors.sage, in: PillShape())
         .shadow(color: Theme.Colors.ink.opacity(0.2), radius: 8, y: 4)
         .accessibilityIdentifier("nearbyStop")
     }
@@ -521,8 +515,7 @@ struct ClaimToast: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 14)
-        .background(Theme.Colors.cream, in: Capsule())
-        .shadow(color: Theme.Colors.ink.opacity(0.22), radius: 8, y: 4)
+        .floating(in: PillShape())
         .accessibilityIdentifier("claimToast")
     }
 
@@ -580,18 +573,18 @@ struct EncounterBanner: View {
                     EncounterGlyph(object: status.object, size: 34)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(status.object.name).font(Theme.Typography.text(15, .bold)).foregroundStyle(Theme.Colors.cream).lineLimit(1)
+                    Text(status.object.name).font(Theme.Typography.text(15, .bold)).foregroundStyle(Theme.Colors.onAccent).lineLimit(1)
                     if isStill {
                         Text(line)
-                            .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.cream.opacity(0.85)).lineLimit(2)
+                            .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.onAccent.opacity(0.85)).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
                 Text(formatter.distance(meters: status.distanceMeters))
-                    .font(Theme.Typography.text(17, .bold).monospacedDigit()).foregroundStyle(Theme.Colors.cream)
+                    .font(Theme.Typography.text(17, .bold).monospacedDigit()).foregroundStyle(Theme.Colors.onAccent)
             }
             if let progress = status.progress, status.hold == nil {
-                ProgressView(value: min(1, max(0, progress))).tint(Theme.Colors.cream)
+                ProgressView(value: min(1, max(0, progress))).tint(Theme.Colors.onAccent)
                     .accessibilityIdentifier("encounter.progress")
             }
             if let noteLabel {
@@ -600,7 +593,7 @@ struct EncounterBanner: View {
                 } label: {
                     Label(noteLabel, systemImage: "square.and.pencil")
                         .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
-                        .padding(.horizontal, 12).frame(height: 34).background(Theme.Colors.cream, in: Capsule())
+                        .padding(.horizontal, 12).frame(height: 34).floating(in: PillShape())
                 }
                 .buttonStyle(.pressable)
                 .sheet(isPresented: $writingNote) {
@@ -613,7 +606,7 @@ struct EncounterBanner: View {
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 14)
-        .background(Theme.Colors.terracottaDeep, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.Colors.terracottaDeep, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(18), style: .continuous))
         .shadow(color: Theme.Colors.ink.opacity(0.2), radius: 8, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("encounter")
@@ -628,10 +621,10 @@ struct HoldRing<Content: View>: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Theme.Colors.cream.opacity(0.25), lineWidth: 3)
+            Circle().stroke(Theme.Colors.onAccent.opacity(0.25), lineWidth: 3)
             Circle()
                 .trim(from: 0, to: CGFloat(max(0, min(10, tenths))) / 10)
-                .stroke(Theme.Colors.cream, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+                .stroke(Theme.Colors.onAccent, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
                 .rotationEffect(.degrees(-90))
             content
         }
@@ -689,7 +682,7 @@ struct ObjectiveBanner: View {
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 16)
-        .background(Theme.Colors.ink, in: Capsule())
+        .background(Theme.Colors.ink, in: PillShape())
         .shadow(color: Theme.Colors.ink.opacity(0.2), radius: 8, y: 4)
     }
 }
@@ -704,16 +697,16 @@ struct ObjectiveCompleteCard: View {
         HStack(spacing: 18) {
             MarkView(.token(.flag, ring: .sage)).frame(width: 64, height: 64)
             VStack(alignment: .leading, spacing: 4) {
-                Eyebrow(text: "Objective complete", color: Theme.Colors.cream)
-                Text(objective.title).font(Theme.Typography.voice(24, relativeTo: .title)).foregroundStyle(Theme.Colors.cream).lineLimit(2)
+                Eyebrow(text: "Objective complete", color: Theme.Colors.onAccent)
+                Text(objective.title).font(Theme.Typography.voice(24, relativeTo: .title)).foregroundStyle(Theme.Colors.onAccent).lineLimit(2)
                 Text(remaining == 0 ? "Quest complete · head home" : "\(remaining) objective\(remaining == 1 ? "" : "s") left")
-                    .font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.cream)
+                    .font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.onAccent)
             }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 20)
         .padding(.horizontal, 22)
-        .background(Theme.Colors.sage, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .background(Theme.Colors.sage, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
         .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 6)
         .onAppear { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     }
@@ -739,9 +732,9 @@ struct StillOutCard: View {
             HStack(spacing: 10) {
                 Button(action: onEnd) {
                     Text("End \(LoreCopy.journey(activity))")
-                        .font(Theme.Typography.text(15, .bold)).foregroundStyle(Theme.Colors.cream)
+                        .font(Theme.Typography.text(15, .bold)).foregroundStyle(Theme.Colors.onPrimary)
                         .frame(maxWidth: .infinity).frame(height: 46)
-                        .background(Theme.Colors.terracotta, in: Capsule())
+                        .background(Theme.Colors.primary, in: PillShape())
                 }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("stillOut.end")
@@ -749,7 +742,7 @@ struct StillOutCard: View {
                     Text("Keep going")
                         .font(Theme.Typography.text(15, .bold)).foregroundStyle(Theme.Colors.ink)
                         .frame(maxWidth: .infinity).frame(height: 46)
-                        .background(Theme.Colors.cream, in: Capsule())
+                        .floating(in: PillShape())
                 }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("stillOut.keepGoing")
@@ -757,7 +750,7 @@ struct StillOutCard: View {
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 18)
-        .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(26), style: .continuous))
         .shadow(color: Theme.Colors.ink.opacity(0.25), radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("stillOutCard")
@@ -794,7 +787,7 @@ struct OffRouteCard: View {
                     }
                     .foregroundStyle(Theme.Colors.ink)
                     .frame(width: 62, height: 56)
-                    .background(Theme.Colors.cream, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(18), style: .continuous))
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("Reroute now")
@@ -803,7 +796,7 @@ struct OffRouteCard: View {
         }
         .padding(.vertical, 18)
         .padding(.horizontal, 20)
-        .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .background(Theme.Colors.ink, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
         .shadow(color: Theme.Colors.ink.opacity(0.25), radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("offRouteCard")

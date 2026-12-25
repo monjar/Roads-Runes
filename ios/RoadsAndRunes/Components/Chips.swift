@@ -11,7 +11,7 @@ struct DifficultyChip: View {
             .font(Theme.Typography.captionStrong)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Theme.Colors.difficultyTint(difficulty), in: Capsule())
+            .background(Theme.Colors.difficultyTint(difficulty), in: PillShape())
             .foregroundStyle(Theme.Colors.difficulty(difficulty))
     }
 }
@@ -69,21 +69,14 @@ struct SegmentedPill<Option: Hashable>: View {
     var identifier: (Option) -> String? = { _ in nil }
 
     var body: some View {
-        HStack(spacing: 6) {
+        let skin = Skin.current
+        HStack(spacing: skin == .today ? 4 : 2) {
             ForEach(options, id: \.self) { option in
                 let button = Button {
                     withAnimation(.snappy) { selection = option }
-                } label: {
-                    Text(title(option))
-                        .font(Theme.Typography.text(13, .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .foregroundStyle(selection == option ? Theme.Colors.cream : Theme.Colors.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(selection == option ? Theme.Colors.ink : .clear, in: Capsule())
-                }
-                .buttonStyle(.pressable)
+                } label: { segment(title(option), chosen: selection == option, skin: skin) }
+                    .buttonStyle(.pressable)
+                    .accessibilityAddTraits(selection == option ? .isSelected : [])
                 if let id = identifier(option) {
                     button.accessibilityIdentifier(id)
                 } else {
@@ -91,8 +84,35 @@ struct SegmentedPill<Option: Hashable>: View {
                 }
             }
         }
-        .padding(5)
-        .background(Theme.Colors.surface, in: Capsule())
+        .padding(skin == .lanternlight ? 0 : 5)
+        .background {
+            switch skin {
+            case .today: Capsule().fill(Theme.Colors.surface)
+            case .lanternlight: VStack { Spacer(); RowRule() }
+            case .tabletop: RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.Colors.edge)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func segment(_ title: String, chosen: Bool, skin: Skin) -> some View {
+        let words = Text(title)
+            .font(Theme.Typography.text(13, .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+        switch skin {
+        case .today:
+            words.foregroundStyle(chosen ? Theme.Colors.cream : Theme.Colors.inkSoft)
+                .background(chosen ? Theme.Colors.ink : .clear, in: Capsule())
+        case .lanternlight:
+            words.foregroundStyle(chosen ? Theme.Colors.lamp : Theme.Colors.muted)
+                .overlay(alignment: .bottom) { if chosen { Rectangle().fill(Theme.Colors.lamp).frame(height: 2) } }
+        case .tabletop:
+            words.foregroundStyle(chosen ? Color(hex: 0x1D3F80) : .white)
+                .background(chosen ? .white : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
     }
 }
 

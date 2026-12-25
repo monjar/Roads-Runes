@@ -16,6 +16,7 @@ public enum MarkRenderer {
     public static func draw(_ mark: Mark, in ctx: CGContext, rect: CGRect, palette: InkPalette) {
         let detailed = min(rect.width, rect.height) >= detailSize
         let painter = Painter(ctx: ctx, palette: palette, detailed: detailed)
+        if palette.finish == .piece, drawPiece(mark, painter, rect: rect) { return }
         switch mark {
         case let .rune(id):
             token(painter, rect: rect, ring: palette.ink)
@@ -76,6 +77,71 @@ public enum MarkRenderer {
         ctx.translateBy(x: 0, y: canvasHeight)
         ctx.scaleBy(x: 1, y: -1)
         draw(mark, in: ctx, rect: rect, palette: palette)
+        ctx.restoreGState()
+    }
+
+    // MARK: - Playing pieces (0.14.0)
+
+    /// A thing on a token, as a piece on the board instead. False for what has no token.
+    private static func drawPiece(_ mark: Mark, _ painter: Painter, rect: CGRect) -> Bool {
+        let palette = painter.palette, dark = InkColor(hex: 0x2B1450)
+        func piece(_ glyph: GameIcon, _ rim: InkColor, unmet: Bool = false, crowned: Bool = false) -> Bool {
+            standing(painter, rect: rect, rim: unmet ? palette.spot(.stone) : rim) { box, extra, color in
+                guard let path = PathCache.shared.path(glyph.path) else { return }
+                stroked(painter.ctx, path.cgPath(grid: CGSize(width: GameIcon.grid, height: GameIcon.grid), in: box), extra, color ?? (unmet ? palette.hatch : dark))
+            }
+            if crowned {
+                icon(painter, .crown, in: CGRect(x: rect.midX - rect.width * 0.16, y: rect.minY - rect.height * 0.05, width: rect.width * 0.32, height: rect.height * 0.32), color: palette.spot(.gold))
+            }
+            return true
+        }
+        let wood = InkColor(hex: 0xFFD9A0)
+        switch mark {
+        case let .rune(id):
+            guard let source = GlyphBook.runes[id.lowercased()], let path = PathCache.shared.path(source) else { return false }
+            standing(painter, rect: rect, rim: palette.spot(.wizard)) { box, extra, color in
+                let ctx = painter.ctx
+                ctx.saveGState()
+                ctx.setStrokeColor((color ?? dark).cgColor)
+                ctx.setLineWidth(max(1, box.width * 0.13) + extra)
+                ctx.setLineJoin(.round); ctx.setLineCap(.round)
+                ctx.addPath(path.cgPath(grid: GlyphBook.runeGrid, in: box.insetBy(dx: box.width * 0.1, dy: 0)))
+                ctx.strokePath()
+                ctx.restoreGState()
+            }
+            return true
+        case let .creature(sigil, tier, bounty, unmet):
+            return piece(.forSigil(sigil), bounty ? palette.spot(.gold) : palette.spot(.terracotta), unmet: unmet, crowned: tier >= 3)
+        case let .chest(tier): return piece(.chest, tier >= 3 ? palette.spot(.gold) : wood)
+        case let .place(kind): return piece(.forPlace(kind), InkColor(hex: 0x35B6E6))
+        case let .token(glyph, ring): return piece(glyph, ring.map(palette.spot) ?? wood)
+        case .worn: return piece(.mystery, palette.spot(.stone), unmet: true)
+        default: return false
+        }
+    }
+
+    /// The wooden base, then the drawing three times: white edge, coloured rim, itself.
+    private static func standing(_ painter: Painter, rect: CGRect, rim: InkColor, _ draw: (CGRect, CGFloat, InkColor?) -> Void) {
+        let ctx = painter.ctx, w = rect.width
+        let base = CGRect(x: rect.midX - w * 0.27, y: rect.maxY - w * 0.17, width: w * 0.54, height: w * 0.14)
+        ctx.setFillColor(InkColor(hex: 0x8A5726).cgColor)
+        ctx.fillEllipse(in: base.offsetBy(dx: 0, dy: w * 0.025))
+        ctx.setFillColor(InkColor(hex: 0xE0A868).cgColor)
+        ctx.fillEllipse(in: base)
+        let box = CGRect(x: rect.minX + w * 0.15, y: rect.minY + w * 0.1, width: w * 0.7, height: w * 0.7)
+        draw(box, w * 0.19, painter.palette.paper)
+        draw(box, w * 0.1, rim)
+        draw(box, 0, nil)
+    }
+
+    private static func stroked(_ ctx: CGContext, _ path: CGPath, _ extra: CGFloat, _ color: InkColor) {
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setFillColor(color.cgColor)
+        ctx.setStrokeColor(color.cgColor)
+        ctx.setLineWidth(extra)
+        ctx.setLineJoin(.round)
+        ctx.drawPath(using: extra > 0 ? .fillStroke : .fill)
         ctx.restoreGState()
     }
 
