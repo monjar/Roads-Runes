@@ -21,13 +21,16 @@ public enum MarkRenderer {
         case let .rune(id):
             token(painter, rect: rect, ring: palette.ink)
             guard let source = GlyphBook.runes[id.lowercased()] else {
-                icon(painter, .mystery, in: iconRect(rect), color: palette.ink)
+                icon(painter, .mystery, in: iconRect(rect), color: palette.onDisc)
                 return
             }
             painter.layers(
-                [Glyph.Layer(source, .stroke(0.62), .ink)],
+                [Glyph.Layer(source, .stroke(0.62), palette.finish == .solid ? .paper : .ink)],
                 grid: GlyphBook.runeGrid, in: runeRect(in: rect), wobble: nil
             )
+        case let .crest(id) where palette.finish == .solid:
+            token(painter, rect: rect, ring: palette.ink)
+            icon(painter, .forClass(id), in: iconRect(rect), color: palette.paper)
         case let .crest(id):
             let accent = painter.palette.spot(Mark.spot(forCrest: id))
             painter.layers([Glyph.Layer(GlyphBook.shield, .fill, .accent)], grid: grid24, in: rect, wobble: nil, accent: accent)
@@ -41,17 +44,17 @@ public enum MarkRenderer {
             let gilded = tier >= 3
             token(painter, rect: rect, ring: gilded ? palette.spot(.gold) : palette.ink, weight: gilded ? 1.5 : 1.0,
                   inner: tier == 2)
-            icon(painter, .chest, in: iconRect(rect), color: palette.ink)
+            icon(painter, .chest, in: iconRect(rect), color: palette.onDisc)
         case .coin:
             painter.layers([Glyph.Layer(GlyphBook.disc, .fill, .spot(.gold))], grid: grid24, in: rect, wobble: nil)
-            icon(painter, .coins, in: rect.insetBy(dx: rect.width * 0.2, dy: rect.height * 0.2), color: palette.ink)
+            icon(painter, .coins, in: rect.insetBy(dx: rect.width * 0.2, dy: rect.height * 0.2), color: palette.onDisc)
         case .purse:
             icon(painter, .purse, in: rect, color: palette.ink)
         case let .kind(kind):
             icon(painter, .forKind(kind), in: rect, color: palette.ink)
         case let .place(kind):
             token(painter, rect: rect, ring: palette.ink)
-            icon(painter, .forPlace(kind), in: iconRect(rect), color: palette.ink)
+            icon(painter, .forPlace(kind), in: iconRect(rect), color: palette.onDisc)
         case let .rider(activity):
             let fill = palette.spot(.terracotta)
             ctx.setFillColor(fill.cgColor)
@@ -62,12 +65,12 @@ public enum MarkRenderer {
             icon(painter, .forActivity(activity), in: iconRect(rect), color: palette.paper)
         case let .token(glyph, ring):
             token(painter, rect: rect, ring: ring.map(palette.spot) ?? palette.ink, weight: ring == .gold ? 1.5 : 1.0)
-            icon(painter, glyph, in: iconRect(rect), color: palette.ink)
+            icon(painter, glyph, in: iconRect(rect), color: palette.onDisc)
         case let .icon(glyph, spot):
             icon(painter, glyph, in: rect, color: spot.map(palette.spot) ?? palette.ink)
         case .worn:
             token(painter, rect: rect, ring: palette.inkSoft)
-            icon(painter, .mystery, in: iconRect(rect), color: palette.inkSoft)
+            icon(painter, .mystery, in: iconRect(rect), color: palette.finish == .solid ? palette.paper : palette.inkSoft)
         }
     }
 
@@ -166,9 +169,13 @@ public enum MarkRenderer {
     /// A thing in the world: paper, an ink ring (gold for a bounty or a gilded
     /// chest), a second ring inside it for something a step up.
     static func token(_ painter: Painter, rect: CGRect, ring: InkColor, weight: CGFloat = 1.0, inner: Bool = false) {
-        painter.layers([Glyph.Layer(GlyphBook.disc, .fill, .paper)], grid: grid24, in: rect, wobble: nil)
         let ctx = painter.ctx
         let scale = rect.width / 24
+        if painter.palette.finish == .solid {
+            solidDisc(painter, rect: rect, ring: ring, inner: inner)
+            return
+        }
+        painter.layers([Glyph.Layer(GlyphBook.disc, .fill, .paper)], grid: grid24, in: rect, wobble: nil)
         ctx.saveGState()
         ctx.setStrokeColor(ring.cgColor)
         ctx.setLineWidth(max(0.8, weight * scale))
@@ -176,6 +183,28 @@ public enum MarkRenderer {
         if inner {
             ctx.setLineWidth(max(0.5, 0.6 * scale))
             ctx.strokeEllipse(in: rect.insetBy(dx: 2.2 * scale, dy: 2.2 * scale))
+        }
+        ctx.restoreGState()
+    }
+
+    /// Clear's token: a black disc in a thin white edge, so it stands off the map. A thing worth
+    /// more has the bright ring, a step up a second white one, and a thing not met yet is grey.
+    private static func solidDisc(_ painter: Painter, rect: CGRect, ring: InkColor, inner: Bool) {
+        let ctx = painter.ctx, palette = painter.palette, scale = rect.width / 24
+        let bright = ring == palette.spot(.gold), quiet = ring == palette.inkSoft || ring == palette.hatch
+        ctx.saveGState()
+        ctx.setFillColor(palette.paper.cgColor)
+        ctx.fillEllipse(in: discRect(rect))
+        ctx.setFillColor((bright ? ring : quiet ? palette.hatch : palette.ink).cgColor)
+        ctx.fillEllipse(in: rect.insetBy(dx: 1.4 * scale, dy: 1.4 * scale))
+        if bright {
+            ctx.setFillColor(palette.ink.cgColor)
+            ctx.fillEllipse(in: rect.insetBy(dx: 3 * scale, dy: 3 * scale))
+        }
+        if inner {
+            ctx.setStrokeColor(palette.paper.cgColor)
+            ctx.setLineWidth(max(0.5, 0.6 * scale))
+            ctx.strokeEllipse(in: rect.insetBy(dx: 3.2 * scale, dy: 3.2 * scale))
         }
         ctx.restoreGState()
     }
@@ -195,8 +224,9 @@ public enum MarkRenderer {
     /// elder and a crown over the top one; an unmet one only as a pale shape.
     private static func creature(_ painter: Painter, icon glyph: GameIcon, tier: Int, bounty: Bool, unmet: Bool, rect: CGRect) {
         let palette = painter.palette
-        token(painter, rect: rect, ring: bounty ? palette.spot(.gold) : palette.ink, weight: bounty ? 1.6 : 1.0, inner: tier >= 2)
-        icon(painter, glyph, in: iconRect(rect), color: unmet ? palette.hatch : palette.ink)
+        let solid = palette.finish == .solid
+        token(painter, rect: rect, ring: bounty ? palette.spot(.gold) : solid && unmet ? palette.hatch : palette.ink, weight: bounty ? 1.6 : 1.0, inner: tier >= 2)
+        icon(painter, glyph, in: iconRect(rect), color: solid ? palette.paper : unmet ? palette.hatch : palette.ink)
         if tier >= 3 {
             let crown = CGRect(x: rect.midX - rect.width * 0.17, y: rect.minY - rect.height * 0.04,
                                width: rect.width * 0.34, height: rect.height * 0.34)

@@ -89,6 +89,8 @@ struct PlatePicture: View {
                 IconShape(icon).fill(Theme.Colors.lamp).padding(size * 0.06).lampGlow(18, 0.4)
             case .tabletop:
                 PieceMark(face: .icon(icon)).padding(size * 0.12)
+            case .clear:
+                IconShape(icon).fill(Theme.Colors.ink).padding(size * 0.1)
             }
         }
         .frame(width: size, height: size)
@@ -134,7 +136,7 @@ struct WelcomeView: View {
                     } onCompletion: { result in
                         Task { await container.session.signInWithApple(result: result) }
                     }
-                    .signInWithAppleButtonStyle(Skin.current == .today || SkinStore.shared.isLanternDay ? .black : .white)
+                    .signInWithAppleButtonStyle(SkinStore.shared.skin == .tabletop || SkinStore.shared.colorScheme == .dark ? .white : .black)
                     .id(Skin.current)
                     .frame(height: 56)
                     .clipShape(PillShape())

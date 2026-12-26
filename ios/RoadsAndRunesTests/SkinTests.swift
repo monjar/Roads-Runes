@@ -4,7 +4,7 @@ import UIKit
 import XCTest
 @testable import RoadsAndRunes
 
-/// The three skins (docs/SKINS.md): the switch remembers, a build with no switch never
+/// The four skins (docs/SKINS.md): the switch remembers, a build with no switch never
 /// wears one, and every skin's words can be read, have their fonts and have their map.
 @MainActor
 final class SkinTests: XCTestCase {
@@ -63,7 +63,7 @@ final class SkinTests: XCTestCase {
 
     /// Words on the page and on a card, at the 4.5 to 1 small text needs.
     func testEveryWordCanBeRead() {
-        let palettes: [(String, SkinPalette)] = [("today", .today), ("night", .lanternNight), ("day", .lanternDay), ("tabletop", .tabletop)]
+        let palettes: [(String, SkinPalette)] = [("today", .today), ("night", .lanternNight), ("day", .lanternDay), ("tabletop", .tabletop), ("clear", .clear)]
         for (name, p) in palettes {
             let words: [(String, SkinPalette.Tone)] = [
                 ("ink", p.ink), ("inkSoft", p.inkSoft), ("muted", p.muted), ("value", p.value), ("accentDeep", p.accentDeep), ("sageDeep", p.sageDeep),
@@ -97,7 +97,7 @@ final class SkinTests: XCTestCase {
     /// Every font file the app lists is in it and opens; a missing one falls back to the system's without a word.
     func testEveryFontIsThere() throws {
         let files = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String])
-        XCTAssertEqual(files.count, 11)
+        XCTAssertEqual(files.count, 15)
         for file in files {
             let url = try XCTUnwrap(Bundle.main.url(forResource: file, withExtension: nil), "\(file) is not in the app")
             let made = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]
@@ -108,7 +108,7 @@ final class SkinTests: XCTestCase {
 
     /// Each skin's map is in the app, is a style, and says where its data comes from.
     func testEverySkinHasItsMap() throws {
-        for map in [SkinMap.today, .night, .day, .tabletop] {
+        for map in [SkinMap.today, .night, .day, .tabletop, .clear] {
             let url = try XCTUnwrap(map.styleURL, "\(map.name) has no map")
             let style = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
             XCTAssertEqual(style["version"] as? Int, 8, map.name)

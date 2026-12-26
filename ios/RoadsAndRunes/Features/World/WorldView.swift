@@ -77,6 +77,7 @@ struct WorldView: View {
         }
         .onChange(of: container.rideRecorder.localCellStates) { _, _ in model?.rebuildCells() }
         .onChange(of: container.mapPreferences.showFog) { _, _ in model?.rebuildCells() }
+        .onChange(of: SkinStore.shared.skin) { _, _ in model?.rebuildCells() }
         .onChange(of: container.mapPreferences.showTiles) { _, _ in model?.readTiles() }
         .onChange(of: model?.openedQuestMarker) { _, quest in
             guard let quest else { return }
@@ -105,6 +106,7 @@ struct WorldView: View {
                 inkWash: model.inkWash,
                 // Thinner than in the Journal: the streets under it are still to be ridden.
                 inkStrength: 0.8,
+                board: model.board,
                 reach: model.reach,
                 lairTiles: model.lairTiles,
                 tiles: model.tiles,
@@ -129,7 +131,7 @@ struct WorldView: View {
             .ignoresSafeArea()
             .clockShade()
 
-            NightEdges(deep: model.selectedPlace == nil && model.selectedObject == nil && model.resultsTitle == nil)
+            MapEdges(deep: model.selectedPlace == nil && model.selectedObject == nil && model.resultsTitle == nil)
 
             VStack(spacing: 10) {
                 WorldSearchBar(character: container.session.character, onSearch: { searching = true }, onCharacter: onOpenCharacter)
@@ -254,7 +256,7 @@ struct WorldView: View {
                 .accessibilityIdentifier("world.frontier")
             }
             MapStyleMenu { showingLegend = true }
-            IconCircleButton(symbol: "location.fill", foreground: Skin.current == .today ? nil : Theme.Colors.terracotta) { model.locateMe() }
+            IconCircleButton(symbol: "location.fill", foreground: Skin.current == .today || Skin.current == .clear ? nil : Theme.Colors.terracotta) { model.locateMe() }
                 .accessibilityLabel("Show my location")
         }
     }
@@ -408,8 +410,8 @@ struct MapStyleMenu: View {
 }
 
 /// Lanternlight's map has no cards on it: the night closes in at the top and the bottom,
-/// so the words there can be read.
-private struct NightEdges: View {
+/// so the words there can be read. Tabletop's board fades into the distance.
+private struct MapEdges: View {
     /// The bottom one too, behind the title of what is next.
     let deep: Bool
 
@@ -421,6 +423,14 @@ private struct NightEdges: View {
                 if deep {
                     LinearGradient(colors: [Theme.Colors.cream.opacity(0), Theme.Colors.cream.opacity(0.9), Theme.Colors.cream], startPoint: .top, endPoint: .bottom).frame(height: 320)
                 }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        } else if Skin.current == .tabletop {
+            // The far side of the board, in haze.
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Color(hex: 0xBFE4FF, alpha: 0.9), Color(hex: 0xBFE4FF, alpha: 0)], startPoint: .top, endPoint: .bottom).frame(height: 190)
+                Spacer(minLength: 0)
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)

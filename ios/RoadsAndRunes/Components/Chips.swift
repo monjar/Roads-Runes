@@ -84,12 +84,13 @@ struct SegmentedPill<Option: Hashable>: View {
                 }
             }
         }
-        .padding(skin == .lanternlight ? 0 : 5)
+        .padding(skin == .lanternlight ? 0 : skin == .clear ? 3 : 5)
         .background {
             switch skin {
             case .today: Capsule().fill(Theme.Colors.surface)
             case .lanternlight: VStack { Spacer(); RowRule() }
             case .tabletop: RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.Colors.edge)
+            case .clear: RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.Colors.surface)
             }
         }
     }
@@ -112,6 +113,14 @@ struct SegmentedPill<Option: Hashable>: View {
         case .tabletop:
             words.foregroundStyle(chosen ? Color(hex: 0x1D3F80) : .white)
                 .background(chosen ? .white : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        case .clear:
+            words.foregroundStyle(chosen ? Theme.Colors.ink : Theme.Colors.muted)
+                .background {
+                    if chosen {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white)
+                            .shadow(color: .black.opacity(0.16), radius: 1.5, y: 1)
+                    }
+                }
         }
     }
 }

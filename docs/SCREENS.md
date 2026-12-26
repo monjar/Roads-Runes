@@ -1,6 +1,6 @@
 # Screens
 
-Since 0.14.0 the app is on trial in three looks and every screen was laid out again
+Since 0.14.0 the app is on trial in several looks and every screen was laid out again
 ([SKINS.md](SKINS.md)). The pictures below are from 0.11.0 and will be taken again once one look is chosen.
 
 ## As built (0.11.0)

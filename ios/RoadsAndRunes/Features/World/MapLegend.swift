@@ -54,7 +54,7 @@ struct MapLegend: View {
                         TileSwatch(standing: .new, size: 22)
                         TileSwatch(standing: .explored, size: 22)
                     }
-                    Text("\(MapTiles.whatIsATile) The bright ones are new to you. Some quests and creatures ask for new tiles.")
+                    Text("\(MapTiles.whatIsATile) \(TileSwatch.whichAreNew) Some quests and creatures ask for new tiles.")
                         .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

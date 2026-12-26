@@ -187,15 +187,18 @@ struct AtlasSection: View {
                     }
                 }
             }
-            .padding(Skin.current == .lanternlight ? 0 : 12)
+            .padding(bare ? 0 : 12)
             .background {
-                if Skin.current != .lanternlight { Color.clear.panel(radius: 22) }
+                if !bare { Color.clear.panel(radius: 22) }
             }
             .onCard()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("atlas.calendar")
     }
+
+    /// The month straight on the page, with no card under it.
+    private var bare: Bool { Skin.current == .lanternlight || Skin.current == .clear }
 
     private func step(_ symbol: String, _ label: String, _ id: String, _ go: @escaping () async -> Void) -> some View {
         Button { Task { await go() } } label: {

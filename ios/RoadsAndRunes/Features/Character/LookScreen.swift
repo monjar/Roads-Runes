@@ -40,7 +40,7 @@ struct LookScreen: View {
             FramedCrest(characterClass: container.session.character?.characterClass ?? .explorer, size: 72, frameId: look.crestFrame)
                 .accessibilityIdentifier("look.crest")
             VStack(alignment: .leading, spacing: 10) {
-                RouteSample(color: Color(hex: LookStyle.inkHex(inventory)))
+                RouteSample(color: Color(uiColor: LookStyle.routeColor(inventory)))
                     .frame(height: 34)
                     .accessibilityIdentifier("look.inkSample")
                 HStack(spacing: 8) {
@@ -115,14 +115,14 @@ struct LookScreen: View {
     private var inkShape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.fitted(16), style: .continuous) }
     private var inkGround: Color {
         switch Skin.current {
-        case .today: return Theme.Colors.cream
+        case .today, .clear: return Theme.Colors.cream
         case .lanternlight: return Theme.Colors.surface
         case .tabletop: return Color(hex: 0xEAF1FC)
         }
     }
     private var inkEdge: Color {
         switch Skin.current {
-        case .today: return Theme.Colors.ink
+        case .today, .clear: return Theme.Colors.ink
         case .lanternlight: return Theme.Colors.terracotta
         case .tabletop: return Color(hex: 0xFFC93C)
         }

@@ -33,6 +33,11 @@ SKINS = {
         building="#F7E7B4", building_edge="#E0B98A", path="#F4E7B0", minor="#FFF6D0", minor_edge="#D9B66A",
         major="#FFD23F", major_edge="#E08A2B", rail="#B98A52", raised=True,
         text="#1D3F80", text_strong="#12305F", text_water="#0B4F86", halo="rgba(255,253,243,0.92)"),
+    "clear": dict(
+        land="#F6F7F5", block="#F0F2EF", park="#DCEBD5", wood="#CFE3C6", water="#BFDDEB", shore="#A9CDDE",
+        building="#E9EAE7", building_edge="#DADCD9", path="#D2D6D2", minor="#FFFFFF", minor_edge="#DADCD9",
+        major="#FFFFFF", major_edge="#C9CCC9", rail="#C4C8C6",
+        text="#5C6468", text_strong="#15181A", text_water="#3A6C82", halo="rgba(255,255,255,0.92)"),
 }
 
 

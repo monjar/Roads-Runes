@@ -33,7 +33,11 @@ struct QuestCard: View {
     }
 
     private var eyebrow: Color {
-        Skin.current == .today ? ClassStyle.textColor(quest.characterClass) : Theme.Colors.terracottaDeep
+        switch Skin.current {
+        case .today: return ClassStyle.textColor(quest.characterClass)
+        case .lanternlight, .tabletop: return Theme.Colors.terracottaDeep
+        case .clear: return Theme.Colors.muted
+        }
     }
 
     private var facts: String {
@@ -182,7 +186,7 @@ struct ObjectiveRow: View {
 
 /// The quest at the top of the board, the one in hand or the first new one: what it
 /// asks, how far, what it pays, and one Start button. A tap anywhere else opens its page.
-/// An ink card today, straight on the night in Lanternlight, a white card on Tabletop.
+/// An ink card today, straight on the page in Lanternlight and Clear, a white card on Tabletop.
 struct FeaturedQuestCard: View {
     let quest: Quest
     /// "Your quest" over the one already taken up.
@@ -195,12 +199,19 @@ struct FeaturedQuestCard: View {
     let onOpen: () -> Void
 
     private var onInk: Bool { Skin.current == .today }
+    private var eyebrow: Color {
+        switch Skin.current {
+        case .today: return ClassStyle.lightColor(quest.characterClass)
+        case .lanternlight, .tabletop: return Theme.Colors.terracottaDeep
+        case .clear: return Theme.Colors.muted
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow(text: held ? "Your quest: \(quest.title)" : quest.title, color: onInk ? ClassStyle.lightColor(quest.characterClass) : Theme.Colors.terracottaDeep)
+                    Eyebrow(text: held ? "Your quest: \(quest.title)" : quest.title, color: eyebrow)
                         .lineLimit(1)
                     Text(quest.sentence).font(Theme.Typography.title).foregroundStyle(onInk ? Theme.Colors.cream : Theme.Colors.ink)
                         .multilineTextAlignment(.leading)
@@ -240,7 +251,7 @@ private struct FeaturedGround: ViewModifier {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
                 )
-        case .lanternlight:
+        case .lanternlight, .clear:
             content.padding(.vertical, 6)
         case .tabletop:
             content.padding(20).panel(radius: 26)

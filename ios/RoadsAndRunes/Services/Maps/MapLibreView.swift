@@ -90,6 +90,8 @@ struct MapLibreView: UIViewRepresentable {
     var inkWash: [[Coordinate]] = []
     /// How much of its usual cover the wash has.
     var inkStrength: CGFloat = 1
+    /// The explored cells, where Tabletop draws its raised tiles (`HexBoard`) over the wash.
+    var board: Set<String>?
     var route: [Coordinate] = []
     /// The rides not chosen, under the one that is.
     var options: [MapOption] = []
@@ -169,12 +171,15 @@ struct MapLibreView: UIViewRepresentable {
         return view
     }
 
+    /// Far enough back that the tiles' sides are seen, and not so far that the streets are lost.
+    private static let boardPitch: CGFloat = 48
+
     /// Leant back at one angle in Tabletop; in the other skins flat, and free to tilt.
     private func lean(_ view: MLNMapView) {
         if leans, skin == .tabletop {
-            guard view.minimumPitch != 38 else { return }
-            view.maximumPitch = 38
-            view.minimumPitch = 38
+            guard view.minimumPitch != Self.boardPitch else { return }
+            view.maximumPitch = Self.boardPitch
+            view.minimumPitch = Self.boardPitch
         } else if view.minimumPitch != 0 {
             view.minimumPitch = 0
             view.maximumPitch = 0
@@ -212,6 +217,8 @@ struct MapLibreView: UIViewRepresentable {
         private var markers: [String: (marker: MapMarker, annotation: MLNPointAnnotation)] = [:]
         private var lastCellsHash = 0
         private var lastInkHash = 0
+        private var drawnBoard: BoardView?
+        private var boardWork: Task<Void, Never>?
         private var lastRouteHash: Int?
         private var lastGuideHash: Int?
         private var lastOptionsHash: Int?
@@ -235,6 +242,9 @@ struct MapLibreView: UIViewRepresentable {
             })
             lastCellsHash = 0
             lastInkHash = 0
+            boardWork?.cancel()
+            boardWork = nil
+            drawnBoard = nil
             lastRouteHash = nil
             lastGuideHash = nil
             lastOptionsHash = nil
@@ -270,6 +280,12 @@ struct MapLibreView: UIViewRepresentable {
             let center = Coordinate(latitude: mapView.centerCoordinate.latitude, longitude: mapView.centerCoordinate.longitude)
             parent.onRegionChanged?(center, mapView.zoomLevel)
             reportVisibleRegion(mapView)
+            if styleLoaded, let style = mapView.style { applyBoard(mapView, style) }
+        }
+
+        func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+            guard parent.board != nil, styleLoaded, let style = mapView.style else { return }
+            applyBoard(mapView, style)
         }
 
         private func reportVisibleRegion(_ mapView: MLNMapView) {
@@ -282,6 +298,7 @@ struct MapLibreView: UIViewRepresentable {
             applyEmphasis(style)
             applyFog(style)
             applyInk(style)
+            applyBoard(mapView, style)
             applyRoute(style)
             applyOptions(style)
             applyGuide(style)
@@ -459,7 +476,8 @@ struct MapLibreView: UIViewRepresentable {
                 let skin = parent.skin
                 style.setImage(skin.coverImage(), forName: "rr-cover")
                 fill.fillPattern = NSExpression(forConstantValue: "rr-cover")
-                fill.fillOpacity = NSExpression(forConstantValue: skin.coverAlpha * parent.inkStrength)
+                // Solid under the raised tiles, so zooming out from them changes their shape and not their colour.
+                fill.fillOpacity = NSExpression(forConstantValue: skin.coverAlpha * (parent.board == nil ? parent.inkStrength : 1))
                 fill.fillAntialiased = NSExpression(forConstantValue: true)
                 let feather = MLNLineStyleLayer(identifier: "rr-ink-feather", source: edges)
                 feather.lineColor = NSExpression(forConstantValue: UIColor(hex: skin.cover, alpha: 0.75))
@@ -481,6 +499,81 @@ struct MapLibreView: UIViewRepresentable {
                     style.addLayer(frontier)
                 }
             }
+        }
+
+        // MARK: Tabletop's raised tiles
+
+        /// What a board was made for: it is good until the map leaves it or is turned.
+        private struct BoardView {
+            let explored: Set<String>
+            let box: BoundingBox
+            let bearing: Double
+        }
+
+        /// Further out than this the flat pattern of the wash is all one could see anyway.
+        private static let boardZoom: Float = 12
+
+        private func applyBoard(_ mapView: MLNMapView, _ style: MLNStyle) {
+            guard let explored = parent.board else {
+                boardWork?.cancel()
+                boardWork = nil
+                if drawnBoard != nil { ensureSource(style, id: "rr-board").shape = nil }
+                drawnBoard = nil
+                return
+            }
+            // One at a time: the next move asks again.
+            guard boardWork == nil, mapView.zoomLevel > Double(Self.boardZoom) - 0.2, !mapView.bounds.isEmpty else { return }
+            let seen = mapView.visibleCoordinateBounds, bearing = mapView.direction
+            let shown = BoundingBox(minLat: seen.sw.latitude, minLon: seen.sw.longitude, maxLat: seen.ne.latitude, maxLon: seen.ne.longitude)
+            if let drawn = drawnBoard, drawn.explored == explored, abs((drawn.bearing - bearing).remainder(dividingBy: 360)) < 2,
+               drawn.box.minLat <= shown.minLat, drawn.box.minLon <= shown.minLon, drawn.box.maxLat >= shown.maxLat, drawn.box.maxLon >= shown.maxLon { return }
+            let view = BoardView(explored: explored, box: InkFog.padded(shown, by: 0.3), bearing: bearing)
+            boardWork = Task { [weak self, weak mapView] in
+                let shapes = await Task.detached(priority: .userInitiated) { Self.boardShapes(view) }.value
+                guard !Task.isCancelled, let self, let mapView, self.styleLoaded, let style = mapView.style else { return }
+                self.boardWork = nil
+                self.drawnBoard = view
+                self.addBoardLayers(style).shape = MLNShapeCollectionFeature(shapes: shapes)
+                // It may have moved on meanwhile.
+                self.applyBoard(mapView, style)
+            }
+        }
+
+        private nonisolated static func boardShapes(_ view: BoardView) -> [MLNShape] {
+            let plane = HexBoard.plane(for: view.box)
+            let board = HexBoard(tiles: H3CellIndexing().boardTiles(in: view.box, explored: view.explored), bearing: view.bearing)
+            return board.shapes.map { part, rings in
+                let polygons = rings.map { ring in
+                    var points = ring.map { point in
+                        let place = plane.coordinate(point)
+                        return CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+                    }
+                    points.append(points[0])
+                    return MLNPolygon(coordinates: &points, count: UInt(points.count))
+                }
+                let feature = MLNMultiPolygonFeature(polygons: polygons)
+                feature.attributes = ["part": part.rawValue]
+                return feature
+            }
+        }
+
+        /// One flat colour to a layer, painted from the table up. The gaps between explored tiles
+        /// go under the streets' names, so none is cut through; the blue tiles go over them, since
+        /// a tile nobody has turned gives nothing away. Places' names stay on top of it all.
+        private func addBoardLayers(_ style: MLNStyle) -> MLNShapeSource {
+            let source = ensureSource(style, id: "rr-board")
+            guard style.layer(withIdentifier: "rr-board-sea") == nil else { return source }
+            let place = style.layers.first { $0.identifier.hasPrefix("label_") }
+            let street = style.layers.first { $0 is MLNSymbolStyleLayer } ?? place
+            for part in HexBoard.Part.allCases {
+                let layer = MLNFillStyleLayer(identifier: "rr-board-\(part.rawValue)", source: source)
+                layer.predicate = NSPredicate(format: "part == %@", part.rawValue)
+                layer.fillColor = NSExpression(forConstantValue: UIColor(hex: part.color))
+                layer.minimumZoomLevel = Self.boardZoom
+                if let above = part.isBetweenExplored ? street : place { style.insertLayer(layer, below: above) } else { style.addLayer(layer) }
+            }
+            style.layer(withIdentifier: "rr-ink-frontier")?.maximumZoomLevel = Self.boardZoom
+            return source
         }
 
         // MARK: Route line
@@ -669,14 +762,16 @@ struct MapLibreView: UIViewRepresentable {
             }
             source.shape = MLNShapeCollectionFeature(shapes: shapes)
             guard style.layer(withIdentifier: "rr-tiles-fill") == nil else { return }
+            let unread = parent.skin.unread ?? parent.skin.fresh
             let fill = MLNFillStyleLayer(identifier: "rr-tiles-fill", source: source)
             fill.fillColor = NSExpression(
                 format: "TERNARY(standing == 'explored', %@, TERNARY(standing == 'onTheWay', %@, %@))",
-                UIColor(hex: parent.skin.explored, alpha: 0.34), UIColor(hex: parent.skin.fresh, alpha: 0.30), UIColor(hex: parent.skin.fresh, alpha: 0.10)
+                UIColor(hex: parent.skin.explored, alpha: parent.skin.unread == nil ? 0.34 : 0), UIColor(hex: parent.skin.fresh, alpha: 0.30), UIColor(hex: unread, alpha: 0.10)
             )
             let line = MLNLineStyleLayer(identifier: "rr-tiles-line", source: source)
             line.lineColor = NSExpression(
-                format: "TERNARY(standing == 'explored', %@, %@)", UIColor(hex: parent.skin.explored, alpha: 0.55), UIColor(hex: parent.skin.fresh, alpha: 0.75)
+                format: "TERNARY(standing == 'explored', %@, TERNARY(standing == 'onTheWay', %@, %@))",
+                UIColor(hex: unread == parent.skin.fresh ? parent.skin.explored : unread, alpha: 0.55), UIColor(hex: parent.skin.fresh, alpha: 0.75), UIColor(hex: unread, alpha: 0.75)
             )
             line.lineWidth = NSExpression(forConstantValue: 1.4)
             line.lineJoin = NSExpression(forConstantValue: "round")

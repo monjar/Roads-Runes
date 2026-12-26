@@ -187,7 +187,7 @@ struct MainTabView: View {
 }
 
 /// The four tabs with the Ride button standing in the middle: a floating ink capsule,
-/// lit names over the dark, or the edge of a white board.
+/// lit names over the dark, the edge of a white board, or a white bar under a thin line.
 struct SkinTabBar: View {
     @Environment(AppContainer.self) private var container
     @Binding var selected: AppTab
@@ -228,6 +228,8 @@ struct SkinTabBar: View {
                 .allowsHitTesting(false)
         case .tabletop:
             Color.white.ignoresSafeArea(edges: .bottom)
+        case .clear:
+            Color.white.overlay(alignment: .top) { RowRule() }.ignoresSafeArea(edges: .bottom)
         }
     }
 
@@ -237,6 +239,7 @@ struct SkinTabBar: View {
         case .today: return chosen ? Color(hex: 0xFFF6E8) : Color(hex: 0xC0B6A5)
         case .lanternlight: return chosen ? Theme.Colors.lamp : Theme.Colors.muted
         case .tabletop: return chosen ? Color(hex: 0xC5341F) : Color(hex: 0x1D3F80)
+        case .clear: return chosen ? Theme.Colors.ink : Theme.Colors.mutedLight
         }
     }
 
@@ -277,14 +280,22 @@ struct RideKnob: View {
                 .foregroundStyle(Theme.Colors.onPrimary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 8)
-                .frame(width: Skin.current == .tabletop ? 84 : 74, height: 74)
+                .frame(width: size.width, height: size.height)
                 .background { ground }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
-        .offset(y: Skin.current == .today ? 0 : -14)
+        .offset(y: Skin.current == .today || Skin.current == .clear ? 0 : -14)
         .accessibilityLabel(title)
         .accessibilityIdentifier("tab.ride")
+    }
+
+    private var size: CGSize {
+        switch Skin.current {
+        case .today, .lanternlight: return CGSize(width: 74, height: 74)
+        case .tabletop: return CGSize(width: 84, height: 74)
+        case .clear: return CGSize(width: 82, height: 48)
+        }
     }
 
     @ViewBuilder
@@ -302,6 +313,8 @@ struct RideKnob: View {
                 HexShape().fill(Theme.Colors.primaryEdge).offset(y: 5)
                 HexShape().fill(Theme.Colors.primary)
             }
+        case .clear:
+            Capsule().fill(Theme.Colors.primary)
         }
     }
 }

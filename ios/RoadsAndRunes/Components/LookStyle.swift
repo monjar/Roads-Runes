@@ -10,6 +10,9 @@ enum LookStyle {
     /// The route colour with no look at all (a server before 0.9.0): terracotta, as it always was.
     static let plainInk: UInt32 = 0xC67139
 
+    /// The ink every rider starts in (`inventory/config/cosmetics.json`).
+    static let startingInk = CosmeticCatalog.inkHex("terracotta") ?? plainInk
+
     /// The ink's colour, from what is worn and what is owned (an owned ink may carry its colour).
     static func inkHex(_ look: Look?, owned: [Cosmetic]? = nil) -> UInt32 {
         guard let ink = look?.ink else { return plainInk }
@@ -24,7 +27,8 @@ enum LookStyle {
     static func routeColor(_ inventory: InventoryState?) -> UIColor { UIColor(hex: seen(inkHex(inventory))) }
 
     static func seen(_ hex: UInt32) -> UInt32 {
-        if hex == plainInk { return SkinMap.worn.route }
+        // Everyone starts in terracotta, which is Today's colour: the others have their own.
+        if hex == plainInk || (hex == startingInk && Skin.current != .today) { return SkinMap.worn.route }
         let light = Double((hex >> 16) & 0xFF) * 0.3 + Double((hex >> 8) & 0xFF) * 0.59 + Double(hex & 0xFF) * 0.11
         return SkinMap.worn.name == SkinMap.night.name && light < 60 ? 0xEFE4CF : hex
     }

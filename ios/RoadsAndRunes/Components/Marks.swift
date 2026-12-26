@@ -104,6 +104,7 @@ extension InkPalette {
         case .today: return .phone
         case .lanternlight: return SkinStore.shared.isLanternDay ? .lanternDay : .lanternNight
         case .tabletop: return .tabletop
+        case .clear: return .clear
         }
     }
 }

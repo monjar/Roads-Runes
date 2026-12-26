@@ -2,7 +2,7 @@ import CoreLocation
 import XCTest
 
 /// Every main screen in one skin (docs/SKINS.md), photographed to be read by a person
-/// beside the designs. `TEST_RUNNER_RR_SKIN` is today, lanternlight or tabletop (today if
+/// beside the designs. `TEST_RUNNER_RR_SKIN` is today, lanternlight, tabletop or clear (today if
 /// unset); `TEST_RUNNER_RR_LANTERN` is night or day; `TEST_RUNNER_RR_WALK_SUBJECT` signs in
 /// as a rider made earlier, who has journeys to show.
 final class SkinCaptureUITests: RiderUITestCase {
@@ -25,6 +25,14 @@ final class SkinCaptureUITests: RiderUITestCase {
     func testAWorldAndRide() throws {
         enter()
         snap("world")
+        let map = app.windows.firstMatch
+        map.rotate(0.9, withVelocity: 1)
+        pause(2)
+        snap("world turned")
+        map.pinch(withScale: 0.35, velocity: -1)
+        pause(3)
+        snap("world from further out")
+        tap("Show my location")
         if tap("nextUp.look") { pause(2); snap("creature"); app.swipeUp(); pause(1); snap("creature 2"); tap("encounter.close") }
         if tap("Search places") { pause(1); snap("search"); tap("Back to map") }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.35)).press(forDuration: 1.2)
@@ -125,7 +133,7 @@ final class SkinCaptureUITests: RiderUITestCase {
         enter()
         tapTab("Character")
         tap("character.settings")
-        for skin in ["lanternlight", "tabletop", "today"] {
+        for skin in ["lanternlight", "tabletop", "clear", "today"] {
             guard tap("settings.skin.\(skin)") else { return XCTFail("No \(skin) to choose") }
             XCTAssertTrue(app.buttons["settings.skin.\(skin)"].isSelected, "\(skin) was tapped and is not worn")
             pause(1)

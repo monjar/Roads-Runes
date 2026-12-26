@@ -55,6 +55,8 @@ public struct InkPalette: Hashable, Sendable {
         case token
         /// No disc: the icon with a coloured rim and a white edge, standing on a wooden base (0.14.0).
         case piece
+        /// A solid ink disc, the icon in paper on it (0.15.0).
+        case solid
     }
 
     public init(paper: InkColor, paperDeep: InkColor, ink: InkColor, inkSoft: InkColor, hatch: InkColor, spots: [Spot: InkColor],
@@ -71,6 +73,9 @@ public struct InkPalette: Hashable, Sendable {
     public func spot(_ spot: Spot) -> InkColor {
         spot == .paper ? paper : spots[spot] ?? ink
     }
+
+    /// What is drawn on a token's disc: ink on paper, or paper on a solid ink one.
+    var onDisc: InkColor { finish == .solid ? paper : ink }
 
     /// The phone: cream paper, near-black ink, the design system's hues
     /// (`ios/RoadsAndRunes/Components/Theme.swift`).
@@ -119,6 +124,17 @@ public struct InkPalette: Hashable, Sendable {
             .scribe: InkColor(hex: 0x0F9BAA), .gold: InkColor(hex: 0xFFC93C), .stone: InkColor(hex: 0xD5E1F5),
         ],
         finish: .piece
+    )
+
+    /// Clear: black discs with a white drawing on them, and one bright colour.
+    public static let clear = InkPalette(
+        paper: InkColor(hex: 0xFFFFFF), paperDeep: InkColor(hex: 0xF1F3F2), ink: InkColor(hex: 0x15181A),
+        inkSoft: InkColor(hex: 0x5C6468), hatch: InkColor(hex: 0x8B9498),
+        spots: [
+            .terracotta: InkColor(hex: 0xD81E5B), .sage: InkColor(hex: 0x15181A), .wizard: InkColor(hex: 0x33393C),
+            .scribe: InkColor(hex: 0x5C6468), .gold: InkColor(hex: 0xD81E5B), .stone: InkColor(hex: 0xE3E6E6),
+        ],
+        finish: .solid
     )
 
     /// What a mark is drawn in when nobody says: the app points this at the skin worn.
