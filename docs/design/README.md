@@ -1,6 +1,6 @@
 # Design source
 
-The three looks on trial since 0.14.0 were drawn later, in Claude; [SKINS.md](../SKINS.md) describes them.
+The looks on trial since 0.14.0 were drawn later, in Claude; [SKINS.md](../SKINS.md) describes them.
 What follows is the design the app was first built from.
 
 The Claude Design export of *Cycling Companion*, the UI this app follows.

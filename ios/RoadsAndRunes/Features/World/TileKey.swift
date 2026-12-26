@@ -9,13 +9,44 @@ struct TileSwatch: View {
     var body: some View {
         Image(systemName: "hexagon.fill")
             .font(.system(size: size))
-            .foregroundStyle(standing == .explored ? Theme.Colors.sage.opacity(0.45) : Theme.Colors.terracotta.opacity(standing == .onTheWay ? 0.45 : 0.18))
+            .foregroundStyle(ground)
             .overlay {
                 Image(systemName: "hexagon")
                     .font(.system(size: size))
-                    .foregroundStyle(standing == .explored ? Theme.Colors.sageDeep : Theme.Colors.terracottaDeep)
+                    .foregroundStyle(edge)
             }
             .accessibilityHidden(true)
+    }
+
+    private var ground: Color {
+        switch (Skin.current, standing) {
+        case (.tabletop, .new): return Color(hex: 0x3F7FDB)
+        case (.tabletop, .explored): return Color(hex: 0xBFE07A)
+        case (.clear, .new): return Color(hex: 0xD3D7D8)
+        case (.clear, .explored): return Color(hex: 0xF6F7F5)
+        case (_, .explored): return Theme.Colors.sage.opacity(0.45)
+        case (_, .onTheWay): return Theme.Colors.terracotta.opacity(0.45)
+        case (_, .new): return Theme.Colors.terracotta.opacity(0.18)
+        }
+    }
+
+    private var edge: Color {
+        switch (Skin.current, standing) {
+        case (.tabletop, .new): return Color(hex: 0x1D3F80)
+        case (.tabletop, .explored): return Color(hex: 0x926132)
+        case (.clear, .new), (.clear, .explored): return Theme.Colors.hatch
+        case (_, .explored): return Theme.Colors.sageDeep
+        case (_, .onTheWay), (_, .new): return Theme.Colors.terracottaDeep
+        }
+    }
+
+    /// "The blue ones are new to you.": in the words of the map worn.
+    static var whichAreNew: String {
+        switch Skin.current {
+        case .today, .lanternlight: return "The bright ones are new to you."
+        case .tabletop: return "The blue ones are new to you."
+        case .clear: return "The grey ones are new to you."
+        }
     }
 }
 

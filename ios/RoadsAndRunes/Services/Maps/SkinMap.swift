@@ -6,7 +6,7 @@ import UIKit
 /// everything the app lays on top. The styles are written by `ios/Tools/skin_maps.py`.
 struct SkinMap: Equatable {
     /// How ground not explored yet is covered.
-    enum Cover { case hatch, clouds, hexes }
+    enum Cover { case hatch, clouds, hexes, plain }
 
     let name: String
     let ground: UInt32
@@ -26,6 +26,8 @@ struct SkinMap: Equatable {
     /// Tiles: explored and new.
     let explored: UInt32
     let fresh: UInt32
+    /// New tiles nobody is being sent to, where they are quieter than the ones on the way.
+    var unread: UInt32?
     /// The rider, and words written on the map.
     let rider: UInt32
     let riderRing: UInt32
@@ -37,6 +39,7 @@ struct SkinMap: Equatable {
         case .today: return .today
         case .lanternlight: return SkinStore.shared.isLanternDay ? .day : .night
         case .tabletop: return .tabletop
+        case .clear: return .clear
         }
     }
 
@@ -65,12 +68,18 @@ struct SkinMap: Equatable {
         route: 0xF0523D, routeCasing: 0xFFFFFF, routeGlow: 0, other: 0x1D3F80, guide: 0x12305F, explored: 0x1F7F43, fresh: 0x2B63B8,
         rider: 0xF0523D, riderRing: 0xFFFFFF, text: 0x12305F, halo: 0xFFFDF3
     )
+    static let clear = SkinMap(
+        name: "clear", ground: 0xF6F7F5, cover: 0xD3D7D8, coverAlpha: 0.84, coverKind: .plain, edge: 0xD3D7D8, edgeWidth: 0, feather: 0,
+        route: 0xD81E5B, routeCasing: 0xFFFFFF, routeGlow: 0, other: 0x5C6468, guide: 0x15181A, explored: 0x5C6468, fresh: 0xD81E5B, unread: 0x8B9498,
+        rider: 0xD81E5B, riderRing: 0xFFFFFF, text: 0x15181A, halo: 0xFFFFFF
+    )
 
     // MARK: What covers unexplored ground
 
     /// A small picture that repeats without a seam. Drawn once for each skin.
     func coverImage() -> UIImage {
         switch coverKind {
+        case .plain: return Self.tile(8, 8) { self.fill($0, $1) }
         case .hatch: return Self.tile(12, 12) { context, size in
             self.fill(context, size)
             context.setStrokeColor(UIColor(hex: 0xCDBD9E, alpha: 0.55).cgColor)

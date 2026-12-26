@@ -55,7 +55,7 @@ struct CornerMark: View {
     var body: some View {
         Group {
             switch Skin.current {
-            case .today: IconShape(icon).fill(Theme.Colors.ink).frame(width: 50, height: 50)
+            case .today, .clear: IconShape(icon).fill(Theme.Colors.ink).frame(width: 50, height: 50)
             case .lanternlight: IconShape(icon).fill(Theme.Colors.lamp).frame(width: 56, height: 56).lampGlow(14, 0.35)
             case .tabletop:
                 IconShape(icon).fill(Color(hex: 0x4A2C05)).frame(width: 36, height: 36)

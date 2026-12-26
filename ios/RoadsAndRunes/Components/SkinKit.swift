@@ -20,6 +20,7 @@ struct PillShape: InsettableShape {
         case .today: radius = min(box.width, box.height) / 2
         case .lanternlight: radius = 3
         case .tabletop: radius = min(16, min(box.width, box.height) * 0.34)
+        case .clear: radius = 12
         }
         return Path(roundedRect: box, cornerRadius: max(0, min(radius, min(box.width, box.height) / 2)), style: .continuous)
     }
@@ -132,7 +133,7 @@ extension View {
             ZStack {
                 if skin == .tabletop { shape.fill(Theme.Colors.edge).offset(y: 3) }
                 shape.fill(Theme.Colors.floating)
-                    .shadow(color: .black.opacity(skin == .tabletop ? 0 : 0.2), radius: 5, y: 2)
+                    .shadow(color: .black.opacity(skin == .tabletop ? 0 : 0.2), radius: skin == .clear ? 4 : 5, y: skin == .clear ? 1 : 2)
                 if skin == .lanternlight { shape.strokeBorder(Theme.Colors.edge, lineWidth: 1) }
             }
         }
@@ -143,7 +144,7 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.fitted(radius), style: .continuous)
         return background(Theme.Colors.surface).clipShape(shape).overlay {
             switch Skin.current {
-            case .today: EmptyView()
+            case .today, .clear: EmptyView()
             case .lanternlight: shape.strokeBorder(Theme.Colors.goldLine, lineWidth: 1)
             case .tabletop: shape.strokeBorder(.white, lineWidth: 4)
             }
@@ -165,7 +166,7 @@ extension View {
 struct PageGround: View {
     var body: some View {
         switch Skin.current {
-        case .today:
+        case .today, .clear:
             Theme.Colors.cream
         case .lanternlight:
             ZStack {
@@ -310,6 +311,8 @@ struct RowIcon: View {
             case .tabletop:
                 drawing.fill(.white).padding(size * 0.17)
                     .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(dim ? Theme.Colors.hatch : (tone ?? ownTone).color))
+            case .clear:
+                drawing.fill(dim ? Theme.Colors.hatch : Theme.Colors.ink).padding(size * 0.1)
             }
         }
         .frame(width: size, height: size)
@@ -389,6 +392,10 @@ struct GridTile: View {
                 }
                 .frame(width: width, height: height)
                 .padding(.bottom, 4)
+            case .clear:
+                picture(found ? Theme.Colors.ink : Theme.Colors.sageLight).padding(size * 0.19)
+                    .frame(width: size, height: size)
+                    .background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .accessibilityHidden(true)
@@ -541,6 +548,20 @@ struct StatStrip: View {
                         .panel(radius: 14)
                 }
             }
+        case .clear:
+            // The number is the thing: large, under its own small word, with nothing round it.
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.label).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                        Text(item.value).font(Theme.Typography.figure(25)).foregroundStyle(Theme.Colors.ink)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
     }
 
@@ -577,6 +598,8 @@ struct PrimaryPlate: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.Colors.primaryEdge).offset(y: 4)
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.Colors.primary).offset(y: pressed ? 3 : 0)
             }
+        case .clear:
+            PillShape().fill(Theme.Colors.primary)
         }
     }
 }
@@ -596,6 +619,8 @@ struct SecondaryPlate: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white)
                 RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(hex: 0xD5E1F5), lineWidth: 2)
             }
+        case .clear:
+            PillShape().fill(Theme.Colors.surface)
         }
     }
 }
@@ -649,6 +674,9 @@ struct HeroPicture: View {
                     PieceMark(face: face, dim: dim).frame(width: size, height: size).offset(y: -size * 0.1)
                 }
                 .offset(y: drop)
+            case .clear:
+                Theme.Colors.surface
+                mark(dim ? Theme.Colors.sageLight : Theme.Colors.ink).frame(width: size * 1.1, height: size * 1.1).offset(y: drop)
             }
         }
         .clipped()
@@ -758,7 +786,7 @@ struct PageTitle: View {
     }
 }
 
-/// A class's crest outside today's look: an amber icon in a lit ring, or a white one on a coloured hex.
+/// A class's crest outside today's look: an amber icon in a lit ring, a white one on a coloured hex, or on black.
 struct SkinCrest: View {
     let characterClass: CharacterClass
 
@@ -773,6 +801,8 @@ struct SkinCrest: View {
                             HexShape().fill(Theme.Colors.edge).offset(y: side * 0.05)
                             HexShape().fill(ground)
                         }
+                } else if Skin.current == .clear {
+                    IconShape(icon).fill(.white).padding(side * 0.2).background(Circle().fill(Theme.Colors.ink))
                 } else {
                     IconShape(icon).fill(Theme.Colors.lamp).padding(side * 0.22)
                         .background(Circle().fill(Theme.Colors.well))

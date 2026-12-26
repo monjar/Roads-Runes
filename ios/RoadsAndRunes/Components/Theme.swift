@@ -41,6 +41,7 @@ enum Theme {
             case .today: return terracottaLight
             case .lanternlight: return SkinStore.shared.isLanternDay ? terracottaLight : Color(hex: 0x944700)
             case .tabletop: return SkinPalette.Tone(page: 0xC5341F, card: 0xFFD96B).color
+            case .clear: return terracottaLight
             }
         }
         static var sageOnInk: Color {
@@ -48,6 +49,7 @@ enum Theme {
             case .today: return sageLight
             case .lanternlight: return SkinStore.shared.isLanternDay ? sageLight : Color(hex: 0x2F6340)
             case .tabletop: return SkinPalette.Tone(page: 0x1F7F43, card: 0xBFE07A).color
+            case .clear: return sageLight
             }
         }
 
@@ -83,7 +85,7 @@ enum Theme {
             switch Skin.current {
             case .today: return cream.opacity(0.97)
             case .lanternlight: return cream.opacity(0.92)
-            case .tabletop: return .white
+            case .tabletop, .clear: return .white
             }
         }
 
@@ -92,11 +94,11 @@ enum Theme {
         /// A chosen chip and the words on it.
         static var chip: Color {
             switch Skin.current {
-            case .today: return ink
+            case .today, .clear: return ink
             case .lanternlight, .tabletop: return primary
             }
         }
-        static var onChip: Color { Skin.current == .today ? cream : onPrimary }
+        static var onChip: Color { Skin.current == .today || Skin.current == .clear ? cream : onPrimary }
 
         // Semantic aliases
         static var ember: Color { terracottaDeep }
@@ -126,16 +128,18 @@ enum Theme {
         enum Weight { case regular, semibold, bold }
 
         /// The companion voice, for titles, quest and route names, primary buttons:
-        /// Caprasimo, Grenze Gotisch or Lilita One.
+        /// Caprasimo, Grenze Gotisch, Lilita One or Barlow.
         static func voice(_ size: CGFloat, relativeTo style: Font.TextStyle = .title2) -> Font {
             switch Skin.current {
             case .today: return .custom("Caprasimo-Regular", size: size, relativeTo: style)
             case .lanternlight: return .custom("GrenzeGotisch-Bold", size: size * 1.3, relativeTo: style)
             case .tabletop: return .custom("LilitaOne", size: size * 1.1, relativeTo: style)
+            // Plain letters look bigger than drawn ones, most of all in a page's title.
+            case .clear: return .custom("Barlow-Bold", size: size * (size > 30 ? 0.82 : 0.96), relativeTo: style)
             }
         }
 
-        /// Everything else: Figtree, Alegreya Sans or Nunito.
+        /// Everything else: Figtree, Alegreya Sans, Nunito or Barlow.
         static func text(_ size: CGFloat, _ weight: Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
             let name: String, scale: CGFloat
             switch (Skin.current, weight) {
@@ -148,13 +152,20 @@ enum Theme {
             case (.tabletop, .regular): (name, scale) = ("Nunito-Bold", 1)
             case (.tabletop, .semibold): (name, scale) = ("Nunito-ExtraBold", 1)
             case (.tabletop, .bold): (name, scale) = ("Nunito-Black", 1)
+            case (.clear, .regular): (name, scale) = ("Barlow-Medium", 1.05)
+            case (.clear, .semibold): (name, scale) = ("Barlow-SemiBold", 1.05)
+            case (.clear, .bold): (name, scale) = ("Barlow-Bold", 1.05)
             }
             return .custom(name, size: size * scale, relativeTo: style)
         }
 
-        /// Numbers: Figtree on cream, the title letters in the other two.
+        /// Numbers: Figtree on cream, narrow and large in Clear, the title letters in the other two.
         static func figure(_ size: CGFloat, relativeTo style: Font.TextStyle = .title2) -> Font {
-            Skin.current == .today ? text(size, .bold, relativeTo: style) : voice(size, relativeTo: style)
+            switch Skin.current {
+            case .today: return text(size, .bold, relativeTo: style)
+            case .lanternlight, .tabletop: return voice(size, relativeTo: style)
+            case .clear: return .custom("BarlowSemiCondensed-Bold", size: size * 1.2, relativeTo: style).monospacedDigit()
+            }
         }
 
         static var display: Font { voice(38, relativeTo: .largeTitle) }
@@ -197,6 +208,7 @@ enum Theme {
             case .today: return 34
             case .lanternlight: return 0
             case .tabletop: return 28
+            case .clear: return 18
             }
         }
 
@@ -206,6 +218,7 @@ enum Theme {
             case .today: return radius
             case .lanternlight: return min(radius, 4)
             case .tabletop: return min(radius, 18)
+            case .clear: return min(radius, 12)
             }
         }
     }
@@ -347,7 +360,7 @@ extension View {
                 }
                 .ignoresSafeArea(edges: .bottom)
             }
-        case .today, .tabletop:
+        case .today, .tabletop, .clear:
             // Down past the home bar: the page behind must not show under it.
             background {
                 UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet, style: .continuous)
@@ -473,7 +486,8 @@ struct GoButtonStyle: ButtonStyle {
                     PillShape().fill(Color(hex: 0x0F5229)).offset(y: 4)
                     PillShape().fill(Color(hex: 0x1F7F43))
                 } else {
-                    PillShape().fill(Theme.Colors.primary)
+                    // Clear keeps its one bright colour for the button that starts a ride.
+                    PillShape().fill(Skin.current == .clear ? Theme.Colors.ink : Theme.Colors.primary)
                 }
             }
             .contentShape(Rectangle())
@@ -744,14 +758,14 @@ struct ProgressTrack: View {
                             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                     }
                 }
-            case .today, .lanternlight:
+            case .today, .lanternlight, .clear:
                 ZStack(alignment: .leading) {
                     PillShape().fill(track)
                     PillShape().fill(fill).frame(width: max(0, geo.size.width * part))
                 }
             }
         }
-        .frame(height: Skin.current == .tabletop ? max(height, 10) : height)
+        .frame(height: Skin.current == .tabletop ? max(height, 10) : Skin.current == .clear ? min(height, 5) : height)
         .accessibilityElement()
         .accessibilityValue("\(Int(part * 100)) percent")
     }

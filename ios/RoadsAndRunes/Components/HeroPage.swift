@@ -40,7 +40,7 @@ struct HeroPage<Facts: View, Actions: View>: View {
             // The picture's own ground above it when the page is pulled down, the sheet's below.
             .background {
                 VStack(spacing: 0) {
-                    (Skin.current == .today ? AnyView(field) : AnyView(Color.clear)).frame(height: geo.size.height * 0.5)
+                    behind.frame(height: geo.size.height * 0.5)
                     Theme.Colors.sheet
                 }
                 .ignoresSafeArea()
@@ -66,6 +66,15 @@ struct HeroPage<Facts: View, Actions: View>: View {
             .padding(.top, 8)
         }
         .pushedPage()
+    }
+
+    /// The picture's own ground, where it is one flat colour.
+    private var behind: Color {
+        switch Skin.current {
+        case .today: return field
+        case .lanternlight, .tabletop: return .clear
+        case .clear: return Theme.Colors.surface
+        }
     }
 }
 

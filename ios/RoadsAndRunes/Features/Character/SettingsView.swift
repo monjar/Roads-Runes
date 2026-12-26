@@ -206,7 +206,7 @@ struct SkinSection: View {
                 }
             }
             .rowGroup()
-            Text("Three looks for the same app. Try each on a ride and say which you like.")
+            Text("Four looks for the same app. Try each on a ride and say which you like.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
         }
     }
@@ -237,6 +237,7 @@ struct SkinSwatch: View {
         case .today: (0xF5EAD8, 0xEBDDC5, 0xA8521F)
         case .lanternlight: (0x17112E, 0x2A2145, 0xFFB454)
         case .tabletop: (0x2B63B8, 0xFFFFFF, 0xFFC93C)
+        case .clear: (0xFFFFFF, 0x15181A, 0xD81E5B)
         }
         RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: page))
             .overlay {

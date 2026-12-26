@@ -2,7 +2,7 @@ import Observation
 import RoadsAndRunesArt
 import SwiftUI
 
-/// How the app looks (0.14.0). Three designs side by side so testers can say which
+/// How the app looks (0.14.0). Four designs side by side so testers can say which
 /// one they like: `docs/SKINS.md`. Every colour, letter and corner in `Theme` reads
 /// the skin worn here, so a screen drawn from the theme changes with it at once.
 enum Skin: String, CaseIterable, Identifiable {
@@ -12,6 +12,8 @@ enum Skin: String, CaseIterable, Identifiable {
     case lanternlight
     /// A board game: hexes, cards and playing pieces.
     case tabletop
+    /// A white page, black words, big numbers and one bright colour (0.15.0).
+    case clear
 
     var id: String { rawValue }
 
@@ -20,6 +22,7 @@ enum Skin: String, CaseIterable, Identifiable {
         case .today: return "Today"
         case .lanternlight: return "Lanternlight"
         case .tabletop: return "Tabletop"
+        case .clear: return "Clear"
         }
     }
 
@@ -28,6 +31,7 @@ enum Skin: String, CaseIterable, Identifiable {
         case .today: return "Ink on cream paper"
         case .lanternlight: return "A city by lamplight"
         case .tabletop: return "Cards, hexes and playing pieces"
+        case .clear: return "White, black and one bright colour"
         }
     }
 
@@ -100,7 +104,7 @@ final class SkinStore {
     /// page is a blue that wants white words; its cards turn the light back on.
     var colorScheme: ColorScheme {
         switch skin {
-        case .today: return .light
+        case .today, .clear: return .light
         case .lanternlight: return isLanternDay ? .light : .dark
         case .tabletop: return .dark
         }
@@ -154,6 +158,7 @@ struct SkinPalette {
         case .today: return .today
         case .lanternlight: return store.isLanternDay ? .lanternDay : .lanternNight
         case .tabletop: return .tabletop
+        case .clear: return .clear
         }
     }
 
@@ -196,5 +201,16 @@ struct SkinPalette {
         wizard: .init(page: 0xD9C8FF, card: 0x7A4FD0), wizardLight: .init(0xD9C8FF), scribe: .init(page: 0xA9E5E0, card: 0x0F7A86), scribeLight: .init(0xA9E5E0), gold: .init(page: 0xFFC93C, card: 0xB87400), heart: .init(0xF0523D),
         primary: .init(0xFFC93C), primaryEdge: .init(0xA86400), onPrimary: .init(0x4A2A00),
         value: .init(page: 0xFFE08A, card: 0xC5341F), edge: .init(0x12305F)
+    )
+
+    /// One bright colour, for what starts a ride and for the ride itself; all else is black on white.
+    static let clear = SkinPalette(
+        ground: .init(0xFFFFFF), surface: .init(0xF1F3F2), track: .init(0xE3E6E6), line: .init(0xE3E6E6), hatch: .init(0x8B9498),
+        ink: .init(0x15181A), inkSoft: .init(0x33393C), muted: .init(0x5C6468), mutedLight: .init(0x6A7377),
+        accent: .init(0xD81E5B), accentDeep: .init(0xB8134A), accentLight: .init(0xFF8FB1), accentTint: .init(0xFCE4EC), accentText: .init(0x9C0F3E), onAccent: .init(0xFFFFFF),
+        sage: .init(0x15181A), sageDeep: .init(0x15181A), sageLight: .init(0xB4BCBF), sageTint: .init(0xE3E6E6), sageText: .init(0x15181A),
+        wizard: .init(0x33393C), wizardLight: .init(0xB4BCBF), scribe: .init(0x5C6468), scribeLight: .init(0xB4BCBF), gold: .init(0xD81E5B), heart: .init(0xD81E5B),
+        primary: .init(0xD81E5B), primaryEdge: .init(0xB8134A), onPrimary: .init(0xFFFFFF),
+        value: .init(0x15181A), edge: .init(0xE3E6E6)
     )
 }

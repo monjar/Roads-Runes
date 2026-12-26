@@ -97,6 +97,7 @@ final class WorldViewModel {
             return
         }
         inkWash = []
+        board = nil
         guard let snapshot, snapshot.isEnabled(FeatureFlag.fogOfWar) else {
             cells = []
             return
@@ -115,6 +116,9 @@ final class WorldViewModel {
     /// What the server has said is explored round `inkCentre`, and what of it is drawn.
     private var inkRead: Set<String> = []
     private var inkDrawn: Set<String>?
+    private var inkSkin: Skin?
+    /// Tabletop draws the explored cells as raised tiles; the others only need their outline.
+    private(set) var board: Set<String>?
     private var readingInk = false
 
     private var drawsInk: Bool {
@@ -137,12 +141,16 @@ final class WorldViewModel {
         // Switched off while the server was answering.
         guard drawsInk, let inkCentre else { return }
         let cellsRead = inkRead.union(container.rideRecorder.localCellStates.keys)
-        guard cellsRead != inkDrawn || inkWash.isEmpty else { return }
+        let skin = Skin.current
+        guard cellsRead != inkDrawn || skin != inkSkin || inkWash.isEmpty else { return }
         inkDrawn = cellsRead
+        inkSkin = skin
+        board = skin == .tabletop ? cellsRead : nil
         // Far wider than any map shows, so its edge is never seen however far out one zooms.
         let sheet = BoundingBox(minLat: max(-84, inkCentre.latitude - 8), minLon: inkCentre.longitude - 12,
                                 maxLat: min(84, inkCentre.latitude + 8), maxLon: inkCentre.longitude + 12)
-        inkWash = InkFog.wash(bounds: sheet, outlines: container.cellIndexing.outlines(of: Array(cellsRead)))
+        inkWash = InkFog.wash(bounds: sheet, outlines: container.cellIndexing.outlines(of: Array(cellsRead)),
+                              passes: skin == .tabletop ? 0 : 2)
         if let position {
             frontier = InkFog.nearestUnread(from: position, read: cellsRead, indexing: container.cellIndexing)
         }
@@ -564,8 +572,9 @@ final class WorldViewModel {
     }
 
     /// The tiles to draw: those round the creature on its card, or with "Show tiles" all
-    /// of them near the middle of the map.
+    /// of them near the middle of the map. Tabletop's board shows them already.
     var tiles: [MapTile] {
+        guard board == nil else { return [] }
         if let object = selectedObject { return groundRound?.objectId == object.id ? groundRound?.tiles ?? [] : [] }
         guard container.mapPreferences.showTiles else { return [] }
         return tilesNearby
