@@ -43,7 +43,7 @@ and `.floating` say it already. A card drawn by hand has to call it, or its word
 ### Tabletop's raised tiles
 
 On the World map every tile is a thick piece. Explored ground stands tallest, with the map as
-its top and wooden sides; tiles not explored yet are lower and blue; the table shows between them.
+its top and wooden sides; tiles not explored yet are lower and blue, with only a thin seam between one tile and the next.
 
 MapLibre can raise things above its map but cannot dig into it, so the map itself is the top of the
 tallest tiles, and whatever is lower is drawn where it would be seen: moved toward the viewer, and

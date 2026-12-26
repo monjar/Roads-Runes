@@ -171,8 +171,8 @@ struct MapLibreView: UIViewRepresentable {
         return view
     }
 
-    /// Far enough back that the tiles' sides are seen, and not so far that the streets are lost.
-    private static let boardPitch: CGFloat = 48
+    /// A little: enough for a board on a table, with the streets as easy to read as on a flat map.
+    private static let boardPitch: CGFloat = 28
 
     /// Leant back at one angle in Tabletop; in the other skins flat, and free to tilt.
     private func lean(_ view: MLNMapView) {

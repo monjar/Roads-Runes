@@ -51,11 +51,13 @@ struct HexBoard: Sendable {
     }
 
     // All as parts of a tile's radius.
-    /// Between a tile's edge and the next tile's.
-    static let gap = 0.04
+    /// Between a tile's edge and the next tile's: a seam. Blue ones have nothing on them to
+    /// tell them apart, so theirs is a little wider.
+    static let gap = 0.008
+    static let blueGap = 0.018
     /// How far below explored ground an unexplored tile's top lies, and the table.
-    static let blueDepth = 0.2
-    static let tableDepth = 0.36
+    static let blueDepth = 0.11
+    static let tableDepth = 0.17
 
     /// Convex, all going round to the left. `rim` alone overlaps the ground it frames: it is
     /// cut into strips, so none of them has a hole.
@@ -66,7 +68,7 @@ struct HexBoard: Sendable {
         let toward = Point(-sin(angle), -cos(angle))
         for tile in tiles {
             let centre = Self.centre(tile.corners), radius = Self.length(tile.corners[0] - centre)
-            let outline = Self.rounded(Self.inset(tile.corners, by: Self.gap))
+            let outline = Self.rounded(Self.inset(tile.corners, by: tile.explored ? Self.gap : Self.blueGap))
             let taller = tile.land.map { Self.inset($0, by: Self.gap) }
             func add(_ part: Part, _ ring: Ring) {
                 var left = [ring]
@@ -82,7 +84,7 @@ struct HexBoard: Sendable {
                     guard (out * toward).sum() > 0.02 else { continue }
                     let across = toward.x * out.y - toward.y * out.x
                     // Just over the edge from here: another explored tile, or lower ground.
-                    let beyond = (a + b) / 2 + out * radius * Self.gap * 2.5
+                    let beyond = (a + b) / 2 + out * radius * (Self.gap * 2 + 0.02)
                     let set = between.flatMap { inner in tile.land.contains { Self.holds($0, beyond) } ? inner : nil } ?? parts
                     let part = across > 0.4 ? set.2 : across < -0.4 ? set.0 : set.1
                     let up = toward * radius * high, down = toward * radius * low
@@ -131,7 +133,7 @@ struct HexBoard: Sendable {
     }
 
     /// Each corner taken off in two short cuts.
-    static func rounded(_ ring: Ring, by part: Double = 0.16) -> Ring {
+    static func rounded(_ ring: Ring, by part: Double = 0.05) -> Ring {
         ring.indices.flatMap { i -> Ring in
             let p = ring[i], a = ring[(i + ring.count - 1) % ring.count], b = ring[(i + 1) % ring.count]
             let from = p + (a - p) * part, to = p + (b - p) * part
