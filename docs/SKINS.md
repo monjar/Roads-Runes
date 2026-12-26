@@ -48,8 +48,11 @@ its top and wooden sides; tiles not explored yet are lower and blue, with only a
 MapLibre can raise things above its map but cannot dig into it, so the map itself is the top of the
 tallest tiles, and whatever is lower is drawn where it would be seen: moved toward the viewer, and
 cut off where taller ground hides it. `HexBoard` works the shapes out from the H3 cells and the
-way the map is turned. They are flat fills in real places, so panning and zooming cost nothing; a new
-board is made, off the main thread, only when the map leaves the old one or is turned.
+way the map is turned and tilted. They are flat fills in real places, so panning and zooming cost nothing; a
+new board is made, off the main thread, only when the map leaves the old one, is turned or is tilted.
+
+The map starts leaning back 28°. Two fingers dragged up or down tilt it, from flat to 60°, and the
+angle it is left at is remembered.
 
 Further out than zoom 12, and with too many tiles to be worth it, the flat hex pattern is drawn
 instead. With **Show the fog** off there is no board. The planner and the riding screen have none

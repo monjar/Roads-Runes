@@ -11,8 +11,8 @@ final class HexBoardTests: XCTestCase {
     private lazy var home = indexing.cell(at: here, resolution: ExplorationDefaults.h3Resolution)
     private lazy var box = BoundingBox(minLat: here.latitude - 0.012, minLon: here.longitude - 0.02, maxLat: here.latitude + 0.012, maxLon: here.longitude + 0.02)
 
-    private func board(_ explored: Set<String>, bearing: Double = 0) -> HexBoard {
-        HexBoard(tiles: indexing.boardTiles(in: box, explored: explored), bearing: bearing)
+    private func board(_ explored: Set<String>, bearing: Double = 0, pitch: Double = 28) -> HexBoard {
+        HexBoard(tiles: indexing.boardTiles(in: box, explored: explored), bearing: bearing, pitch: pitch)
     }
 
     private func area(_ ring: [SIMD2<Double>]) -> Double {
@@ -47,18 +47,18 @@ final class HexBoardTests: XCTestCase {
         XCTAssertEqual(tiles.first { $0.id == other }?.land.count, 1)
     }
 
-    /// Whichever way the map is turned, nothing but the thin gap round a tile lies on explored ground.
+    /// Whichever way the map is turned and however far it leans, nothing but the thin gap round a tile lies on explored ground.
     func testNothingIsPaintedOverExploredGround() throws {
         let explored = Set([home] + indexing.neighbours(of: home).prefix(3))
         let tops = indexing.boardTiles(in: box, explored: explored).filter(\.explored).map { HexBoard.rounded(HexBoard.inset($0.corners, by: HexBoard.gap * 1.2)) }
         XCTAssertEqual(tops.count, 4)
-        for bearing in stride(from: 0.0, to: 360, by: 47) {
-            let board = board(explored, bearing: bearing)
+        for (bearing, pitch) in stride(from: 0.0, to: 360, by: 47).flatMap({ turn in [0.0, 28, 60].map { (turn, $0) } }) {
+            let board = board(explored, bearing: bearing, pitch: pitch)
             for part in HexBoard.Part.allCases where part != .rim {
                 for shape in board.shapes[part] ?? [] {
                     for top in tops {
                         let shared = HexBoard.clip(shape, to: top)
-                        XCTAssertLessThan(abs(area(shared)), 1, "\(part) covers explored ground at \(bearing)°")
+                        XCTAssertLessThan(abs(area(shared)), 1, "\(part) covers explored ground at \(bearing)°, leaning \(pitch)°")
                     }
                 }
             }
@@ -78,10 +78,23 @@ final class HexBoardTests: XCTestCase {
         }
     }
 
+    /// The further the map leans, the more of a tile's side is seen; from straight above, none.
+    func testLeaningFurtherShowsMoreOfTheSides() {
+        func sides(_ pitch: Double) -> Double {
+            let shapes = board([home], pitch: pitch).shapes
+            return [HexBoard.Part.cliffLeft, .cliffFront, .cliffRight, .sideLeft, .sideFront, .sideRight].flatMap { shapes[$0] ?? [] }.map(area).reduce(0, +)
+        }
+        XCTAssertEqual(sides(0), 0)
+        XCTAssertGreaterThan(sides(28), 0)
+        XCTAssertGreaterThan(sides(45), sides(28) * 1.5)
+        XCTAssertGreaterThan(sides(60), sides(45) * 1.4)
+        XCTAssertFalse((board([home], pitch: 0).shapes[.top] ?? []).isEmpty)
+    }
+
     /// The gap between two explored tiles is drawn apart, so it can go under the streets' names.
     func testTheGapBetweenExploredTilesIsNotACliff() {
         let tiles = indexing.boardTiles(in: box, explored: Set([home] + indexing.neighbours(of: home)))
-        let among = HexBoard(tiles: tiles.filter { $0.id == home }, bearing: 0).shapes
+        let among = HexBoard(tiles: tiles.filter { $0.id == home }, bearing: 0, pitch: 28).shapes
         for part in [HexBoard.Part.cliffLeft, .cliffFront, .cliffRight] { XCTAssertTrue((among[part] ?? []).isEmpty, "\(part)") }
         XCTAssertFalse(([HexBoard.Part.grooveLeft, .grooveFront, .grooveRight].flatMap { among[$0] ?? [] }).isEmpty)
         let alone = board([home]).shapes
