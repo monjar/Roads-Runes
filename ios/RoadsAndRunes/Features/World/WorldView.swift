@@ -429,7 +429,7 @@ private struct MapEdges: View {
         } else if Skin.current == .tabletop {
             // The far side of the board, in haze.
             VStack(spacing: 0) {
-                LinearGradient(colors: [Color(hex: 0xBFE4FF, alpha: 0.9), Color(hex: 0xBFE4FF, alpha: 0)], startPoint: .top, endPoint: .bottom).frame(height: 190)
+                LinearGradient(colors: [Color(hex: 0xBFE4FF, alpha: 0.75), Color(hex: 0xBFE4FF, alpha: 0)], startPoint: .top, endPoint: .bottom).frame(height: 130)
                 Spacer(minLength: 0)
             }
             .ignoresSafeArea()
