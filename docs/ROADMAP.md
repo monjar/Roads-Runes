@@ -716,7 +716,7 @@ A trial: the same app in three designs, to find out which one people like. No mi
 More of the same trial. No migration, and no change to the server but its version number.
 
 - **Clear**, a fourth look: a white page, black words, large numbers, and one bright colour for starting a ride and for the ride itself. It has its own map, with unexplored ground in plain grey.
-- **Tabletop's World map is a board of thick hex tiles.** Explored ground stands tall with the map on top and wooden sides; the rest is lower and blue. It turns and zooms with the map (`docs/SKINS.md`).
+- **Tabletop's World map is a board of thick hex tiles.** Explored ground stands tall with the map on top and wooden sides; the rest is lower and blue. It turns and zooms with the map, and two fingers tilt it (`docs/SKINS.md`).
 - **The route is in the look's own colour.** Outside Today it was drawn in Today's terracotta.
 
 **Nothing on the Watch**, nor in the widgets, as in 0.14.0.
