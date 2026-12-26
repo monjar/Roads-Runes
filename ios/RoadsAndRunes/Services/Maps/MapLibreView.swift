@@ -119,7 +119,7 @@ struct MapLibreView: UIViewRepresentable {
     /// False for a route preview inside a scroll view: markers stay tappable, but
     /// the map does not steal the drag that scrolls the page.
     var interactive = true
-    /// The World map leans back in Tabletop, so its blocks stand up from the board.
+    /// The World map leans back in Tabletop, so its tiles stand up from the board.
     var leans = false
     /// The skin's own colours. A value here, so a change of skin redraws the map.
     var skin = SkinMap.worn
@@ -152,7 +152,7 @@ struct MapLibreView: UIViewRepresentable {
         view.compassView.isHidden = navigationMode
         view.applyInteraction(interactive)
         view.backgroundColor = UIColor(hex: skin.ground)
-        lean(view)
+        lean(view, context.coordinator)
         if let center {
             view.setCenter(CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude), zoomLevel: zoom, animated: false)
         }
@@ -172,25 +172,35 @@ struct MapLibreView: UIViewRepresentable {
     }
 
     /// A little: enough for a board on a table, with the streets as easy to read as on a flat map.
-    private static let boardPitch: CGFloat = 28
+    private static let boardPitch = 28.0
+    private static let steepest: CGFloat = 60
+    private static let boardPitchKey = "map.boardPitch"
 
-    /// Leant back at one angle in Tabletop; in the other skins flat, and free to tilt.
-    private func lean(_ view: MLNMapView) {
-        if leans, skin == .tabletop {
-            guard view.minimumPitch != Self.boardPitch else { return }
-            view.maximumPitch = Self.boardPitch
-            view.minimumPitch = Self.boardPitch
-        } else if view.minimumPitch != 0 {
-            view.minimumPitch = 0
-            view.maximumPitch = 0
-            view.maximumPitch = 60
-        }
+    /// The angle the board was last left at, by two fingers dragged up or down.
+    static var chosenPitch: Double {
+        get { UserDefaults.standard.object(forKey: boardPitchKey) == nil ? boardPitch : UserDefaults.standard.double(forKey: boardPitchKey) }
+        set { UserDefaults.standard.set(newValue, forKey: boardPitchKey) }
+    }
+
+    /// Leant back in Tabletop and flat in the other skins, to begin with; two fingers tilt
+    /// either. Closing the limits on an angle moves the map there without a camera, which
+    /// a map that has no size yet cannot take.
+    private func lean(_ view: MLNMapView, _ coordinator: Coordinator) {
+        let leaning = leans && skin == .tabletop
+        guard coordinator.leaning != leaning else { return }
+        coordinator.leaning = leaning
+        let pitch = leaning ? min(max(CGFloat(Self.chosenPitch), 0), Self.steepest) : 0
+        view.minimumPitch = 0
+        view.maximumPitch = pitch
+        view.minimumPitch = pitch
+        view.minimumPitch = 0
+        view.maximumPitch = Self.steepest
     }
 
     func updateUIView(_ view: MLNMapView, context: Context) {
         context.coordinator.parent = self
         view.applyInteraction(interactive)
-        lean(view)
+        lean(view, context.coordinator)
         if view.styleURL != styleURL {
             view.styleURL = styleURL
             view.backgroundColor = UIColor(hex: skin.ground)
@@ -211,6 +221,8 @@ struct MapLibreView: UIViewRepresentable {
     final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: MapLibreView
         var userMovedMap = false
+        /// Whether the map was last set leaning back; false is how a new one starts.
+        var leaning = false
         private var lastCameraId: UUID?
         private var poiLayerIds: Set<String> = []
         private var styleLoaded = false
@@ -277,6 +289,7 @@ struct MapLibreView: UIViewRepresentable {
             // Only a finger counts. The map's own first position used to, so the rider's
             // place, arriving a second later, never moved it (0.9.3).
             if mapView.userTrackingMode == .none, !reason.isDisjoint(with: Self.byHand) { userMovedMap = true }
+            if leaning, reason.contains(.gestureTilt) { MapLibreView.chosenPitch = Double(mapView.camera.pitch) }
             let center = Coordinate(latitude: mapView.centerCoordinate.latitude, longitude: mapView.centerCoordinate.longitude)
             parent.onRegionChanged?(center, mapView.zoomLevel)
             reportVisibleRegion(mapView)
@@ -503,11 +516,12 @@ struct MapLibreView: UIViewRepresentable {
 
         // MARK: Tabletop's raised tiles
 
-        /// What a board was made for: it is good until the map leaves it or is turned.
+        /// What a board was made for: it is good until the map leaves it, is turned or is tilted.
         private struct BoardView {
             let explored: Set<String>
             let box: BoundingBox
             let bearing: Double
+            let pitch: Double
         }
 
         /// Further out than this the flat pattern of the wash is all one could see anyway.
@@ -523,11 +537,11 @@ struct MapLibreView: UIViewRepresentable {
             }
             // One at a time: the next move asks again.
             guard boardWork == nil, mapView.zoomLevel > Double(Self.boardZoom) - 0.2, !mapView.bounds.isEmpty else { return }
-            let seen = mapView.visibleCoordinateBounds, bearing = mapView.direction
+            let seen = mapView.visibleCoordinateBounds, bearing = mapView.direction, pitch = Double(mapView.camera.pitch)
             let shown = BoundingBox(minLat: seen.sw.latitude, minLon: seen.sw.longitude, maxLat: seen.ne.latitude, maxLon: seen.ne.longitude)
-            if let drawn = drawnBoard, drawn.explored == explored, abs((drawn.bearing - bearing).remainder(dividingBy: 360)) < 2,
+            if let drawn = drawnBoard, drawn.explored == explored, abs((drawn.bearing - bearing).remainder(dividingBy: 360)) < 2, abs(drawn.pitch - pitch) < 1,
                drawn.box.minLat <= shown.minLat, drawn.box.minLon <= shown.minLon, drawn.box.maxLat >= shown.maxLat, drawn.box.maxLon >= shown.maxLon { return }
-            let view = BoardView(explored: explored, box: InkFog.padded(shown, by: 0.3), bearing: bearing)
+            let view = BoardView(explored: explored, box: InkFog.padded(shown, by: 0.3), bearing: bearing, pitch: pitch)
             boardWork = Task { [weak self, weak mapView] in
                 let shapes = await Task.detached(priority: .userInitiated) { Self.boardShapes(view) }.value
                 guard !Task.isCancelled, let self, let mapView, self.styleLoaded, let style = mapView.style else { return }
@@ -541,7 +555,7 @@ struct MapLibreView: UIViewRepresentable {
 
         private nonisolated static func boardShapes(_ view: BoardView) -> [MLNShape] {
             let plane = HexBoard.plane(for: view.box)
-            let board = HexBoard(tiles: H3CellIndexing().boardTiles(in: view.box, explored: view.explored), bearing: view.bearing)
+            let board = HexBoard(tiles: H3CellIndexing().boardTiles(in: view.box, explored: view.explored), bearing: view.bearing, pitch: view.pitch)
             return board.shapes.map { part, rings in
                 let polygons = rings.map { ring in
                     var points = ring.map { point in

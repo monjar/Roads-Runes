@@ -7,8 +7,8 @@ import RoadsAndRunesCore
 ///
 /// The map cannot be raised or dug into, so what is lower is drawn where it would be seen:
 /// moved toward whoever is looking, by more the deeper it lies, and cut off where taller
-/// ground hides it. That depends on which way the map is turned and on nothing else, so
-/// panning and zooming cost nothing. Pure; `MapLibreView` draws the shapes.
+/// ground hides it. That depends on which way the map is turned and how far it leans, and on
+/// nothing else, so panning and zooming cost nothing. Pure; `MapLibreView` draws the shapes.
 struct HexBoard: Sendable {
     typealias Point = SIMD2<Double>
     typealias Ring = [Point]
@@ -56,15 +56,20 @@ struct HexBoard: Sendable {
     static let gap = 0.008
     static let blueGap = 0.018
     /// How far below explored ground an unexplored tile's top lies, and the table.
-    static let blueDepth = 0.11
-    static let tableDepth = 0.17
+    static let blueDepth = 0.21
+    static let tableDepth = 0.32
 
     /// Convex, all going round to the left. `rim` alone overlaps the ground it frames: it is
     /// cut into strips, so none of them has a hole.
     private(set) var shapes: [Part: [Ring]] = [:]
 
-    init(tiles: [Tile], bearing: Double) {
+    /// `pitch` is how far the map leans back, in degrees. Looked at from straight above, a
+    /// board has no sides to see.
+    init(tiles: [Tile], bearing: Double, pitch: Double) {
         let angle = bearing * .pi / 180
+        // How far toward the viewer something one deep is seen.
+        let shift = tan(min(max(pitch, 0), 75) * .pi / 180)
+        let blue = Self.blueDepth * shift, table = Self.tableDepth * shift
         let toward = Point(-sin(angle), -cos(angle))
         for tile in tiles {
             let centre = Self.centre(tile.corners), radius = Self.length(tile.corners[0] - centre)
@@ -77,6 +82,7 @@ struct HexBoard: Sendable {
             }
             /// The sides seen from here, from one depth down to another.
             func sides(_ parts: (Part, Part, Part), between: (Part, Part, Part)? = nil, from high: Double, to low: Double) {
+                guard low - high > 1e-3 else { return }
                 for (i, a) in outline.enumerated() {
                     let b = outline[(i + 1) % outline.count], along = b - a, size = Self.length(along)
                     guard size > 1e-6 else { continue }
@@ -93,11 +99,11 @@ struct HexBoard: Sendable {
             }
             if tile.explored {
                 shapes[.rim, default: []] += Self.frame(tile.corners, round: outline)
-                sides((.cliffLeft, .cliffFront, .cliffRight), between: (.grooveLeft, .grooveFront, .grooveRight), from: 0, to: Self.tableDepth)
+                sides((.cliffLeft, .cliffFront, .cliffRight), between: (.grooveLeft, .grooveFront, .grooveRight), from: 0, to: table)
             } else {
                 shapes[.sea, default: []].append(tile.corners)
-                sides((.sideLeft, .sideFront, .sideRight), from: Self.blueDepth, to: Self.tableDepth)
-                let drop = toward * radius * Self.blueDepth, middle = centre + drop
+                sides((.sideLeft, .sideFront, .sideRight), from: blue, to: table)
+                let drop = toward * radius * blue, middle = centre + drop
                 func scaled(_ size: Double) -> Ring { outline.map { middle + ($0 - centre) * size } }
                 add(.top, scaled(1))
                 add(.ring, scaled(0.88))
