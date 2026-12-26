@@ -1,6 +1,6 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.14.0 (20261225.1810)**, from commit `18a0b09`, on TestFlight since 25 December 2026. It is a trial of three looks (`docs/SKINS.md`) and is **not** for the store: App Review would see the switch for testers.
+The newest build is **0.15.0 (20261226.2130)**, from commit `d69410e`, on TestFlight since 26 December 2026. It is a trial of four looks (`docs/SKINS.md`) and is **not** for the store: App Review would see the switch for testers.
 
 The build picked for the store page is still **0.12.0 (20261225.0923)**, from commit `f46c81e`, shown in App Store Connect as 20261225.923. It has everything Apple asks for.
 
@@ -8,7 +8,7 @@ The build picked for the store page is still **0.12.0 (20261225.0923)**, from co
 
 ## 1. Merge what is built
 
-- [x] #20 to #35, merged on 25 December 2026. The live server runs 0.14.0, and so does the build on TestFlight. The 0.12.0 build works with it too.
+- [x] #20 to #39, merged on 25 and 26 December 2026. The live server runs 0.15.0, and so does the build on TestFlight. The 0.12.0 build works with it too.
 - [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
