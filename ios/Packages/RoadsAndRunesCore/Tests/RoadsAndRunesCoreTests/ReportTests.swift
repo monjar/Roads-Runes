@@ -21,4 +21,17 @@ final class ReportTests: XCTestCase {
         let left = try await api.blockedUsers()
         XCTAssertTrue(left.isEmpty)
     }
+
+    func testARefusalIsReadInTheServersOwnWords() {
+        func words(_ code: String, _ message: String, _ status: Int) -> String? { APIError.server(code: code, message: message, status: status).errorDescription }
+        let ours = "Something went wrong on our side. Try again in a moment."
+        for (code, status) in [(APIErrorCode.nameRefused, 400), (APIErrorCode.dailyLimit, 429), (APIErrorCode.tooLarge, 413), (APIErrorCode.serverFault, 500)] {
+            XCTAssertEqual(words(code, "Pick another name.", status), "Pick another name.")
+        }
+        XCTAssertEqual(words(APIErrorCode.serverFault, "", 500), ours)
+        XCTAssertEqual(words("HTTP_502", "<html>Bad gateway</html>", 502), ours)
+        XCTAssertEqual(words("HTTP_413", "<html>Too big</html>", 413), ours, "a proxy's page is not for reading")
+        XCTAssertTrue(APIError.server(code: "DAILY_LIMIT", message: "", status: 429).isLimit)
+        XCTAssertFalse(APIError.server(code: "RATE_LIMITED", message: "", status: 429).isLimit)
+    }
 }

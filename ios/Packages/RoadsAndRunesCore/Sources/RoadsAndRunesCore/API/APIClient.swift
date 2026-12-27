@@ -31,18 +31,25 @@ public enum APIError: Error, CustomStringConvertible {
     }
 
     public var isNotFound: Bool { errorCode == APIErrorCode.notFound }
+
+    /// Asking again by itself does no good: the day's share is spent, or it is too much at once.
+    public var isLimit: Bool { errorCode == APIErrorCode.dailyLimit || errorCode == APIErrorCode.tooLarge }
 }
 
 extension APIError: LocalizedError {
+    private static let ourFault = "Something went wrong on our side. Try again in a moment."
+
     /// What a rider reads under a button that failed. Without this, SwiftUI
     /// showed "The operation couldn't be completed. (RoadsAndRunesCore.APIError error 0.)".
     public var errorDescription: String? {
         switch self {
-        case .server(_, let message, let status):
+        case .server(let code, let message, let status):
             // The server's own "not found" is always a sentence; a bare "Not Found" is
             // the web framework saying it has no such path: an app newer than its server.
             if status == 404, message == "Not Found" { return "The server doesn't have this yet. Try again after the next update." }
-            return status >= 500 || message.isEmpty ? "Something went wrong on our side. Try again in a moment." : message
+            // Not in our own words (a proxy's page, an empty answer): nothing a rider can read.
+            if code != APIErrorCode.serverFault, status >= 500 || code.hasPrefix("HTTP_") { return Self.ourFault }
+            return message.isEmpty ? Self.ourFault : message
         case .network(let error):
             if (error as? URLError)?.code == .timedOut { return "The server took too long to answer. Try again." }
             return "Can't reach Roads & Runes. Check your connection and try again."

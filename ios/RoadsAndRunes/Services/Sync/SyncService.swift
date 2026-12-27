@@ -51,6 +51,9 @@ final class SyncService {
     /// Tries again on its own while something waits, less often each time it fails.
     private var retryTask: Task<Void, Never>?
     private var retries = 0
+    /// Refused for being too much, or too many in a day: kept, and not sent again by itself
+    /// until the app is next opened.
+    private var heldBack: Set<UUID> = []
 
     var latestSummary: AdventureSummary?
     /// Called once for each summary that arrives, however late (the app reopened
@@ -107,6 +110,9 @@ final class SyncService {
         }
         monitor.start(queue: DispatchQueue(label: "com.roadsandrunes.sync.network"))
     }
+
+    /// The server knows this ride, and that its rider deleted it.
+    private struct RideWasDeleted: Error {}
 
     // MARK: Enqueue
 
@@ -186,7 +192,11 @@ final class SyncService {
                 try await self.send(kind: .rideComplete, envelope: kept.envelope, rideClientId: kept.upload.rideClientId)
                 self.persistence.remove(kept.upload)
                 return true
+            } catch is RideWasDeleted {
+                self.letGo(of: kept.upload.rideClientId)
+                return true
             } catch {
+                self.note(error, on: kept.upload)
                 AppLog.sync.warning("upload_deferred kind=rideComplete error=\(error.localizedDescription, privacy: .public)")
                 return false
             }
@@ -221,7 +231,7 @@ final class SyncService {
         } catch {
             AppLog.sync.warning("upload_deferred kind=\(kind.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
             if let data = try? JSONCoding.encode(envelope) {
-                persistence.enqueue(kind: kind.rawValue, rideClientId: rideClientId, payload: data, userId: owner)
+                note(error, on: persistence.enqueue(kind: kind.rawValue, rideClientId: rideClientId, payload: data, userId: owner))
                 recount()
             }
             scheduleRetry()
@@ -241,14 +251,17 @@ final class SyncService {
             guard let questId = envelope.questId, let events = envelope.events else { throw APIError.invalidURL }
             _ = try await api.reportQuestProgress(id: questId, events: events)
         case .rideComplete:
-            guard var completion = envelope.completion else { throw APIError.invalidURL }
-            let rideId = try await serverRideId(for: envelope, completion: completion, rideClientId: rideClientId)
-            while completion.points.count > Self.pointsWithCompletion {
-                let batch = Array(completion.points.prefix(Self.pointsWithCompletion))
-                _ = try await api.uploadRidePoints(id: rideId, RidePointsBatch(points: batch))
-                completion.points.removeFirst(batch.count)
+            guard let completion = envelope.completion else { throw APIError.invalidURL }
+            var rideId = try await serverRideId(for: envelope, completion: completion, rideClientId: rideClientId)
+            if envelope.rideId != nil {
+                do { try await end(rideId, with: completion) } catch let error as APIError where error.isNotFound {
+                    // Deleted by its rider, or lost by the server: asking by the phone's own id tells which.
+                    rideId = try await madeRideId(for: envelope, completion: completion, rideClientId: rideClientId)
+                    try await end(rideId, with: completion)
+                }
+            } else {
+                try await end(rideId, with: completion)
             }
-            _ = try await api.completeRide(id: rideId, completion)
             if let rideClientId { onRideSent?(rideClientId) }
             analytics.track(.rideCompleted, properties: ["rideId": rideId.uuidString])
             if pending != nil, pending?.rideId == nil {
@@ -259,16 +272,48 @@ final class SyncService {
         }
     }
 
+    private func end(_ rideId: UUID, with whole: RideComplete) async throws {
+        var completion = whole
+        while completion.points.count > Self.pointsWithCompletion {
+            let batch = Array(completion.points.prefix(Self.pointsWithCompletion))
+            _ = try await api.uploadRidePoints(id: rideId, RidePointsBatch(points: batch))
+            completion.points.removeFirst(batch.count)
+        }
+        _ = try await api.completeRide(id: rideId, completion)
+    }
+
     /// The server's id for a ride it may never have heard of. A ride begun with no signal
     /// used to be queued with no id: every replay failed, and after fifty it was deleted.
     /// Creating is idempotent on the phone's own id, so asking twice makes one ride.
     private func serverRideId(for envelope: Envelope, completion: RideComplete, rideClientId: UUID?) async throws -> UUID {
         if let rideId = envelope.rideId { return rideId }
-        if let create = envelope.create { return try await api.createRide(create).id }
+        return try await madeRideId(for: envelope, completion: completion, rideClientId: rideClientId)
+    }
+
+    private func madeRideId(for envelope: Envelope, completion: RideComplete, rideClientId: UUID?) async throws -> UUID {
+        if let create = envelope.create { return try await made(create) }
         // Queued by a build before 0.9.3: what the end of the ride says about its start.
         guard let rideClientId else { throw APIError.invalidURL }
         let startedAt = completion.points.first?.timestamp ?? completion.endedAt.addingTimeInterval(-Double(completion.durationSeconds))
-        return try await api.createRide(RideCreate(clientRideId: rideClientId, startedAt: startedAt)).id
+        return try await made(RideCreate(clientRideId: rideClientId, startedAt: startedAt))
+    }
+
+    private func made(_ create: RideCreate) async throws -> UUID {
+        let ride = try await api.createRide(create)
+        if ride.status == .discarded { throw RideWasDeleted() }
+        return ride.id
+    }
+
+    /// The rider deleted this ride: nothing of it is sent, and nobody waits for its summary.
+    private func letGo(of rideClientId: UUID?) {
+        guard let rideClientId else { return }
+        for upload in persistence.pendingUploads() where upload.rideClientId == rideClientId { persistence.remove(upload) }
+        if pending?.clientRideId == rideClientId { clearPending() }
+        onRideSent?(rideClientId)
+    }
+
+    private func note(_ error: Error, on upload: PendingUpload) {
+        if (error as? APIError)?.isLimit == true { heldBack.insert(upload.id) }
     }
 
     // MARK: Replay
@@ -295,7 +340,11 @@ final class SyncService {
     }
 
     private func replay(for rider: UUID?) async {
-        for upload in persistence.pendingUploads(for: rider) where upload.id != sending {
+        var deleted = Set<UUID>()
+        // Their journeys are read first: an upload already removed must not be touched.
+        for (journey, upload) in persistence.pendingUploads(for: rider).map({ ($0.rideClientId, $0) }) {
+            if let journey, deleted.contains(journey) { continue }
+            guard upload.id != sending, !heldBack.contains(upload.id) else { continue }
             // Signed out, or somebody else signed in, while the last one was on its way.
             guard session.user?.id == rider else { return }
             guard let kind = Kind(rawValue: upload.kind), let envelope = try? JSONCoding.decode(Envelope.self, from: upload.payload) else {
@@ -306,7 +355,11 @@ final class SyncService {
                 try await send(kind: kind, envelope: envelope, rideClientId: upload.rideClientId)
                 persistence.remove(upload)
                 retries = 0
+            } catch is RideWasDeleted {
+                if let journey { deleted.insert(journey) }
+                letGo(of: journey)
             } catch {
+                note(error, on: upload)
                 // Not signed in any more: nothing is wrong with the ride.
                 if let apiError = error as? APIError, case .unauthenticated = apiError { return }
                 upload.attempts += 1
@@ -330,7 +383,8 @@ final class SyncService {
     var isRetrying: Bool { retryTask != nil }
 
     private func scheduleRetry() {
-        guard retryTask == nil, session.user != nil else { return }
+        guard retryTask == nil, let rider = session.user?.id else { return }
+        guard persistence.pendingUploads(for: rider).contains(where: { !heldBack.contains($0.id) }) else { return }
         let delay = Self.retryDelay(after: retries)
         retries += 1
         retryTask = Task { [weak self] in

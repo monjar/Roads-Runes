@@ -78,7 +78,7 @@ public enum Endpoints {
         Endpoint(method: .get, path: "/world/objects", query: [
             QueryItem("latitude", String(center.latitude)), QueryItem("longitude", String(center.longitude)),
             QueryItem("radiusMeters", String(Int(radiusMeters))),
-        ])
+        ], timeout: 40)  // somewhere new, it waits for the places there
     }
     public static func worldAround(near center: Coordinate, rideId: UUID?) -> Endpoint {
         var query = [QueryItem("latitude", String(center.latitude)), QueryItem("longitude", String(center.longitude))]

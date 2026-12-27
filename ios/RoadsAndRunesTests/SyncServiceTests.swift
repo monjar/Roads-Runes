@@ -9,6 +9,9 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     var uploadedBatches = 0
     /// No signal at all: a ride can be neither made nor ended (0.9.3).
     var offline = false
+    /// What the server refuses the end of a ride with, and whether its rider deleted it there (0.16.0).
+    var refusal: APIError?
+    var isDeletedThere = false
     var created: [RideCreate] = []
     var completions: [RideComplete] = []
     var uploadedPoints: [RidePoint] = []
@@ -16,6 +19,12 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     var whileMaking: (@MainActor () async -> Void)?
     /// What happens on the phone while the server is taking the end of a ride.
     var whileEnding: (@MainActor () async -> Void)?
+
+    /// Times the World was asked for, and how many of the first looks find nothing out there yet.
+    var worldAsks = 0
+    var tileAsks = 0
+    var bareLooks = 0
+    var looks = 0
 
     private func reach() throws {
         if offline { throw APIError.network(URLError(.notConnectedToInternet)) }
@@ -38,7 +47,11 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func resetCharacter() async throws { try await inner.resetCharacter() }
     func wallet() async throws -> Wallet { try await inner.wallet() }
     func walletTransactions(limit: Int?, cursor: String?) async throws -> Page<WalletTransaction> { try await inner.walletTransactions(limit: limit, cursor: cursor) }
-    func worldObjects(near center: Coordinate, radiusMeters: Double) async throws -> [WorldObject] { try await inner.worldObjects(near: center, radiusMeters: radiusMeters) }
+    func worldObjects(near center: Coordinate, radiusMeters: Double) async throws -> [WorldObject] {
+        try reach()
+        looks += 1
+        return looks <= bareLooks ? [] : try await inner.worldObjects(near: center, radiusMeters: radiusMeters)
+    }
     func worldAround(near center: Coordinate, rideId: UUID?) async throws -> WorldAround { try await inner.worldAround(near: center, rideId: rideId) }
     func worldObject(id: UUID) async throws -> WorldObject { try await inner.worldObject(id: id) }
     func bounty() async throws -> WorldObject? { try await inner.bounty() }
@@ -86,8 +99,8 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func atlas(year: Int) async throws -> Atlas { try await inner.atlas(year: year) }
     func setLook(_ choice: LookChoice) async throws -> InventoryState { try await inner.setLook(choice) }
     func updateRiderProfile(_ profile: RiderProfile) async throws -> RiderProfile { try await inner.updateRiderProfile(profile) }
-    func world(center: Coordinate, radiusMeters: Double) async throws -> WorldSnapshot { try await inner.world(center: center, radiusMeters: radiusMeters) }
-    func exploration(in box: BoundingBox) async throws -> ExplorationResponse { try await inner.exploration(in: box) }
+    func world(center: Coordinate, radiusMeters: Double) async throws -> WorldSnapshot { worldAsks += 1; await whileEnding?(); try reach(); return try await inner.world(center: center, radiusMeters: radiusMeters) }
+    func exploration(in box: BoundingBox) async throws -> ExplorationResponse { tileAsks += 1; return try await inner.exploration(in: box) }
     func explorationStats() async throws -> ExplorationStats { try await inner.explorationStats() }
     func quests(near: Coordinate, status: QuestStatus?, limit: Int?, cursor: String?) async throws -> Page<Quest> { try await inner.quests(near: near, status: status, limit: limit, cursor: cursor) }
     func generateQuests(_ request: QuestGenerateRequest) async throws -> Page<Quest> { try await inner.generateQuests(request) }
@@ -117,7 +130,9 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
         await whileMaking?()
         try reach()
         created.append(request)
-        return try await inner.createRide(request)
+        var ride = try await inner.createRide(request)
+        if isDeletedThere { ride.status = .discarded }
+        return ride
     }
     func rides(limit: Int?, cursor: String?) async throws -> Page<Ride> { try await inner.rides(limit: limit, cursor: cursor) }
     func ride(id: UUID) async throws -> Ride { try await inner.ride(id: id) }
@@ -131,6 +146,8 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func completeRide(id: UUID, _ completion: RideComplete) async throws -> RideCompleteResponse {
         try reach()
         completions.append(completion)
+        if let refusal { throw refusal }
+        if isDeletedThere { throw APIError.server(code: APIErrorCode.notFound, message: "No such ride.", status: 404) }
         await whileEnding?()
         return try await inner.completeRide(id: id, completion)
     }
@@ -138,7 +155,7 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func rideGeometry(id: UUID) async throws -> RideGeometry { try await inner.rideGeometry(id: id) }
     func updateRide(id: UUID, _ patch: RidePatch) async throws -> Ride { try await inner.updateRide(id: id, patch) }
     func deleteRide(id: UUID) async throws { try await inner.deleteRide(id: id) }
-    func adventures(limit: Int?, cursor: String?) async throws -> Page<AdventureEntry> { try await inner.adventures(limit: limit, cursor: cursor) }
+    func adventures(limit: Int?, cursor: String?) async throws -> Page<AdventureEntry> { try reach(); return try await inner.adventures(limit: limit, cursor: cursor) }
     func journalStats() async throws -> ExplorationStats { try await inner.journalStats() }
     func discoveries(near: Coordinate, radiusMeters: Double, category: DiscoveryCategory?, limit: Int?, cursor: String?) async throws -> Page<DiscoverySummary> { try await inner.discoveries(near: near, radiusMeters: radiusMeters, category: category, limit: limit, cursor: cursor) }
     func discovery(id: UUID) async throws -> Discovery { try await inner.discovery(id: id) }
@@ -215,6 +232,54 @@ final class SyncServiceTests: XCTestCase {
         XCTAssertEqual(container.persistence.pendingUploads().count, 0)
         XCTAssertEqual(api.created.last, create)
         XCTAssertEqual(api.completions.last?.points.count, 60)
+    }
+
+    /// Deleted from the Journal on another phone while this one still held the end of it.
+    func testARideItsRiderDeletedIsLetGoOf() async throws {
+        for known in [SampleData.rideId, nil] {
+            let api = FlakyAPI()
+            api.offline = true
+            let container = AppContainer(api: api, inMemory: true)
+            let clientId = UUID()
+            let create = RideCreate(clientRideId: clientId, startedAt: SampleData.referenceDate)
+            let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(60), distanceMeters: 300, durationSeconds: 60, points: points(10))
+            container.sync.beginReckoning(PendingReckoning(rideId: known, clientRideId: clientId, title: "Free ride", endedAt: end.endedAt, distanceMeters: 300, elapsedSeconds: 60, newTerritoryMeters: 0, claimed: [], objectivesDone: 0))
+            await container.sync.completeRide(rideId: known, rideClientId: clientId, completion: end, create: create)
+            await container.sync.uploadCells(rideId: known, rideClientId: clientId, cells: ["8a194ad3209ffff"])
+            XCTAssertFalse(container.persistence.pendingUploads().isEmpty)
+            api.offline = false
+            api.isDeletedThere = true
+            await container.sync.resumePendingUploads()
+            XCTAssertTrue(container.persistence.pendingUploads().isEmpty)
+            XCTAssertNil(container.sync.pending, "nobody waits for its summary")
+        }
+    }
+
+    /// A server that lost the ride has not been told to: it is made again.
+    func testARideTheServerLostIsMadeAgain() async throws {
+        let api = FlakyAPI()
+        api.refusal = .server(code: APIErrorCode.notFound, message: "No such ride.", status: 404)
+        let container = AppContainer(api: api, inMemory: true)
+        let clientId = UUID()
+        let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(60), distanceMeters: 300, durationSeconds: 60, points: points(10))
+        await container.sync.completeRide(rideId: SampleData.rideId, rideClientId: clientId, completion: end)
+        XCTAssertEqual(api.created.map(\.clientRideId), [clientId])
+        XCTAssertEqual(container.persistence.pendingUploads().count, 1, "still kept")
+    }
+
+    func testARefusedRideIsKeptAndALimitIsNotAskedAgainByItself() async throws {
+        for (code, status, tries) in [("NAME_REFUSED", 400, 4), ("INTERNAL", 500, 4), ("DAILY_LIMIT", 429, 1), ("TOO_LARGE", 413, 1)] {
+            let api = FlakyAPI()
+            api.refusal = .server(code: code, message: "No.", status: status)
+            let container = AppContainer(api: api, inMemory: true)
+            await container.session.bootstrap()
+            let end = RideComplete(endedAt: SampleData.referenceDate.addingTimeInterval(60), distanceMeters: 300, durationSeconds: 60, points: points(10))
+            await container.sync.completeRide(rideId: SampleData.rideId, rideClientId: UUID(), completion: end)
+            for _ in 0..<3 { await container.sync.resumePendingUploads() }
+            XCTAssertEqual(api.completions.count, tries, code)
+            XCTAssertEqual(container.sync.isRetrying, tries > 1, code)
+            XCTAssertEqual(container.sync.unsentRides, 1, code)
+        }
     }
 
     /// The rides already stranded on a phone by the build before this one.
