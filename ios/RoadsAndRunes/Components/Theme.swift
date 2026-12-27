@@ -394,7 +394,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(Theme.Colors.onPrimary)
             .tint(Theme.Colors.onPrimary)
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .minimumScaleFactor(0.55)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .frame(height: height)
@@ -442,7 +442,7 @@ struct InkPillButtonStyle: ButtonStyle {
             .background(selected ? Theme.Colors.chip : Theme.Colors.surface, in: PillShape())
             // On a card of its own colour it read as plain text (docs/BUGS.md, A9).
             .overlay(PillShape().strokeBorder(Theme.Colors.ink.opacity(selected ? 0 : 0.22), lineWidth: 1))
-            .contentShape(PillShape())
+            .tapRoom()
             .opacity(configuration.isPressed ? 0.8 : 1)
             .onCard()
             .dimmedWhenDisabled()
@@ -462,7 +462,7 @@ struct SageButtonStyle: ButtonStyle {
                     PillShape().fill(Color(hex: 0x0F5229)).offset(y: 4)
                     PillShape().fill(Color(hex: 0x1F7F43))
                 } else {
-                    PillShape().fill(Theme.Colors.sage)
+                    PillShape().fill(Theme.Colors.sageDeep)
                 }
             }
             .contentShape(PillShape())
@@ -524,7 +524,7 @@ extension ButtonStyle where Self == InkPillButtonStyle {
 struct PressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .contentShape(Rectangle())
+            .tapRoom()
             .opacity(configuration.isPressed ? 0.7 : 1)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
@@ -536,6 +536,14 @@ extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
+private struct Calm: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transaction { if reduceMotion { $0.animation = nil } }
+    }
+}
+
 /// A disabled button has to look it, or a tap that does nothing reads as broken.
 private struct DimmedWhenDisabled: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
@@ -545,7 +553,26 @@ private struct DimmedWhenDisabled: ViewModifier {
     }
 }
 
+/// What is drawn keeps its size and its place; what answers a tap is at least 44 points
+/// each way (Apple's least). It reaches into the gap round it, never moving a neighbour.
+private struct TapRoom: ViewModifier {
+    func body(content: Content) -> some View {
+        content.contentShape(Room())
+    }
+
+    private struct Room: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path(rect.insetBy(dx: min(0, (rect.width - 44) / 2), dy: min(0, (rect.height - 44) / 2)))
+        }
+    }
+}
+
 extension View {
+    func tapRoom() -> some View { modifier(TapRoom()) }
+
+    /// Nothing slides or grows for somebody who has asked their phone for less motion.
+    func calmWhenAsked() -> some View { modifier(Calm()) }
+
     func dimmedWhenDisabled() -> some View { modifier(DimmedWhenDisabled()) }
 }
 
@@ -655,7 +682,7 @@ struct StatusPill: View {
     var body: some View {
         HStack(spacing: 8) {
             if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
-            Text(text).font(Theme.Typography.captionStrong).lineLimit(1)
+            Text(text).font(Theme.Typography.captionStrong).lineLimit(1).minimumScaleFactor(0.6)
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, 14)
@@ -741,6 +768,8 @@ struct ProgressTrack: View {
     var fill: Color = Theme.Colors.terracotta
     var track: Color = Theme.Colors.track
     var height: CGFloat = 8
+    /// What it measures, for VoiceOver: "Health", "Level".
+    var label: String? = nil
 
     private var part: Double { min(1, max(0, fraction)) }
 
@@ -767,7 +796,8 @@ struct ProgressTrack: View {
         }
         .frame(height: Skin.current == .tabletop ? max(height, 10) : Skin.current == .clear ? min(height, 5) : height)
         .accessibilityElement()
-        .accessibilityValue("\(Int(part * 100)) percent")
+        .accessibilityLabel(label ?? "Progress")
+        .accessibilityValue("\(Int((part * 100).rounded())) percent")
     }
 }
 

@@ -14,11 +14,11 @@ struct JourneyEndCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text(LoreCopy.journey(end.activity.flatMap(Activity.init(rawValue:))).uppercased())
-                    .font(.system(size: 11, weight: .semibold))
                     .tracking(0.5)
+                    .wristFont(11, .semibold)
                     .foregroundStyle(WatchTheme.heading)
                 Text(LoreCopy.journeysEnd)
-                    .font(.system(size: 19, weight: .semibold))
+                    .wristFont(19, .semibold)
                     .foregroundStyle(WatchTheme.words)
                 ForEach(Self.lines(for: end)) { line in
                     HStack(spacing: 8) {
@@ -27,12 +27,12 @@ struct JourneyEndCard: View {
                         VStack(alignment: .leading, spacing: 0) {
                             // A legend's line is a sentence or two; there is time to read it.
                             Text(line.text)
-                                .font(.system(size: 15, weight: .semibold))
+                                .wristFont(15, .semibold)
                                 .lineLimit(4)
                                 .minimumScaleFactor(0.8)
                             if let detail = line.detail {
                                 Text(detail)
-                                    .font(.system(size: 12))
+                                    .wristFont(12)
                                     .foregroundStyle(WatchTheme.secondary)
                             }
                         }
@@ -41,9 +41,9 @@ struct JourneyEndCard: View {
                 }
                 Button(action: done) {
                     Text(LoreCopy.done)
-                        .font(.system(size: 15, weight: .semibold))
+                        .wristFont(15, .semibold)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
+                        .frame(minHeight: 44)
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

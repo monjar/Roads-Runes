@@ -23,6 +23,7 @@ struct AdventureSummaryView: View {
     @State private var geometry: RideGeometry?
     @State private var offerStrava = false
     @State private var stravaState: StravaLineState = .idle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stage: Stage = .trace
     @State private var shownXP: Double = 0
     @State private var shownCoins: Double = 0
@@ -151,7 +152,8 @@ struct AdventureSummaryView: View {
             }
         }
         .onAppear {
-            guard animated else { return showEverything() }
+            // With less motion asked for, nothing is dealt out a piece at a time.
+            guard animated, !reduceMotion else { return showEverything() }
             reveal = Task { await playReveal() }
         }
         .onDisappear { reveal?.cancel() }
@@ -313,7 +315,7 @@ struct AdventureSummaryView: View {
         let before = levelled ? 0 : max(0, after - Double(summary.xpAwarded) / span)
         let shown = before + (after - before) * levelFill
         return VStack(alignment: .leading, spacing: 8) {
-            ProgressTrack(fraction: shown, height: 10)
+            ProgressTrack(fraction: shown, height: 10, label: "To the next level")
             HStack {
                 earnedXP
                 Spacer()
@@ -807,8 +809,7 @@ struct AdventureSummaryView: View {
 
     private var revealLine: String {
         let area = Double(summary.newCells) * Self.cellAreaKm2
-        let areaText = area >= 10 ? "\(Int(area.rounded())) km²" : String(format: "%.1f km²", area)
-        return "\(areaText) explored · \(summary.newCells) new tile\(summary.newCells == 1 ? "" : "s")"
+        return "\(UnitFormatter(units: units).area(squareKilometers: area)) explored · \(summary.newCells) new tile\(summary.newCells == 1 ? "" : "s")"
     }
 
     private func streakLine(_ streak: StreakOutcome) -> String {

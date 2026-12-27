@@ -66,7 +66,12 @@ struct LetterSheet: View {
         }
         .padding(22)
         .pageGround()
-        .onAppear { writing = true }
+        .onAppear {
+            text = LetterDraft.shared.text
+            writing = true
+        }
+        // A swipe closes the sheet and used to take the words with it: they are here next time.
+        .onChange(of: text) { _, words in LetterDraft.shared.text = words }
     }
 
     private func send() async {
@@ -75,12 +80,22 @@ struct LetterSheet: View {
         defer { sending = false }
         do {
             let letter = try await container.api.writeLetter(LetterCreate(at: coordinate, text: cleaned))
+            text = ""
+            LetterDraft.shared.text = ""
             onLeft(letter)
             dismiss()
         } catch {
             self.error = error.localizedDescription
         }
     }
+}
+
+/// What was being written when the sheet was closed: kept on this phone until it is sent,
+/// the app is closed or its rider signs out.
+@MainActor
+final class LetterDraft {
+    static let shared = LetterDraft()
+    var text = ""
 }
 
 /// The letters you have left, newest first: what, where, when, and when one was

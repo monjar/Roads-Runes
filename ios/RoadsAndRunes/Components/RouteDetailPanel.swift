@@ -44,7 +44,7 @@ struct RouteDetailPanel: View {
                     Spacer()
                     Text(formatter.distance(meters: route.distanceMeters))
                 }
-                .font(Theme.Typography.text(10, relativeTo: .caption2)).foregroundStyle(Theme.Colors.mutedLight)
+                .font(Theme.Typography.text(10, relativeTo: .caption2)).foregroundStyle(Theme.Colors.muted)
             }
             if let climb = route.longestClimb {
                 HStack {
