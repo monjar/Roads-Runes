@@ -145,6 +145,9 @@ public struct WatchNavigationUpdate: Codable, Hashable, Sendable {
     /// "Still out? End ride or keep going." until the rider answers or moves. Nil
     /// from an older phone, and an older Watch ignores it.
     public var stillOut: Bool?
+    /// The phone is keeping this journey as a workout in Health, so the Watch lets its own
+    /// go at the end and Health has one, not two. Nil from an older phone, or when it is not.
+    public var phoneSavesWorkout: Bool?
 
     public init(
         state: NavigationState, instruction: Instruction? = nil, distanceToInstructionMeters: Double? = nil,
@@ -153,9 +156,10 @@ public struct WatchNavigationUpdate: Codable, Hashable, Sendable {
         speedMps: Double? = nil, latitude: Double? = nil, longitude: Double? = nil, timestamp: Date = Date(),
         encounterLine: String? = nil, newTerritoryMeters: Double? = nil, remainingMeters: Double? = nil,
         courseDegrees: Double? = nil, fight: WatchFight? = nil, goneMarkIds: [UUID]? = nil, districtName: String? = nil,
-        stillOut: Bool? = nil
+        stillOut: Bool? = nil, phoneSavesWorkout: Bool? = nil
     ) {
         self.stillOut = stillOut
+        self.phoneSavesWorkout = phoneSavesWorkout
         self.districtName = districtName
         self.fight = fight
         self.goneMarkIds = goneMarkIds

@@ -63,7 +63,9 @@ whether the phone planned and started while locked, and how long "Planning…" t
 if it couldn't, start on the phone and carry on. Check: distance and time keep pace
 with the phone; the turn haptic arrives before the turn, not at it; the
 objective haptic fires; Always-On shows the stat you want at a glance;
-heart rate is present in the summary; ending from the Watch ends the ride. Note every wrist tap that was not a
+heart rate is present in the summary; ending from the Watch ends the ride.
+Then start one on the phone without touching the Watch: raising the wrist shows the ride, not the
+clock, all the way round, and Health has one workout for it, with the Move ring as full as usual. Note every wrist tap that was not a
 turn, and whether any of them felt like one.
 
 ### 6. Battery, three modes

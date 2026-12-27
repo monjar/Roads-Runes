@@ -11,7 +11,7 @@ struct ContentView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if store.hasRoute || store.isRiding {
-                RidePages()
+                RidePages(isRoaming: store.isRoaming)
             } else if store.planning != nil {
                 PlanningScreen()
             } else if let end = store.journeyEnd {
@@ -93,9 +93,14 @@ enum TurnHaptics {
 /// Vertical pages (design 7a + 16a): navigation, the map, quest, ride, controls.
 struct RidePages: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    @State private var page: RidePage
+
+    init(isRoaming: Bool) {
+        _page = State(initialValue: .opening(kept: UserDefaults.standard.string(forKey: RidePage.key), isRoaming: isRoaming))
+    }
 
     var body: some View {
-        TabView {
+        TabView(selection: $page) {
             Group {
                 if isLuminanceReduced {
                     AlwaysOnNavigationScreen()
@@ -103,15 +108,31 @@ struct RidePages: View {
                     NavigationScreen()
                 }
             }
+            .tag(RidePage.navigation)
             // Directions answer "what do I do next"; the map answers "where am I".
             // Always-On keeps both (0.7.3): the map dims to the route, the rider and
             // the next turn, and moves only now and then.
-            MapScreen()
-            QuestScreen()
-            StatsScreen()
-            ControlsScreen()
+            MapScreen().tag(RidePage.map)
+            QuestScreen().tag(RidePage.quest)
+            StatsScreen().tag(RidePage.stats)
+            ControlsScreen().tag(RidePage.controls)
         }
         .tabViewStyle(.verticalPage)
+        .onChange(of: page) { _, page in UserDefaults.standard.set(page.rawValue, forKey: RidePage.key) }
+    }
+}
+
+/// The page a journey opens on: the one the rider left the last on, so somebody who
+/// rides with the map finds the map.
+enum RidePage: String {
+    case navigation, map, quest, stats, controls
+
+    static let key = "watch.ridePage"
+
+    /// Never the page with End on it; and with no route there are no turns, so the map.
+    static func opening(kept: String?, isRoaming: Bool) -> RidePage {
+        let page = kept.flatMap(RidePage.init(rawValue:)) ?? .navigation
+        return page == .controls || page == .navigation ? (isRoaming ? .map : .navigation) : page
     }
 }
 

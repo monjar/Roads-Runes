@@ -36,8 +36,9 @@ final class WorkoutManager: NSObject {
         }
     }
 
+    var startedAt: Date? { session?.startDate }
+
     func startIfNeeded(activity: String? = nil) {
-        guard session == nil, HKHealthStore.isHealthDataAvailable() else { return }
         let configuration = HKWorkoutConfiguration()
         switch activity {
         case "RUN": configuration.activityType = .running
@@ -45,14 +46,16 @@ final class WorkoutManager: NSObject {
         default: configuration.activityType = .cycling
         }
         configuration.locationType = .outdoor
+        start(configuration)
+    }
+
+    func start(_ configuration: HKWorkoutConfiguration) {
+        guard session == nil, HKHealthStore.isHealthDataAvailable() else { return }
         do {
             let session = try HKWorkoutSession(healthStore: store, configuration: configuration)
             let builder = session.associatedWorkoutBuilder()
             builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
-            session.delegate = self
-            builder.delegate = self
-            self.session = session
-            self.builder = builder
+            follow(session, builder)
             let start = Date()
             session.startActivity(with: start)
             builder.beginCollection(withStart: start) { _, _ in }
@@ -61,6 +64,22 @@ final class WorkoutManager: NSObject {
             session = nil
             builder = nil
         }
+    }
+
+    /// The workout that was running when the app closed, taken up again.
+    func recover() async {
+        guard session == nil, let session = try? await store.recoverActiveWorkoutSession() else { return }
+        let builder = session.associatedWorkoutBuilder()
+        builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
+        follow(session, builder)
+        isRunning = session.state == .running
+    }
+
+    private func follow(_ session: HKWorkoutSession, _ builder: HKLiveWorkoutBuilder) {
+        session.delegate = self
+        builder.delegate = self
+        self.session = session
+        self.builder = builder
     }
 
     func pause() {
@@ -72,11 +91,16 @@ final class WorkoutManager: NSObject {
         session.resume()
     }
 
-    func end() {
+    /// `keeping: false` leaves no workout in Health: the phone is saving the same journey.
+    func end(keeping: Bool) {
         guard let session, let builder else { return }
         session.end()
-        builder.endCollection(withEnd: Date()) { _, _ in
-            builder.finishWorkout { _, _ in }
+        if keeping {
+            builder.endCollection(withEnd: Date()) { _, _ in
+                builder.finishWorkout { _, _ in }
+            }
+        } else {
+            builder.discardWorkout()
         }
         self.session = nil
         self.builder = nil
@@ -103,6 +127,10 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         Task { @MainActor in
             self.isRunning = false
+            // Gone, so that the next word of the journey can start another.
+            guard self.session === workoutSession else { return }
+            self.session = nil
+            self.builder = nil
         }
     }
 }
