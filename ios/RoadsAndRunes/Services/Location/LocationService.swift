@@ -18,6 +18,9 @@ final class LocationService: NSObject {
     private(set) var lastFix: LocationFix?
     private(set) var heading: Double?
     private(set) var accuracyPoor = false
+    /// Precise Location is on. Off, iOS gives a place somewhere within a few kilometres, and
+    /// a ride recorded from that is no ride at all.
+    private(set) var isPrecise = true
 
     @ObservationIgnored var onFix: ((LocationFix) -> Void)?
 
@@ -38,7 +41,7 @@ final class LocationService: NSObject {
         manager.activityType = .fitness
         manager.pausesLocationUpdatesAutomatically = false
         manager.showsBackgroundLocationIndicator = true
-        updateAuthorization(manager.authorizationStatus)
+        updateAuthorization(manager.authorizationStatus, manager.accuracyAuthorization)
     }
 
     /// Where the player is, as far as anything here knows. The phone may have had a place for
@@ -59,6 +62,15 @@ final class LocationService: NSObject {
         guard live else { return }
         manager.requestAlwaysAuthorization()
     }
+
+    /// iOS asks once whether this ride may have the precise place; the answer lasts until the app closes.
+    func requestPreciseForRide() {
+        guard live else { return }
+        manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "RecordRide")
+    }
+
+    /// For a test: a phone with Precise Location off.
+    func setPrecise(_ precise: Bool) { isPrecise = precise }
 
     /// "While Using" is enough to go on recording with the screen locked, for a ride
     /// begun with the app open (iOS shows its blue indicator).
@@ -123,7 +135,8 @@ final class LocationService: NSObject {
         manager.distanceFilter = policy.distanceFilterMeters
     }
 
-    private func updateAuthorization(_ status: CLAuthorizationStatus) {
+    private func updateAuthorization(_ status: CLAuthorizationStatus, _ accuracy: CLAccuracyAuthorization) {
+        isPrecise = accuracy != .reducedAccuracy
         switch status {
         case .authorizedAlways: authorization = .always
         case .authorizedWhenInUse: authorization = .whenInUse
@@ -138,7 +151,8 @@ final class LocationService: NSObject {
 extension LocationService: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
-        Task { @MainActor in self.updateAuthorization(status) }
+        let accuracy = manager.accuracyAuthorization
+        Task { @MainActor in self.updateAuthorization(status, accuracy) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

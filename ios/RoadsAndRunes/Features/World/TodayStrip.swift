@@ -6,6 +6,7 @@ import SwiftUI
 /// World map before).
 struct StreakRow: View {
     let character: Character
+    let units: Units
 
     private var days: Int { character.streakDays ?? 0 }
     private var done: Bool { character.streakActiveToday == true }
@@ -26,6 +27,6 @@ struct StreakRow: View {
             let next = [7, 30].first { $0 > days }
             return next.map { "\($0 - days) more \($0 - days == 1 ? "day" : "days") to a bonus" } ?? "Done for today"
         }
-        return days == 0 ? "Go 1 km today" : "Go 1 km today to keep it"
+        return "Go \(UnitFormatter(units: units).streakGoal) today\(days == 0 ? "" : " to keep it")"
     }
 }

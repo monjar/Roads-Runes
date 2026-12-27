@@ -64,8 +64,12 @@ final class PendingUpload {
     var createdAt: Date
     var attempts: Int
     var lastError: String?
+    /// Whose it is (0.16.0): it waits for them, and is never sent as anybody else.
+    /// Nil from an older build: whoever is signed in when it is found.
+    var userId: UUID?
 
-    init(id: UUID = UUID(), kind: String, rideClientId: UUID? = nil, payload: Data, createdAt: Date = Date(), attempts: Int = 0, lastError: String? = nil) {
+    init(id: UUID = UUID(), kind: String, rideClientId: UUID? = nil, payload: Data, createdAt: Date = Date(), attempts: Int = 0, lastError: String? = nil, userId: UUID? = nil) {
+        self.userId = userId
         self.id = id
         self.kind = kind
         self.rideClientId = rideClientId

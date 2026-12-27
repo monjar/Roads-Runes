@@ -15,6 +15,29 @@ struct MapMarker: Identifiable, Hashable {
         case legend, lair
         /// A plan's own places (0.10.0): where it starts, goes through and ends.
         case planStart, planVia, planEnd
+
+        /// What VoiceOver says after the marker's name.
+        var spoken: String {
+            switch self {
+            case .quest: return "Quest"
+            case .questActive: return "Quest under way"
+            case .objective: return "Objective"
+            case .objectiveDone: return "Objective, done"
+            case .discovery: return "Hidden place"
+            case .poi, .place: return "Place"
+            case .result: return "Search result"
+            case .stop, .stopActive: return "Stop on the way"
+            case .chest: return "Chest"
+            case .collectable: return "Something to pick up"
+            case .monster: return "Creature"
+            case .bounty: return "The bounty"
+            case .legend: return "Legend"
+            case .lair: return "Lair"
+            case .planStart: return "Start"
+            case .planVia: return "Checkpoint"
+            case .planEnd: return "End"
+            }
+        }
     }
 
     let id: String
@@ -212,7 +235,7 @@ struct MapLibreView: UIViewRepresentable {
         } else if let center, !context.coordinator.userMovedMap {
             let target = CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude)
             if abs(view.centerCoordinate.latitude - target.latitude) > 0.0005 || abs(view.centerCoordinate.longitude - target.longitude) > 0.0005 {
-                view.setCenter(target, zoomLevel: zoom, animated: true)
+                view.setCenter(target, zoomLevel: zoom, animated: !UIAccessibility.isReduceMotionEnabled)
             }
         }
         context.coordinator.apply(to: view)
@@ -392,7 +415,7 @@ struct MapLibreView: UIViewRepresentable {
                                               animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut), completionHandler: nil)
             } else if let center = camera.center {
                 let target = CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude)
-                mapView.setCenter(target, zoomLevel: camera.zoom ?? max(mapView.zoomLevel, 15), animated: true)
+                mapView.setCenter(target, zoomLevel: camera.zoom ?? max(mapView.zoomLevel, 15), animated: !UIAccessibility.isReduceMotionEnabled)
             }
         }
 
@@ -404,9 +427,12 @@ struct MapLibreView: UIViewRepresentable {
                 appliedFollowZoom = false
                 return
             }
-            guard !appliedFollowZoom, !mapView.bounds.isEmpty, mapView.userLocation?.location != nil else { return }
+            guard !appliedFollowZoom, !mapView.bounds.isEmpty, let here = mapView.userLocation?.location?.coordinate else { return }
             appliedFollowZoom = true
-            if abs(mapView.zoomLevel - parent.zoom) > 0.25 { mapView.setZoomLevel(parent.zoom, animated: true) }
+            // Put there, not only zoomed: following moves the map with the next fix, and a rider
+            // who is standing still was shown the sea at 0, 0 until they set off.
+            mapView.setCenter(here, zoomLevel: parent.zoom, animated: false)
+            mapView.userTrackingMode = parent.navigationMode ? .followWithCourse : .follow
         }
 
         // MARK: Fog of war (spec §14)
@@ -916,7 +942,7 @@ struct MapLibreView: UIViewRepresentable {
                 let annotation = MLNPointAnnotation()
                 annotation.coordinate = CLLocationCoordinate2D(latitude: marker.coordinate.latitude, longitude: marker.coordinate.longitude)
                 annotation.title = marker.title
-                annotation.subtitle = marker.kind.rawValue
+                annotation.subtitle = marker.inReach ? "\(marker.kind.spoken), within reach" : marker.kind.spoken
                 // Recorded before it is added: the map asks for the annotation's view
                 // inside `addAnnotation`, and an unknown marker gets a default red pin.
                 markers[id] = (marker, annotation)

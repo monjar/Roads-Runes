@@ -24,6 +24,10 @@ final class HealthKitService: ObservableObject {
     /// no-op, so tests never block on the Health permission sheet.
     init(enabled: Bool = true) {
         isAvailable = enabled && HKHealthStore.isHealthDataAvailable()
+        // Allowed on an earlier day still counts: a ride picked up again after the app
+        // closed, or begun before the question has been put again, is a workout too.
+        guard isAvailable else { return }
+        isAuthorized = store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
     }
 
     private var typesToShare: Set<HKSampleType> {
@@ -46,8 +50,9 @@ final class HealthKitService: ObservableObject {
         }
     }
 
-    func beginWorkout(startDate: Date, activity: Activity = .ride) {
-        guard isAvailable, isAuthorized else { return }
+    /// `missing` is a stretch the app was closed for, left out of the workout's time.
+    func beginWorkout(startDate: Date, activity: Activity = .ride, missing: DateInterval? = nil) {
+        guard isAvailable, isAuthorized, builder == nil else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = activity.workoutType
         configuration.locationType = .outdoor
@@ -58,6 +63,12 @@ final class HealthKitService: ObservableObject {
         lastDistance = 0
         lastEnergy = 0
         builder.beginCollection(withStart: startDate) { _, _ in }
+        if let missing, missing.duration > 1 {
+            builder.addWorkoutEvents([
+                HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: missing.start, duration: 0), metadata: nil),
+                HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: missing.end, duration: 0), metadata: nil),
+            ]) { _, _ in }
+        }
         startHeartRateQuery(from: startDate)
     }
 

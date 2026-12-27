@@ -9,6 +9,7 @@ struct RideScreen: View {
 
     @Environment(AppContainer.self) private var container
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var choice: Choice = .plan
     let onGo: (Choice) -> Void
 
@@ -36,12 +37,11 @@ struct RideScreen: View {
                     .padding(.top, 8)
             }
             VStack(alignment: .leading, spacing: 12) {
-                Text("Where to?").font(Theme.Typography.voice(30, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                    .accessibilityAddTraits(.isHeader)
-                if offersAnywhere {
-                    option(.anywhere, title: "Anywhere", line: "No route. Everything on the way counts.", icon: .compass, id: "ride.anywhere")
+                // Set large, the ways to go scroll and the button stays.
+                ViewThatFits(in: .vertical) {
+                    ways
+                    ScrollView(showsIndicators: false) { ways }
                 }
-                option(.plan, title: "Plan a \(activity.noun)", line: "Pick a place, a distance or a mood.", icon: .road, id: "ride.plan")
                 Button { onGo(choice) } label: {
                     Text(choice == .plan ? "Plan a \(activity.noun)" : "Start \(activity.noun)")
                 }
@@ -56,18 +56,33 @@ struct RideScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheetSurface()
             .padding(.top, -30)
+            // The map gives way first when the words are set large.
+            .layoutPriority(1)
         }
         .background { (Skin.current == .tabletop ? Color.white : Theme.Colors.cream).ignoresSafeArea() }
         .onAppear { if offersAnywhere { choice = .anywhere } }
+    }
+
+    private var ways: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Where to?").font(Theme.Typography.voice(30, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                .accessibilityAddTraits(.isHeader)
+            if offersAnywhere {
+                option(.anywhere, title: "Anywhere", line: "No route. Everything on the way counts.", icon: .compass, id: "ride.anywhere")
+            }
+            option(.plan, title: "Plan a \(activity.noun)", line: "Pick a place, a distance or a mood.", icon: .road, id: "ride.plan")
+        }
     }
 
     private func option(_ value: Choice, title: String, line: String, icon: GameIcon, id: String) -> some View {
         let chosen = choice == value
         return Button { withAnimation(.snappy(duration: 0.2)) { choice = value } } label: {
             HStack(spacing: 14) {
-                RowIcon(icon, tone: .purple, size: 46)
+                // The words need the width more than the picture does.
+                if !typeSize.isAccessibilitySize { RowIcon(icon, tone: .purple, size: 46) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(Theme.Typography.voice(19, relativeTo: .title3)).foregroundStyle(Theme.Colors.ink)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Text(line).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }

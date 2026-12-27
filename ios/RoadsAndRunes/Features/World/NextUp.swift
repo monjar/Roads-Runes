@@ -77,6 +77,7 @@ struct NextUpCard: View {
 
     private var formatter: UnitFormatter { UnitFormatter(units: units) }
 
+    @Environment(\.dynamicTypeSize) private var type
     /// Lanternlight's stands straight on the map; the others are cards.
     private var bare: Bool { Skin.current == .lanternlight }
 
@@ -114,7 +115,7 @@ struct NextUpCard: View {
             if bare { Text(detail).font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.terracottaDeep).lineLimit(2) }
             Text(title)
                 .font(Theme.Typography.voice(bare ? 31 : 21, relativeTo: .title2)).foregroundStyle(Theme.Colors.ink)
-                .lineLimit(bare ? 2 : 1).minimumScaleFactor(0.7)
+                .lineLimit(bare || type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.7)
             if !bare { Text(detail).font(Theme.Typography.text(13.5)).foregroundStyle(Theme.Colors.muted).lineLimit(2) }
         }
         .multilineTextAlignment(.leading)

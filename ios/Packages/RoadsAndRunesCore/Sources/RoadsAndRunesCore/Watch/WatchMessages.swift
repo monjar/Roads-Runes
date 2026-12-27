@@ -148,6 +148,9 @@ public struct WatchNavigationUpdate: Codable, Hashable, Sendable {
     /// The phone is keeping this journey as a workout in Health, so the Watch lets its own
     /// go at the end and Health has one, not two. Nil from an older phone, or when it is not.
     public var phoneSavesWorkout: Bool?
+    /// Which journey this is about (0.16.0), so an End pressed on the wrist can say which
+    /// one it ends. Nil from an older phone.
+    public var journeyId: UUID?
 
     public init(
         state: NavigationState, instruction: Instruction? = nil, distanceToInstructionMeters: Double? = nil,
@@ -156,8 +159,9 @@ public struct WatchNavigationUpdate: Codable, Hashable, Sendable {
         speedMps: Double? = nil, latitude: Double? = nil, longitude: Double? = nil, timestamp: Date = Date(),
         encounterLine: String? = nil, newTerritoryMeters: Double? = nil, remainingMeters: Double? = nil,
         courseDegrees: Double? = nil, fight: WatchFight? = nil, goneMarkIds: [UUID]? = nil, districtName: String? = nil,
-        stillOut: Bool? = nil, phoneSavesWorkout: Bool? = nil
+        stillOut: Bool? = nil, phoneSavesWorkout: Bool? = nil, journeyId: UUID? = nil
     ) {
+        self.journeyId = journeyId
         self.stillOut = stillOut
         self.phoneSavesWorkout = phoneSavesWorkout
         self.districtName = districtName
@@ -271,6 +275,9 @@ public enum WatchMessageKind: String, Codable, CaseIterable, Hashable, Sendable 
     /// When the phone sent a route (0.9.3), as seconds since 1970: an application
     /// context outlives its ride. An older Watch never looks.
     public static let sentAtKey = "sentAt"
+    /// Which journey a command is for (0.16.0). One queued while the phone was away can
+    /// arrive when another journey is under way. An older Watch sends none.
+    public static let journeyIdKey = "journeyId"
 }
 
 public enum WatchMessageError: Error, Hashable, Sendable {
@@ -315,8 +322,15 @@ public enum WatchMessages {
         try encode(.objectiveCompleted, event)
     }
 
-    public static func command(_ command: WatchCommand) throws -> [String: Any] {
-        try encode(.command, command)
+    public static func command(_ command: WatchCommand, journeyId: UUID? = nil) throws -> [String: Any] {
+        var message = try encode(.command, command)
+        if let journeyId { message[WatchMessageKind.journeyIdKey] = journeyId.uuidString }
+        return message
+    }
+
+    /// The journey a command is for; nil from an older Watch, or one that was never told.
+    public static func journeyId(from message: [String: Any]) -> UUID? {
+        (message[WatchMessageKind.journeyIdKey] as? String).flatMap(UUID.init(uuidString:))
     }
 
     public static func heartRate(_ sample: WatchHeartRateSample) throws -> [String: Any] {

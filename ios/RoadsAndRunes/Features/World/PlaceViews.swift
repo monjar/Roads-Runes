@@ -272,7 +272,7 @@ extension PlaceCard {
         if let place = lampCheck?.placeName {
             return "A creature will come to \(place). You only pay if one comes."
         }
-        return "Calls a creature to a named place within 250 m. You only pay if one comes."
+        return "Calls a creature to a named place within \(UnitFormatter(units: units).about(meters: 250)). You only pay if one comes."
     }
 }
 
@@ -313,7 +313,7 @@ struct PlaceSearchScreen: View {
                         }
                     if !search.query.isEmpty {
                         Button { search.query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.Colors.mutedLight)
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.Colors.muted)
                         }
                         .buttonStyle(.pressable)
                         .accessibilityLabel("Clear")

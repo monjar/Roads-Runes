@@ -28,6 +28,10 @@ final class RideAudio: NSObject {
     private var buffers: [String: AVAudioPCMBuffer] = [:]
     private var attached = false
     private var ducking = false
+    /// Gives the audio back once nothing has been heard for a few seconds (0.16.0): the
+    /// engine used to run, silent, for the whole of a ride.
+    private var restTask: Task<Void, Never>?
+    static let restsAfterSeconds = 4.0
 
     /// `enabled` is false in tests and previews: nothing touches the audio session.
     init(enabled: Bool, mode: @escaping () -> RideSound) {
@@ -39,10 +43,10 @@ final class RideAudio: NSObject {
 
     var mode: RideSound { modeProvider() }
 
-    /// A ride is starting: get the session ready so the first chime is not late.
+    /// A ride is starting: everything made ready, and nothing running until there is a sound.
     func start() {
         guard enabled, mode != .off else { return }
-        activate(ducking: false)
+        attach()
     }
 
     /// The ride is over: give the audio back.
@@ -50,9 +54,31 @@ final class RideAudio: NSObject {
         guard enabled else { return }
         synthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
+        chimeEndsAt = .distantPast
+        release()
+    }
+
+    private func release() {
+        restTask?.cancel()
+        restTask = nil
         player.stop()
         engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// How long from `now` until the audio can be given back; nil while something is being said.
+    static func restDelay(chimeEndsAt: Date, isSpeaking: Bool, now: Date) -> TimeInterval? {
+        isSpeaking ? nil : max(0, chimeEndsAt.timeIntervalSince(now)) + restsAfterSeconds
+    }
+
+    private func restSoon() {
+        restTask?.cancel()
+        guard let delay = Self.restDelay(chimeEndsAt: chimeEndsAt, isSpeaking: isSpeaking, now: Date()) else { return }
+        restTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, !self.isBusy else { return }
+            self.release()
+        }
     }
 
     func play(_ chime: RideChime, step: Int = 0) {
@@ -63,6 +89,7 @@ final class RideAudio: NSObject {
         player.scheduleBuffer(buffer, at: nil, options: [])
         if !player.isPlaying { player.play() }
         chimeEndsAt = max(chimeEndsAt, Date()).addingTimeInterval(chime.length(step: step))
+        restSoon()
     }
 
     func speak(_ line: String) {
@@ -83,7 +110,9 @@ final class RideAudio: NSObject {
         if let buffer = buffer(for: .win, step: 0), engine.isRunning {
             player.scheduleBuffer(buffer, at: nil, options: [])
             if !player.isPlaying { player.play() }
+            chimeEndsAt = Date().addingTimeInterval(RideChime.win.length())
         }
+        restSoon()
         guard sound == .voice else { return }
         let line = RideEvent.claimed(name: "Bog Wraith", kind: .monster, coins: 60, set: nil).spoken() ?? ""
         let utterance = AVSpeechUtterance(string: line)
@@ -116,6 +145,13 @@ final class RideAudio: NSObject {
 
     // MARK: Session and engine
 
+    private func attach() {
+        guard !attached, let format else { return }
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        attached = true
+    }
+
     private func activate(ducking wanted: Bool) {
         let session = AVAudioSession.sharedInstance()
         do {
@@ -125,11 +161,7 @@ final class RideAudio: NSObject {
                 ducking = wanted
             }
             try session.setActive(true)
-            if !attached, let format {
-                engine.attach(player)
-                engine.connect(player, to: engine.mainMixerNode, format: format)
-                attached = true
-            }
+            attach()
             if !engine.isRunning { try engine.start() }
         } catch {
             AppLog.navigation.warning("ride_audio_unavailable \(error.localizedDescription, privacy: .public)")
@@ -139,7 +171,7 @@ final class RideAudio: NSObject {
     // MARK: Synthesis
 
     private func buffer(for chime: RideChime, step: Int) -> AVAudioPCMBuffer? {
-        let key = "\(chime.rawValue)-\(chime == .newGround ? step : 0)"
+        let key = "\(chime.rawValue)-\(min(step, RideChime.scale.count - 1))"
         if let cached = buffers[key] { return cached }
         guard let format else { return nil }
         let notes = chime.notes(step: step)
@@ -186,11 +218,8 @@ extension RideAudio: AVSpeechSynthesizerDelegate {
         guard isSpeaking else { return }
         isSpeaking = false
         // Let whatever was playing back up: the duck lifts when the session that asked
-        // for it stands down. Then be ready for the next chime.
-        player.stop()
-        engine.stop()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        activate(ducking: false)
+        // for it stands down.
+        release()
         onFinishedSpeaking?()
     }
 }

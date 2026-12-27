@@ -126,7 +126,9 @@ public enum LairCopy {
 public enum TreasureCopy {
     public static let useButton = "Use treasure map"
     /// Said under a clue: what to do, plainly.
-    public static let howTo = "Pass within 40 m of it on a journey and it opens."
+    public static func howTo(_ units: Units) -> String {
+        "Pass within \(UnitFormatter(units: units).about(meters: 40)) of it on a journey and it opens."
+    }
     public static let found = "You found the buried treasure!"
 
     /// Journey's end's line for a treasure opened.

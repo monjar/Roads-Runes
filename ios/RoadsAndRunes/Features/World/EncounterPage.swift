@@ -51,7 +51,7 @@ struct EncounterPage: View {
         if let holdMax = monster.holdMax, holdMax > 0 {
             let left = monster.holdLeft ?? holdMax
             VStack(alignment: .leading, spacing: 7) {
-                ProgressTrack(fraction: Double(left) / Double(holdMax), height: 10)
+                ProgressTrack(fraction: Double(left) / Double(holdMax), height: 10, label: "Health")
                 HStack {
                     Text("Health \(left) / \(holdMax)")
                     Spacer()

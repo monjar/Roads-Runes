@@ -109,3 +109,21 @@ struct WatchPalette {
 private extension Color {
     init(_ ink: InkColor) { self.init(cgColor: ink.cgColor) }
 }
+
+/// The system's letters at the size they were drawn, growing with the text size set on the
+/// Watch. For the pages that scroll: the ride's own are one glance, with no room to grow.
+private struct WristFont: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    let size: CGFloat
+    let weight: Font.Weight
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * min(scale, 1.6), weight: weight))
+    }
+}
+
+extension View {
+    func wristFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        modifier(WristFont(size: size, weight: weight))
+    }
+}

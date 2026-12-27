@@ -61,6 +61,37 @@ public struct FriendRequestResult: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// Why somebody is being reported (`POST /users/{id}/report`, 0.16.0).
+public enum ReportReason: String, Codable, CaseIterable, Hashable, Sendable {
+    case name = "NAME"
+    case harassment = "HARASSMENT"
+    case cheating = "CHEATING"
+    case other = "OTHER"
+
+    public var label: String {
+        switch self {
+        case .name: return "Their name is offensive"
+        case .harassment: return "They are bothering me"
+        case .cheating: return "They are cheating"
+        case .other: return "Something else"
+        }
+    }
+}
+
+public struct PlayerReport: Codable, Hashable, Sendable {
+    public static let noteLimit = 500
+
+    public var reason: ReportReason
+    public var note: String?
+
+    /// The note is trimmed to what the server takes; an empty one is none.
+    public init(reason: ReportReason, note: String? = nil) {
+        self.reason = reason
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.note = trimmed.isEmpty ? nil : String(trimmed.prefix(Self.noteLimit))
+    }
+}
+
 public struct FeedEvent: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var eventType: FeedEventType

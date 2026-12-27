@@ -3,16 +3,17 @@ import Foundation
 public extension Objective {
     /// How to do it, in a line, for a player who has never done one. Says what the server
     /// checks (`rides/processing.py`), so change both together.
-    var how: String? {
+    func how(_ units: Units) -> String? {
+        let near = UnitFormatter(units: units)
         switch objectiveType {
         case .visitLocation, .visitPOI:
-            return "Pass within \(Int(radiusMeters ?? 60)) m of it. No need to stop."
+            return "Pass within \(near.about(meters: radiusMeters ?? 60)) of it. No need to stop."
         case .visitMultipleLocations:
             return "The route goes to all of them. Any order counts."
         case .visitRegion:
             return "It counts as soon as you are there."
         case .exploreNewRoads, .exploreDistance:
-            return "Distance counts in tiles you haven't been to. \(MapTiles.whatIsATile)"
+            return "Distance counts in tiles you haven't been to. \(MapTiles.whatIsATile(units))"
         case .reachElevation, .completeClimb:
             return "All your climbing on the journey adds up. The same hill twice counts twice."
         case .completeDistance:
@@ -26,13 +27,13 @@ public extension Objective {
         case .writeNote:
             return "Stop there and tap Write a note on the ride screen."
         case .returnToStart:
-            return "End within \(Int(radiusMeters ?? 300)) m of where you began."
+            return "End within \(near.about(meters: radiusMeters ?? 300)) of where you began."
         case .slayMonster:
             return "The route does what defeats it. Tap the creature on the World map to see how."
         case .openChest:
             return "Pass close by and it opens."
         case .collect:
-            return "The route goes past them. Pass within 30 m of one to pick it up."
+            return "The route goes past them. Pass within \(near.about(meters: 30)) of one to pick it up."
         case .carry:
             return "Go to the first place, then to the second, on one journey."
         case .inscribeRune:
@@ -42,7 +43,7 @@ public extension Objective {
             default: return "Your track draws the shape on the map. The route goes the right way round."
             }
         case .completeRoute, .completeWithFriend, .unknown:
-            return title.lowercased().contains("tile") ? MapTiles.whatIsATile : nil
+            return title.lowercased().contains("tile") ? MapTiles.whatIsATile(units) : nil
         }
     }
 

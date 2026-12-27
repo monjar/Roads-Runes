@@ -746,6 +746,19 @@ What a sweep of the whole app before launch found, put right. Migrations `0017` 
 - **Our own router covers the United Kingdom**, not only England.
 - `/ready` says whether the database answers, and a job on GitHub asks it twice an hour.
 
+**The app** (`docs/BUGS.md`, P1 to P18)
+
+- **No ride is lost.** It is on the phone before anything is sent, waits for its own rider, and is tried again by itself. Discarding asks first.
+- **Turns are heard**, a little before and at the corner. With voice on, they are spoken.
+- **A first day that explains itself.** The way in says what the game is, asks how far a usual ride goes and starts in the units of the phone's region.
+- **Report a player**, and unblock one. **Settings and the Pathfinder say plainly** what goes to our server and to Claude, before it does.
+- **Large text, VoiceOver and Reduce Motion** work on the main screens.
+- **A store build** without the testers' tools: `make ios-store` (`docs/QA.md`).
+
+**On the Watch:** ending a ride names the ride it means, and the two pages that scroll follow the text size. The glance pages keep their size, as there is no room to grow.
+
+**It worked if** a stranger gets from the first screen to a ride without asking anything.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.

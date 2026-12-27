@@ -71,6 +71,16 @@ final class DistrictStore {
         await refresh()
     }
 
+    /// The rider has signed out.
+    func forget() {
+        districts = []
+        available = false
+        loaded = false
+        here = nil
+        lastAsked = nil
+        error = nil
+    }
+
     /// The labels for the World map: the districts passed through, by name.
     var labels: [MapLabel] {
         districts.filter { $0.latitude != 0 || $0.longitude != 0 }.map { MapLabel(id: "district-\($0.id)", coordinate: $0.coordinate, text: $0.name) }

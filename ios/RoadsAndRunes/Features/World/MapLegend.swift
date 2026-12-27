@@ -54,13 +54,14 @@ struct MapLegend: View {
                         TileSwatch(standing: .new, size: 22)
                         TileSwatch(standing: .explored, size: 22)
                     }
-                    Text("\(MapTiles.whatIsATile) \(TileSwatch.whichAreNew) Some quests and creatures ask for new tiles.")
+                    Text("\(MapTiles.whatIsATile(container.session.units)) \(TileSwatch.whichAreNew) Some quests and creatures ask for new tiles.")
                         .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
                 toggle("Show tiles", nil, isOn: Bindable(container.mapPreferences).showTiles, id: "legend.showTiles")
-                if SkinStore.isOffered {
+                // Where the game itself draws the fog there is nothing to switch.
+                if SkinStore.isOffered, !container.session.isEnabled("ink_fog") {
                     RowRule()
                     toggle("Show the fog", "Covers ground you haven't explored", isOn: Bindable(container.mapPreferences).showFog, id: "legend.showFog")
                 }

@@ -54,6 +54,7 @@ struct TileSwatch: View {
 struct TileKey: View {
     let new: Int
     let explored: Int
+    let units: Units
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -71,7 +72,7 @@ struct TileKey: View {
             }
             .font(Theme.Typography.text(13, .semibold))
             .foregroundStyle(Theme.Colors.ink)
-            Text(MapTiles.whatIsATile)
+            Text(MapTiles.whatIsATile(units))
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)

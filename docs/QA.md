@@ -39,9 +39,26 @@ Reports can also be read, video frames included, from the terminal or a coding a
 `npx snitch-cli login --server https://mochiro-snitch.fly.dev`, then `npx snitch-cli skill install` and
 `claude mcp add snitch -- npx -y snitch-cli mcp`.
 
+## The testers' tools
+
+One build setting, `RR_TESTER_TOOLS` in `ios/project.yml`, decides whether a build carries what only
+testers should see: Snitch, the **App look** switch ([SKINS.md](SKINS.md)) and the fog switch. It is
+`YES` unless somebody says otherwise, so Xcode and the TestFlight workflow need no change.
+
+**A build for the App Store is made with `NO`**, because App Review runs it as TestFlight does and would
+see them:
+
+```
+make ios-store
+```
+
+That archives with `RR_TESTER_TOOLS=NO`, then stops if the setting or the Snitch key is still in the
+app. It uploads nothing. Such a build has no key, never starts Snitch, wears Today and has no switch,
+however it is signed.
+
 ## When Snitch runs
 
-Snitch decides at run time from how the build was signed: on for `debug` (the simulator, Xcode),
+With the tools in, Snitch decides at run time from how the build was signed: on for `debug` (the simulator, Xcode),
 `adhoc` and `testflight`; off for `appstore`, where it adds no tab, captures nothing and makes no
 request, even though the TestFlight binary is the one that would ship. It is also off under UI tests
 (`RR_UI_TEST=1`), unit tests and previews (`Services/QA/QAReporting.swift`), so the tab and the

@@ -17,6 +17,10 @@ final class JournalViewModel {
     /// The world's pages and what this player has met; nil while loading, or with the codex off.
     private(set) var codex: Codex?
     var error: String?
+    /// The journeys have come at least once: an empty list means none, not "not yet".
+    private(set) var loaded = false
+    /// Nothing came, and there is nothing older to show.
+    private(set) var failed = false
     private let container: AppContainer
 
     init(container: AppContainer) { self.container = container }
@@ -37,16 +41,18 @@ final class JournalViewModel {
     }
 
     func load() async {
+        failed = false
         do {
             adventures = try await container.api.adventures().items
             discoveries = try await container.api.myDiscoveries().items
             stats = try await container.api.journalStats()
             error = nil
+            loaded = true
             if container.session.isEnabled("codex") {
                 codex = try? await container.api.codex()
             }
         } catch {
-            self.error = error.localizedDescription
+            if loaded { self.error = error.localizedDescription } else { failed = true }
         }
         let center = container.location.lastFix?.coordinate ?? adventures.first?.quest?.origin ?? SampleData.origin
         mapCenter = center
@@ -160,21 +166,11 @@ struct JournalView: View {
                                   identifier: { $0.identifier })
                     if let model {
                         if let error = model.error { ErrorLine(text: error) }
-                        switch section {
-                        case .adventures: adventures(model)
-                        case .discoveries:
-                            if codexOn {
-                                CodexBrowser(codex: model.codex, showWants: container.session.isEnabled("effort_combat")) {
-                                    discoveries(model)
-                                }
-                            } else {
-                                discoveries(model)
-                            }
-                        case .map:
-                            AtlasSection(journal: model)
-                            mapSection(model)
-                        case .districts: DistrictsSection()
-                        case .stats: StatsView(stats: model.stats, units: model.units)
+                        if model.loaded || section == .districts { page(model) } else if model.failed {
+                            LoadFailed(what: "Your Journal didn't load.") { await model.load() }
+                        } else {
+                            ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity, minHeight: 160)
+                                .accessibilityLabel("Loading")
                         }
                     } else {
                         ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
@@ -206,6 +202,26 @@ struct JournalView: View {
         }
         .onChange(of: container.sync.latestSummary) { _, summary in
             if summary == nil { Task { await model?.load() } }
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ model: JournalViewModel) -> some View {
+        switch section {
+        case .adventures: adventures(model)
+        case .discoveries:
+            if codexOn {
+                CodexBrowser(codex: model.codex, showWants: container.session.isEnabled("effort_combat")) {
+                    discoveries(model)
+                }
+            } else {
+                discoveries(model)
+            }
+        case .map:
+            AtlasSection(journal: model)
+            mapSection(model)
+        case .districts: DistrictsSection()
+        case .stats: StatsView(stats: model.stats, units: model.units)
         }
     }
 
@@ -352,7 +368,7 @@ struct StatsView: View {
         if let stats {
             let f = UnitFormatter(units: units)
             VStack(spacing: 12) {
-                StatStrip([.init(Self.area(stats), "Explored"), .init(f.distance(meters: stats.totalDistanceMeters), "Travelled")])
+                StatStrip([.init(f.area(squareKilometers: Double(stats.cellsVisited) * 0.1053), "Explored"), .init(f.distance(meters: stats.totalDistanceMeters), "Travelled")])
                 StatStrip([.init("\(stats.questsCompleted)", "Quests"), .init("\(stats.discoveriesFound)", "Places")])
                 StatStrip([.init("\(stats.cellsVisited)", "Tiles"), .init(f.elevation(meters: stats.totalElevationMeters), "Climbed")])
             }
@@ -375,12 +391,6 @@ struct StatsView: View {
         } else {
             ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
         }
-    }
-
-    /// Tiles as land: "0.8 km²".
-    static func area(_ stats: ExplorationStats) -> String {
-        let area = Double(stats.cellsVisited) * 0.1053
-        return area >= 10 ? "\(Int(area.rounded())) km²" : String(format: "%.1f km²", area)
     }
 }
 
@@ -415,7 +425,7 @@ struct AdventureDetailView: View {
                     .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.terracottaDeep)
                 Button(stravaBusy ? "Retrying…" : "Try again") { uploadToStrava() }.buttonStyle(.surfacePill).disabled(stravaBusy)
             }
-        } else if strava?.connected == true {
+        } else if container.session.isEnabled(FeatureFlag.strava), strava?.connected == true {
             Button(stravaBusy ? "Sending…" : "Upload to Strava") { uploadToStrava() }.buttonStyle(.surfacePill).disabled(stravaBusy)
         }
     }
@@ -589,7 +599,7 @@ struct AdventureDetailView: View {
         .task {
             notes = entry.notes ?? ""
             geometry = try? await container.api.rideGeometry(id: entry.ride.id)
-            strava = try? await container.api.stravaStatus()
+            if container.session.isEnabled(FeatureFlag.strava) { strava = try? await container.api.stravaStatus() }
         }
     }
 

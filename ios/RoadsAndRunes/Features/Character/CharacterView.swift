@@ -13,6 +13,7 @@ final class CharacterViewModel {
     init(container: AppContainer) { self.container = container }
 
     var character: Character? { container.session.character }
+    var units: Units { container.session.units }
 
     func load() async {
         await container.session.refreshCharacter()
@@ -41,12 +42,19 @@ final class CharacterViewModel {
     }
 
     func delete(bike: Bike) async {
-        try? await container.api.deleteBike(id: bike.id)
-        bikes.removeAll { $0.id == bike.id }
+        do {
+            try await container.api.deleteBike(id: bike.id)
+            bikes.removeAll { $0.id == bike.id }
+        } catch { self.error = error.localizedDescription }
     }
 
     func save(profile: RiderProfile) async {
-        riderProfile = try? await container.api.updateRiderProfile(profile)
+        do {
+            let kept = try await container.api.updateRiderProfile(profile)
+            riderProfile = kept
+            container.session.update(riderProfile: kept)
+            error = nil
+        } catch { self.error = "That wasn't saved. Check your signal, then try again." }
     }
 }
 
@@ -113,7 +121,7 @@ struct CharacterView: View {
         VStack(spacing: 0) {
             if let character = model.character, character.streakDays != nil {
                 rule(first: true)
-                StreakRow(character: character)
+                StreakRow(character: character, units: container.session.units)
             }
             rule()
             NavigationLink { RidingProfileScreen(model: model) } label: {
@@ -173,6 +181,7 @@ struct BikeEditorView: View {
     @State private var allowTrails = false
     @State private var technical = 1.0
     @State private var isDefault = false
+    @State private var confirmingDelete = false
 
     var body: some View {
         InnerPage(title: bike == nil ? "New bike" : "Your bike", detail: "Routes stick to what your bike can ride.", closes: true) {
@@ -204,7 +213,13 @@ struct BikeEditorView: View {
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             .accessibilityIdentifier("bike.save")
             if bike != nil {
-                Button("Delete bike", role: .destructive) { onDelete(); dismiss() }.buttonStyle(.quiet)
+                Button("Delete bike", role: .destructive) { confirmingDelete = true }.buttonStyle(.quiet)
+                    .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                        Button("Delete bike", role: .destructive) { onDelete(); dismiss() }
+                        Button("Keep bike", role: .cancel) {}
+                    } message: {
+                        Text("Journeys made on it stay in your Journal.")
+                    }
             }
         }
         .onAppear {
@@ -222,13 +237,14 @@ struct BikeEditorView: View {
 struct RiderProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State var profile: RiderProfile
+    let units: Units
     let onSave: (RiderProfile) -> Void
 
     var body: some View {
         InnerPage(title: "What suits you", detail: "Used to choose routes that are safe and comfortable for you.") {
             VStack(alignment: .leading, spacing: 18) {
-                slider("Usual distance", value: $profile.comfortableDistanceKm, range: 5...200) { "\(Int($0)) km" }
-                slider("Climbing", value: $profile.comfortableElevationGain, range: 0...3000) { "\(Int($0)) m" }
+                slider("Usual distance", value: $profile.comfortableDistanceKm, range: 5...200) { words(distance: $0) }
+                slider("Climbing", value: $profile.comfortableElevationGain, range: 0...3000) { UnitFormatter(units: units).elevation(meters: $0) }
                 slider("Steepest hill", value: $profile.maxPreferredGradient, range: 2...25) { "\(Int($0))%" }
             }
             .card()
@@ -242,6 +258,11 @@ struct RiderProfileView: View {
         } actions: {
             Button("Save") { onSave(profile); dismiss() }.buttonStyle(.primary).accessibilityIdentifier("riding.save")
         }
+    }
+
+    private func words(distance km: Double) -> String {
+        let formatter = UnitFormatter(units: units)
+        return "\(Int(formatter.distanceValue(meters: km * 1000).rounded())) \(formatter.distanceUnitLabel)"
     }
 
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, words: (Double) -> String) -> some View {

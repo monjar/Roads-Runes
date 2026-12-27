@@ -70,9 +70,55 @@ final class WorldViewModel {
 
     // MARK: Server world (fog + discoveries)
 
+    /// The world could not be fetched, and nothing has come since.
+    private(set) var worldFailed = false
+    @ObservationIgnored private var isLoadingWorld = false
+    /// Asked for while another answer was on its way: fetched after it, and only the last one.
+    @ObservationIgnored private var waiting: (coordinate: Coordinate, force: Bool)?
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var askAgainAt = Date.distantPast
+    @ObservationIgnored var now: () -> Date = Date.init
+
+    /// Seconds to leave a server that is not answering alone: every drag of the map used to ask again.
+    static func pause(after failures: Int) -> TimeInterval { min(120, 5 * pow(2, Double(max(0, failures - 1)))) }
+
     func load(around coordinate: Coordinate, force: Bool = false) async {
-        await loadObjects(force: force)
-        if !force, let last = lastLoadedCenter, GeoMath.distance(last, coordinate) < 1000 { return }
+        // The map behind a ride is not looked at; it is read again when the ride ends.
+        if !force, container.rideRecorder.isActive || now() < askAgainAt { return }
+        // Side by side: somewhere new, what is out there can take the server ten seconds.
+        async let objects: Void = loadObjects(force: force)
+        await loadWorld(around: coordinate, force: force)
+        await objects
+    }
+
+    private func loadWorld(around coordinate: Coordinate, force: Bool) async {
+        guard needsWorld(around: coordinate, force: force) else { return }
+        guard !isLoadingWorld else {
+            waiting = (coordinate, force || waiting?.force == true)
+            return
+        }
+        isLoadingWorld = true
+        await fetchWorld(around: coordinate)
+        while let next = waiting {
+            waiting = nil
+            if needsWorld(around: next.coordinate, force: next.force) { await fetchWorld(around: next.coordinate) }
+        }
+        isLoadingWorld = false
+    }
+
+    /// "Try again" on the map.
+    func retry() async {
+        guard let here = center ?? position else { return }
+        await load(around: here, force: true)
+    }
+
+    private func needsWorld(around coordinate: Coordinate, force: Bool) -> Bool {
+        if force { return true }
+        if let last = lastLoadedCenter, GeoMath.distance(last, coordinate) < 1000 { return false }
+        return now() >= askAgainAt
+    }
+
+    private func fetchWorld(around coordinate: Coordinate) async {
         do {
             let world = try await container.api.world(center: coordinate, radiusMeters: 6000)
             snapshot = world
@@ -80,8 +126,14 @@ final class WorldViewModel {
             rebuildCells()
             container.rideRecorder.setKnownCells(Set(world.cells.filter { $0.state == .visited || $0.state == .explored }.map(\.h3)))
             error = nil
+            failures = 0
+            askAgainAt = .distantPast
+            worldFailed = false
         } catch {
             self.error = error.localizedDescription
+            failures += 1
+            askAgainAt = now().addingTimeInterval(Self.pause(after: failures))
+            worldFailed = true
         }
     }
 
@@ -89,6 +141,7 @@ final class WorldViewModel {
     /// With the fog switched off on the server, a ride must not paint hexes either:
     /// they were a readout nobody could act on, so the map is plain until they are a game.
     func rebuildCells() {
+        guard !container.rideRecorder.isActive else { return }
         readTiles()
         // The fog as ink (0.7.0, `ink_fog`): the hexagons give way to one wash.
         if drawsInk {
@@ -434,16 +487,22 @@ final class WorldViewModel {
     /// anywhere; what is out there is placed around where the rider actually is, so
     /// it is asked for by position and not by whatever the map is showing.
     private(set) var placedObjects: [WorldObject] = []
+    /// The server is being asked what is out there, and there is nothing to show yet.
+    private(set) var isLooking = false
     private var objectsLoadedAt: Coordinate?
+    @ObservationIgnored private var objectsAgainAt = Date.distantPast
 
     func loadObjects(force: Bool = false) async {
         guard let here = position else { return }
         // Not on the move behind a journey, which keeps its own world (0.9.2).
         if !force, container.rideRecorder.isActive { return }
+        if !force, now() < objectsAgainAt { return }
         if !force, let last = objectsLoadedAt, GeoMath.distance(last, here) < 500 { return }
         objectsLoadedAt = here
+        isLooking = worldObjects.isEmpty
         if let objects = try? await container.api.worldObjects(near: here, radiusMeters: 6000) {
             placedObjects = objects
+            isLooking = lookAgain(ifNone: objects)
             container.nudges.note(objects: objects, around: here)
             // The last world loaded, for a ride started where there is no signal (0.7.2).
             let combat = container.session.config?.combat
@@ -461,8 +520,31 @@ final class WorldViewModel {
             // The bounty and how far, for the widgets (0.7.3).
             WidgetSnapshotWriter.shared.worldLoaded()
         } else {
+            isLooking = false
             objectsLoadedAt = nil
+            objectsAgainAt = now().addingTimeInterval(15)
         }
+    }
+
+    /// Somewhere nobody has played, the server is still putting things out when it first
+    /// answers: it is asked again a few times, so that a new player's map is not left bare.
+    @ObservationIgnored var lookAgainAfter: [Duration] = [.seconds(3), .seconds(6), .seconds(12)]
+    @ObservationIgnored private var looks = 0
+    @ObservationIgnored private(set) var lookingAgain: Task<Void, Never>?
+
+    private func lookAgain(ifNone objects: [WorldObject]) -> Bool {
+        guard objects.isEmpty else { looks = 0; return false }
+        guard looks < lookAgainAfter.count, !container.rideRecorder.isActive else { return false }
+        let wait = lookAgainAfter[looks]
+        looks += 1
+        lookingAgain?.cancel()
+        lookingAgain = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled, let self else { return }
+            guard !self.container.rideRecorder.isActive else { self.isLooking = false; return }
+            await self.loadObjects(force: true)
+        }
+        return true
     }
 
     var worldObjects: [WorldObject] {
@@ -583,6 +665,8 @@ final class WorldViewModel {
     private(set) var tilesNearby: [MapTile] = []
 
     func readTiles() {
+        // Every new tile ridden through used to fetch four kilometres of them, for a map nobody sees.
+        guard !container.rideRecorder.isActive else { return }
         guard container.mapPreferences.showTiles, let middle = lastLoadedCenter ?? center ?? position else {
             tilesNearby = []
             return

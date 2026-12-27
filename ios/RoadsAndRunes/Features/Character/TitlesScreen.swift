@@ -19,7 +19,7 @@ struct TitlesScreen: View {
     var body: some View {
         InnerPage(title: "Titles and deeds", detail: "You wear your newest title until you choose one here.") {
             if missing {
-                EmptyState(icon: .laurels, title: "Titles aren't here yet", message: "They arrive with the next server update.")
+                EmptyState(icon: .laurels, title: "Titles aren't here yet", message: "Come back another day.")
             } else if let error {
                 ErrorLine(text: error)
             }

@@ -60,6 +60,7 @@ struct WorldView: View {
             if onScreen { container.location.startBrowsing() } else { container.location.startPassive() }
             // The world as the journey left it, at once, and round where it ended.
             model?.locateMe()
+            model?.rebuildCells()
             if let here = container.location.lastFix?.coordinate, let model { Task { await model.load(around: here, force: true) } }
         }
         .onChange(of: container.location.lastFix) { _, fix in
@@ -139,6 +140,14 @@ struct WorldView: View {
                 if container.location.authorization == .denied {
                     LocationOffCard(line: "Turn it on to see yourself on the map and record rides.")
                         .padding(.horizontal, 16)
+                } else if !container.location.isPrecise {
+                    LocationOffCard(trouble: .imprecise, line: "Turn on Precise Location to record rides.")
+                        .padding(.horizontal, 16)
+                }
+                if model.worldFailed {
+                    WorldFailedPill { await model.retry() }
+                } else if model.isLooking {
+                    LookingPill()
                 }
                 Spacer(minLength: 0)
                 bottomStack(model)
@@ -406,6 +415,58 @@ struct MapStyleMenu: View {
     /// The style's short name: "Outdoors" for the trails-and-parks style.
     static func name(for style: MapStyle) -> String {
         style == .adventure ? "Outdoors" : style.rawValue.capitalized
+    }
+}
+
+/// The world did not come: said on the map, with the way to ask again.
+private struct WorldFailedPill: View {
+    let retry: () async -> Void
+    @State private var trying = false
+
+    var body: some View {
+        Button {
+            trying = true
+            Task { await retry(); trying = false }
+        } label: {
+            HStack(spacing: 8) {
+                if trying { ProgressView().controlSize(.small).tint(Theme.Colors.ink) } else { Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .bold)) }
+                Text(trying ? "Trying…" : "The map didn't load. Try again").font(Theme.Typography.captionStrong)
+            }
+            .foregroundStyle(Theme.Colors.ink)
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .floating(in: PillShape())
+        }
+        .buttonStyle(.pressable)
+        .disabled(trying)
+        .accessibilityIdentifier("world.retry")
+        .transition(.opacity)
+    }
+}
+
+/// Somewhere new, the server takes a while to put creatures and chests out: a bare map says why.
+private struct LookingPill: View {
+    /// A quick answer shows nothing at all.
+    @State private var shown = false
+
+    var body: some View {
+        Group {
+            if shown {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(Theme.Colors.ink)
+                    Text("Looking for creatures…").font(Theme.Typography.captionStrong)
+                }
+                .foregroundStyle(Theme.Colors.ink)
+                .padding(.horizontal, 16).frame(minHeight: 40)
+                .floating(in: PillShape())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("world.looking")
+                .transition(.opacity)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { shown = true } }
+        }
     }
 }
 

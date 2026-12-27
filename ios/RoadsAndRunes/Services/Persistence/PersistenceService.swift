@@ -7,10 +7,17 @@ import SwiftData
 final class PersistenceService {
     let container: ModelContainer
     var context: ModelContext { container.mainContext }
+    /// The store would not open and everything is in memory only: gone when the app closes.
+    private(set) var isTemporary = false
+    /// For a test: a phone with no room left.
+    var failsToSave = false
 
     init(inMemory: Bool = false) {
         let schema = Schema([LocalActiveRide.self, LocalRidePoint.self, PendingUpload.self, CachedQuest.self])
-        let url = AppContainer.storageDirectory().appendingPathComponent("local.store")
+        let directory = AppContainer.storageDirectory()
+        // Not there yet the first time the app is opened.
+        if !inMemory { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        let url = directory.appendingPathComponent("local.store")
         let configuration = inMemory
             ? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             : ModelConfiguration(schema: schema, url: url)
@@ -24,11 +31,22 @@ final class PersistenceService {
                 fatalError("SwiftData in-memory container could not be created")
             }
             container = fallback
+            isTemporary = true
         }
     }
 
-    func save() {
-        do { try context.save() } catch { AppLog.sync.error("swiftdata_save_failed \(error.localizedDescription, privacy: .public)") }
+    /// Whether it is on the phone's storage now. What could not be written stays in memory
+    /// and is tried again with the next save.
+    @discardableResult
+    func save() -> Bool {
+        if failsToSave { return false }
+        do {
+            try context.save()
+            return !isTemporary
+        } catch {
+            AppLog.sync.error("swiftdata_save_failed \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     // MARK: Rides
@@ -91,11 +109,24 @@ final class PersistenceService {
     // MARK: Pending uploads
 
     @discardableResult
-    func enqueue(kind: String, rideClientId: UUID?, payload: Data) -> PendingUpload {
-        let upload = PendingUpload(kind: kind, rideClientId: rideClientId, payload: payload)
+    func enqueue(kind: String, rideClientId: UUID?, payload: Data, userId: UUID? = nil) -> PendingUpload {
+        let upload = PendingUpload(kind: kind, rideClientId: rideClientId, payload: payload, userId: userId)
         context.insert(upload)
         save()
         return upload
+    }
+
+    /// What waits to be sent for this rider, with what an older build queued for nobody by name.
+    func pendingUploads(for userId: UUID?) -> [PendingUpload] {
+        pendingUploads().filter { $0.userId == nil || $0.userId == userId }
+    }
+
+    /// What was queued before uploads had a name on them is this rider's.
+    func claimUnnamedUploads(for userId: UUID) {
+        let unnamed = pendingUploads().filter { $0.userId == nil }
+        guard !unnamed.isEmpty else { return }
+        unnamed.forEach { $0.userId = userId }
+        save()
     }
 
     func pendingUploads() -> [PendingUpload] {
@@ -108,14 +139,21 @@ final class PersistenceService {
         save()
     }
 
-    /// Every ride, point, upload and quest kept on this phone.
-    func removeAll() {
+    /// Every ride, point, upload and quest of this rider's kept on this phone. A ride
+    /// somebody else has yet to send stays for them.
+    func removeAll(for userId: UUID?) {
         do {
             try context.delete(model: LocalActiveRide.self)
             try context.delete(model: LocalRidePoint.self)
-            try context.delete(model: PendingUpload.self)
-            try context.delete(model: CachedQuest.self)
         } catch { AppLog.sync.error("swiftdata_remove_all_failed \(error.localizedDescription, privacy: .public)") }
+        pendingUploads(for: userId).forEach(context.delete)
+        removeCachedQuests()
+    }
+
+    func removeCachedQuests() {
+        do {
+            try context.delete(model: CachedQuest.self)
+        } catch { AppLog.sync.error("swiftdata_remove_quests_failed \(error.localizedDescription, privacy: .public)") }
         save()
     }
 

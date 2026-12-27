@@ -27,7 +27,7 @@ struct RoadsAndRunesApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await container.session.refreshIfRemembered() } }
+            if phase == .active { Task { await container.becameActive() } }
             // Leaving the app is when the reminders are set, from what is true right now.
             guard phase == .background else { return }
             WidgetSnapshotWriter.shared.appBackgrounded()

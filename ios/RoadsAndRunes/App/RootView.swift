@@ -46,6 +46,11 @@ struct RootView: View {
                 }
             }
         }
+        .alert("Your phone is full", isPresented: $recorder.lastRideUnsafe) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(RideRecorder.storageFullMessage)
+        }
         .fullScreenCover(isPresented: $showPrologue) {
             PrologueView(finish: "Carry on") {
                 Prologue.seen = true
@@ -65,6 +70,7 @@ struct RootView: View {
         .onChange(of: WidgetSnapshotWriter.watched(container.session)) { WidgetSnapshotWriter.shared.write() }
         .onChange(of: SkinStore.shared.skin) { container.watch.lookChanged() }
         .tint(Theme.Colors.terracotta)
+        .calmWhenAsked()
         // The skin says whether stock controls and the clock are drawn light or dark
         // (docs/SKINS.md); the phone's own setting only matters to Lanternlight.
         .preferredColorScheme(SkinStore.shared.colorScheme)
@@ -215,6 +221,9 @@ struct SkinTabBar: View {
         .frame(height: Theme.Layout.tabBarHeight)
         .background { ground(skin) }
         .padding(.horizontal, skin == .today ? 18 : 0)
+        // The bar has one height; past this its names would be cut short. Holding a finger
+        // on a tab shows it large, as the system's own bar does.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     @ViewBuilder
@@ -257,7 +266,7 @@ struct SkinTabBar: View {
                                 .accessibilityLabel("A skill point to spend")
                         }
                     }
-                Text(tab.title).font(Theme.Typography.tab).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tab.title).font(Theme.Typography.tab).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(color(tab))
             // The whole slot takes the tap, not only the words.
@@ -266,6 +275,7 @@ struct SkinTabBar: View {
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(tab.title)
+        .accessibilityShowsLargeContentViewer { Text(tab.title) }
         .accessibilityAddTraits(selected == tab ? [.isSelected] : [])
     }
 }
@@ -288,6 +298,7 @@ struct RideKnob: View {
         .buttonStyle(.pressable)
         .offset(y: Skin.current == .today || Skin.current == .clear ? 0 : -14)
         .accessibilityLabel(title)
+        .accessibilityShowsLargeContentViewer { Text(title) }
         .accessibilityIdentifier("tab.ride")
     }
 

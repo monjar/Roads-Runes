@@ -18,7 +18,7 @@ struct LookScreen: View {
             preview
             if let error { ErrorLine(text: error) }
             if inventory != nil, inventory?.look == nil, inventory?.cosmetics == nil {
-                EmptyState(icon: .inkSwirl, title: "Looks aren't here yet", message: "They arrive with the next server update.")
+                EmptyState(icon: .inkSwirl, title: "Looks aren't here yet", message: "Come back another day.")
                     .accessibilityIdentifier("look.missing")
             } else {
                 inkSection

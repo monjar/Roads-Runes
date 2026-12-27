@@ -138,6 +138,9 @@ final class RideStore {
 
     var state: NavigationState? { update?.state }
 
+    /// The journey shown here, as the phone names it (0.16.0); nil from an older phone.
+    var journeyId: UUID? { update?.journeyId }
+
     /// The phone is keeping this journey in Health, so the Watch need not.
     private(set) var phoneSavesWorkout = false
 

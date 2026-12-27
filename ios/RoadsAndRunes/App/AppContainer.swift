@@ -97,13 +97,15 @@ final class AppContainer {
         // Signature haptics (0.8.0) at rest only, and never from tests or previews.
         SignatureHapticsPlayer.shared.isRiding = { [weak recorder] in recorder?.isActive ?? false }
         SignatureHapticsPlayer.shared.enabled = !inMemory && !uiTesting && !Self.isPreview
-        watch.onCommand = { [weak recorder] command in
+        watch.onCommand = { [weak recorder] command, journey in
             Task { @MainActor in
                 guard let recorder else { return }
+                // Queued on the wrist for a journey that is over: not for this one.
+                if command != .end, let journey, journey != recorder.clientRideId { return }
                 switch command {
                 case .pause: recorder.pause()
                 case .resume: recorder.resume()
-                case .end: await recorder.finish()
+                case .end: await recorder.end(journey: journey)
                 case .keepGoing: recorder.keepGoing()
                 }
             }
@@ -124,6 +126,11 @@ final class AppContainer {
         health.onHeartRate = { [weak recorder] bpm in
             Task { @MainActor in recorder?.record(heartRate: bpm) }
         }
+        // Rides that waited for this rider, and one cut short on this phone.
+        session.onSignedIn = { [weak recorder, weak sync] in
+            recorder?.recoverIfNeeded()
+            Task { await sync?.resumePendingUploads() }
+        }
     }
 
     func bootstrap() async {
@@ -140,18 +147,61 @@ final class AppContainer {
         Task { await sync.resumeReckoning() }
     }
 
+    /// The app is in the hand again: whatever is waiting is tried now.
+    func becameActive() async {
+        await session.refreshIfRemembered()
+        await sync.resumePendingUploads()
+    }
+
     /// The account, on the server and on this phone: nothing of it waits here to be sent
     /// under whoever signs in next.
     func deleteAccount() async -> Bool {
+        let rider = session.user?.id
         guard !rideRecorder.isActive, await session.deleteAccount() else { return false }
-        sync.forgetAll()
+        rideRecorder.recoverableRide = nil
+        sync.forgetAll(of: rider)
         try? activeRideStore.clear()
+        try? FileManager.default.removeItem(at: Self.ridePhotosDirectory())
+        forgetRider()
+        return true
+    }
+
+    /// How long signing out waits for rides still to be sent.
+    static let signOutWaits: TimeInterval = 8
+
+    /// Signs out. A ride not sent yet stays on this phone with its rider's name on it, and
+    /// is sent when they sign in again; everything else kept here for speed is let go, so
+    /// the next rider does not open on somebody else's world.
+    func signOut() async {
+        guard !rideRecorder.isActive else { return }
+        if let rider = session.user?.id { persistence.claimUnnamedUploads(for: rider) }
+        rideRecorder.setAsideUnfinished()
+        if sync.unsentRides > 0 {
+            var finished = false
+            let sending = Task { await sync.resumePendingUploads(); finished = true }
+            let gaveUp = Date().addingTimeInterval(Self.signOutWaits)
+            while !finished, Date() < gaveUp { try? await Task.sleep(for: .milliseconds(100)) }
+            sending.cancel()
+        }
+        await session.signOut()
+        sync.signedOut()
+        persistence.removeCachedQuests()
+        forgetRider()
+    }
+
+    private func forgetRider() {
         try? worldCache.clear()
         for id in (try? routePackages.storedRouteIDs()) ?? [] { try? routePackages.delete(routeId: id) }
-        try? FileManager.default.removeItem(at: Self.ridePhotosDirectory())
         PlanMemory.forgetAll()
+        TypingConsent.forget()
+        LetterDraft.shared.text = ""
         nudges.cancelPledgeReminder()
-        return true
+        watch.idleQuests = []
+        watch.idleQuestsFetchedAt = nil
+        pledges.forget()
+        legends.forget()
+        districts.forget()
+        WidgetSnapshotWriter.shared.forget()
     }
 
     func handle(url: URL) {
@@ -216,7 +266,8 @@ final class MapPreferencesStore {
         didSet { defaults.set(showTiles, forKey: "showTiles") }
     }
 
-    /// Ground not explored yet, covered on the World map as the new looks draw it. Test builds only (docs/SKINS.md).
+    /// Ground not explored yet, covered on the World map. A switch for test builds where the server does not
+    /// draw it (`ink_fog`) already (docs/SKINS.md).
     var showFog: Bool {
         didSet { defaults.set(showFog, forKey: "showFog") }
     }

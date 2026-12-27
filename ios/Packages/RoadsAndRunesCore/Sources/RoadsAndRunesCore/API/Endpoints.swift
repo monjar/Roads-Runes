@@ -78,7 +78,7 @@ public enum Endpoints {
         Endpoint(method: .get, path: "/world/objects", query: [
             QueryItem("latitude", String(center.latitude)), QueryItem("longitude", String(center.longitude)),
             QueryItem("radiusMeters", String(Int(radiusMeters))),
-        ])
+        ], timeout: 40)  // somewhere new, it waits for the places there
     }
     public static func worldAround(near center: Coordinate, rideId: UUID?) -> Endpoint {
         var query = [QueryItem("latitude", String(center.latitude)), QueryItem("longitude", String(center.longitude))]
@@ -292,6 +292,9 @@ public enum Endpoints {
     public static func declineFriendRequest(id: UUID) -> Endpoint { Endpoint(method: .post, path: "/friends/requests/\(id.uuidString)/decline") }
     public static func removeFriend(userId: UUID) -> Endpoint { Endpoint(method: .delete, path: "/friends/\(userId.uuidString)") }
     public static func blockUser(userId: UUID) -> Endpoint { Endpoint(method: .post, path: "/friends/\(userId.uuidString)/block") }
+    public static func unblockUser(userId: UUID) -> Endpoint { Endpoint(method: .delete, path: "/friends/\(userId.uuidString)/block") }
+    public static func blockedUsers() -> Endpoint { Endpoint(method: .get, path: "/friends/blocked") }
+    public static func report(userId: UUID, _ body: PlayerReport) throws -> Endpoint { try .json(.post, "/users/\(userId.uuidString)/report", body: body) }
     public static func feed(limit: Int?, cursor: String?) -> Endpoint {
         Endpoint(method: .get, path: "/feed", query: pagination(limit: limit, cursor: cursor))
     }

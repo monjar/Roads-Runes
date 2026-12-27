@@ -19,7 +19,7 @@ struct StallScreen: View {
     var body: some View {
         InnerPage(title: "The stall", detail: line, corner: .shop) {
             if missing {
-                EmptyState(icon: .shop, title: "The stall isn't here yet", message: "It arrives with the next server update.")
+                EmptyState(icon: .shop, title: "The stall isn't here yet", message: "Come back another day.")
             }
             if let error { ErrorLine(text: error) }
             if let notice { NoticeLine(text: notice).accessibilityIdentifier("stall.notice") }
@@ -305,7 +305,7 @@ struct LevelsScreen: View {
     var body: some View {
         InnerPage(title: "What each level gives") {
             if missing {
-                EmptyState(icon: .levelUp, title: "Level rewards aren't here yet", message: "They arrive with the next server update.")
+                EmptyState(icon: .levelUp, title: "Level rewards aren't here yet", message: "Come back another day.")
             }
             if let error { ErrorLine(text: error) }
             if !levels.isEmpty {

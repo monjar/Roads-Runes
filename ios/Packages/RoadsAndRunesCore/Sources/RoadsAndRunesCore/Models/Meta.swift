@@ -71,6 +71,11 @@ public enum APIErrorCode {
     public static let wrongLook = "WRONG_LOOK"
     /// A sealed quest's route is not exported while the quest is open: it would give the goal away.
     public static let routeSealed = "ROUTE_SEALED"
+    // 0.16.0: a name that can't be used, a day's share spent, too much sent at once, our own fault.
+    public static let nameRefused = "NAME_REFUSED"
+    public static let dailyLimit = "DAILY_LIMIT"
+    public static let tooLarge = "TOO_LARGE"
+    public static let serverFault = "INTERNAL"
 }
 
 public struct StravaStatus: Codable, Hashable, Sendable {

@@ -65,7 +65,9 @@ final class GearModel {
     func use(_ stack: ConsumableStack) async {
         let here = container.location.lastFix?.coordinate
         if ConsumableId.needsLocation(stack.id), here == nil {
-            error = "Can't find your location yet. Try again in a moment."
+            error = container.location.authorization == .denied
+                ? "Location is off. Turn it on for Roads & Runes in your phone's Settings."
+                : "Can't find your location yet. Try again in a moment."
             return
         }
         busy = stack.id
@@ -170,7 +172,7 @@ struct GearScreen: View {
     @ViewBuilder
     private func content(_ model: GearModel) -> some View {
         if model.missing {
-            EmptyState(icon: .tinBell, title: "Gear isn't here yet", message: "It arrives with the next server update.")
+            EmptyState(icon: .tinBell, title: "Gear isn't here yet", message: "Come back another day.")
         }
         if let error = model.error { ErrorLine(text: error) }
         if let notice = model.notice {

@@ -58,7 +58,7 @@ struct ScribeActions: View {
             .foregroundStyle(Theme.Colors.onAccent)
             .padding(.horizontal, 16)
             .frame(height: 44)
-            .background(Theme.Colors.sage, in: PillShape())
+            .background(Theme.Colors.sageDeep, in: PillShape())
             .contentShape(PillShape())
         }
         .buttonStyle(.pressable)
@@ -76,7 +76,12 @@ struct NoteSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Eyebrow(text: "Your note", color: Theme.Colors.sageDeep)
+            HStack {
+                Eyebrow(text: "Your note", color: Theme.Colors.sageDeep)
+                Spacer()
+                IconCircleButton(symbol: "xmark", background: Theme.Colors.surface, size: 34) { dismiss() }
+                    .accessibilityLabel("Close")
+            }
             Text(title).font(Theme.Typography.voice(24, relativeTo: .title2)).foregroundStyle(Theme.Colors.ink)
             Text("Stop safely before writing.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
             TextField("What is worth remembering here?", text: $text, axis: .vertical)
@@ -90,7 +95,8 @@ struct NoteSheet: View {
         }
         .padding(22)
         .pageGround()
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(!text.isEmpty)
         .onAppear { focused = true }
     }
 }

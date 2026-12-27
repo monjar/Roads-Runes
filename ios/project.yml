@@ -25,10 +25,16 @@ settings:
     # One version and one build number for the app and its watch app, both
     # overridable per upload: TestFlight refuses a build number it has seen
     # before, and the two targets have to agree or validation rejects the pair.
-    MARKETING_VERSION: "0.15.0"
+    MARKETING_VERSION: "0.16.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_STRICT_CONCURRENCY: minimal
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    # What only testers get: the App look switch and Snitch. A build for the store passes
+    # RR_TESTER_TOOLS=NO (make ios-store): the look is Today and Snitch has no key and is
+    # never started (docs/RELEASE_CHECKLIST.md).
+    RR_TESTER_TOOLS: YES
+    SNITCH_KEY_YES: $(SNITCH_INGEST_KEY)
+    SNITCH_KEY_NO: ""
   configs:
     Debug:
       API_BASE_URL: "http://localhost:8000"
@@ -93,7 +99,7 @@ targets:
         # build is inert: no tab, no capture, no network. No key, no Snitch.
         Snitch:
           ServerURL: https://mochiro-snitch.fly.dev
-          IngestKey: $(SNITCH_INGEST_KEY)
+          IngestKey: $(SNITCH_KEY_$(RR_TESTER_TOOLS))
           EnabledReleaseTypes: [debug, adhoc, testflight]
           # Mochiro's testers never found the three-finger hold; a tab on the right edge,
           # pulled left, is seen. Terracotta, a third of the way down, clear of the keyboard.
@@ -106,13 +112,13 @@ targets:
           # Method, path, status and timing of API calls; never headers, bodies or query values.
           CaptureNetwork: true
           CheckInWhenInactive: true
+        RR_TESTER_TOOLS: $(RR_TESTER_TOOLS)
         # NO for builds signed by a free Personal Team, which cannot carry the entitlement.
         APPLE_SIGN_IN_ENABLED: $(APPLE_SIGN_IN_ENABLED)
         # A physical device reaches the dev backend by LAN address over plain HTTP
         # (API_BASE_URL=http://<mac-ip>:8000); this allows only local-network hosts.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Connects to the Roads & Runes development server on your network.
         MAP_STYLE_MINIMAL: https://tiles.openfreemap.org/styles/positron
         MAP_STYLE_CYCLING: https://tiles.openfreemap.org/styles/positron
         MAP_STYLE_ADVENTURE: https://tiles.openfreemap.org/styles/bright
@@ -120,9 +126,10 @@ targets:
         NSLocationWhenInUseUsageDescription: Roads & Runes shows your position on the world map and the quests around you.
         NSLocationAlwaysAndWhenInUseUsageDescription: During a ride, Roads & Runes records your route in the background so the map clears and objectives complete even when your phone is locked.
         NSLocationAlwaysUsageDescription: During a ride, Roads & Runes records your route in the background so the map clears and objectives complete even when your phone is locked.
-        NSHealthShareUsageDescription: Read heart rate during your rides, runs and walks to show it on your Watch and in your journal.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          RecordRide: Your ride is recorded from where you are. Without your precise place there is no route to keep.
+        NSHealthShareUsageDescription: Your heart rate is read while you ride, run or walk. It is shown as you go and sent to the Roads & Runes server with the journey, for your Journal and for fights won by effort.
         NSHealthUpdateUsageDescription: Save your rides, runs and walks as workouts in Health.
-        NSMotionUsageDescription: Motion data improves distance accuracy when GPS is weak.
         NSCameraUsageDescription: Photograph discoveries for your journal.
         NSPhotoLibraryUsageDescription: Attach photos to discoveries and adventures.
         # Location only: the ride records while the phone is locked. Nothing here
@@ -146,6 +153,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.roadsandrunes.app
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        # Only a development build looks for a server on the local network. Xcode adds this
+        # to the Info.plist above; a Release build has no such line.
+        Debug:
+          GENERATE_INFOPLIST_FILE: YES
+          INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connects to the Roads & Runes development server on your network.
 
   # The phone's widget extension (0.7.3): the home-screen and lock-screen widget
   # read from the app group's snapshot (no network), and the journey's Live Activity.
@@ -206,7 +219,7 @@ targets:
         WKCompanionAppBundleIdentifier: com.roadsandrunes.app
         WKApplication: true
         WKRunsIndependentlyOfCompanionApp: false
-        NSHealthShareUsageDescription: Read heart rate during rides, runs and walks.
+        NSHealthShareUsageDescription: Your heart rate is read while you ride, run or walk. It is shown as you go and sent to the Roads & Runes server with the journey, for your Journal and for fights won by effort.
         NSHealthUpdateUsageDescription: Save rides, runs and walks as workouts.
         NSLocationWhenInUseUsageDescription: Show your position on the ride map.
         WKBackgroundModes: [workout-processing]

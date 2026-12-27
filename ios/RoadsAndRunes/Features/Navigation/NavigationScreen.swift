@@ -8,6 +8,8 @@ import SwiftUI
 struct NavigationScreen: View {
     @Environment(AppContainer.self) private var container
     @State private var confirmingEnd = false
+    /// Discard was chosen: asked once more, since nothing brings it back.
+    @State private var confirmingDiscard = false
     /// A stop tapped on the map, read without leaving the ride.
     @State private var readingStop: RoutePOI?
     /// Where a letter is being left (0.7.3): only at a standstill.
@@ -59,17 +61,25 @@ struct NavigationScreen: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .accessibilityIdentifier("rideNotice")
                 }
-                if container.location.authorization == .denied {
-                    LocationOffCard(line: "This \(journey) isn't being recorded.")
+                if cards.contains(.notRecording) {
+                    if container.location.authorization == .denied {
+                        LocationOffCard(line: "This \(journey) isn't being recorded.")
+                    } else {
+                        LocationOffCard(trouble: .imprecise, line: "This \(journey) can't be drawn. Turn on Precise Location.")
+                    }
+                }
+                if cards.contains(.storageFull) {
+                    StorageFullCard(journey: journey)
                 }
                 if recorder.recentObjectiveCompletion != nil, let instruction = recorder.progress?.nextInstruction {
                     MapPill(text: "\(TurnArrowView.phrase(for: instruction.sign)) · \(formatter.distance(meters: recorder.progress?.distanceToNextInstruction ?? instruction.distanceMeters))")
-                } else {
+                } else if recorder.currentObjective != nil || recorder.quest != nil {
+                    // A free journey has said so on the turn card already.
                     ObjectiveBanner(objective: recorder.currentObjective, quest: recorder.quest, title: recorder.title ?? LoreCopy.free(recorder.activity),
                                     position: recorder.lastFix?.coordinate, formatter: formatter,
                                     routeFraction: recorder.progress?.fractionComplete, isStill: recorder.isStill || recorder.state == .paused)
                 }
-                if let stop = recorder.nearbyStop {
+                if let stop = recorder.nearbyStop, cards.contains(.stop) {
                     NearbyStopCard(
                         poi: stop,
                         distanceMeters: recorder.lastFix.map { GeoMath.distance($0.coordinate, stop.coordinate) },
@@ -77,11 +87,11 @@ struct NavigationScreen: View {
                     )
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                if let claim = recorder.recentClaim {
+                if let claim = recorder.recentClaim, cards.contains(.claim) {
                     ClaimToast(object: claim)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
-                if let encounter = recorder.encounter {
+                if let encounter = recorder.encounter, cards.contains(.encounter) {
                     EncounterBanner(status: encounter, formatter: formatter, isStill: recorder.isStill,
                                     wordReach: container.session.config?.combat?.wordRadiusMeters ?? 120) { note in
                         recorder.complete(encounter: encounter.object, note: note, photoTaken: false)
@@ -96,11 +106,14 @@ struct NavigationScreen: View {
                     }
                 }
                 HStack {
-                    StatusPill(
-                        text: container.watch.isReachable ? "Watch · navigating" : "Watch off",
-                        dot: container.watch.isReachable ? Theme.Colors.sageLight : Theme.Colors.mutedLight,
-                        foreground: container.watch.isReachable ? Theme.Colors.cream : Theme.Colors.line
-                    )
+                    // Nothing about a Watch to somebody without one.
+                    if container.watch.hasWatchApp {
+                        StatusPill(
+                            text: container.watch.isReachable ? "Watch · navigating" : "Watch off",
+                            dot: container.watch.isReachable ? Theme.Colors.sageLight : Theme.Colors.mutedLight,
+                            foreground: container.watch.isReachable ? Theme.Colors.cream : Theme.Colors.line
+                        )
+                    }
                     Spacer()
                     if container.location.accuracyPoor {
                         StatusPill(text: "GPS is weak", dot: Theme.Colors.terracottaLight)
@@ -110,7 +123,7 @@ struct NavigationScreen: View {
                         Button { letterSpot = here } label: {
                             Label("Leave a letter", systemImage: "envelope")
                                 .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
-                                .padding(.horizontal, 12).frame(height: 34)
+                                .padding(.horizontal, 14).frame(minHeight: 44)
                                 .floating(in: PillShape())
                         }
                         .buttonStyle(.pressable)
@@ -135,17 +148,27 @@ struct NavigationScreen: View {
             .padding(.horizontal, 14)
             .padding(.top, 4)
             .padding(.bottom, 8)
+            // Set larger than this the cards cover the map, and the road with it.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .animation(.snappy(duration: 0.3), value: recorder.state == .paused)
+        .calmWhenAsked()
         .pageGround()
         .confirmationDialog("End this \(journey)?", isPresented: $confirmingEnd, titleVisibility: .visible) {
             Button("Save \(journey)") { Task { await recorder.finish() } }
                 .accessibilityIdentifier("ride.save")
-            Button("Discard \(journey)", role: .destructive) { recorder.discard() }
+            Button("Discard \(journey)", role: .destructive) { confirmingDiscard = true }
                 .accessibilityIdentifier("ride.discard")
             Button("Keep going", role: .cancel) {}
         } message: {
             Text("\(formatter.distance(meters: recorder.stats.distanceMeters)) · \(formatter.duration(seconds: recorder.stats.elapsedSeconds))\(container.health.isAuthorized ? " · saved to Health" : "")")
+        }
+        .alert("Discard this \(journey)?", isPresented: $confirmingDiscard) {
+            Button("Discard \(journey)", role: .destructive) { recorder.discard() }
+                .accessibilityIdentifier("ride.discard.confirm")
+            Button("Keep \(journey)", role: .cancel) {}
+        } message: {
+            Text("\(formatter.distance(meters: recorder.stats.distanceMeters)) will be gone for good, and what it earned with it.")
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -180,6 +203,20 @@ struct NavigationScreen: View {
         } else {
             TurnCard(progress: recorder.progress, route: recorder.package?.route, state: recorder.state, formatter: formatter, activity: recorder.activity)
         }
+    }
+
+    private var isStill: Bool { recorder.isStill || recorder.state == .paused }
+
+    /// What has something to say, and what of it is shown.
+    private var cards: [RideCard] {
+        var waiting: Set<RideCard> = []
+        if recorder.stillOutPrompt { waiting.insert(.stillOut) }
+        if container.location.authorization == .denied || !container.location.isPrecise { waiting.insert(.notRecording) }
+        if recorder.storageFull { waiting.insert(.storageFull) }
+        if recorder.recentClaim != nil { waiting.insert(.claim) }
+        if recorder.nearbyStop != nil { waiting.insert(.stop) }
+        if recorder.encounter != nil { waiting.insert(.encounter) }
+        return RideCard.shown(waiting, isStill: isStill)
     }
 
     /// "ride", "run" or "walk": what the screen calls the journey under way.
@@ -355,7 +392,7 @@ struct TurnCard: View {
     var body: some View {
         HStack(spacing: 18) {
             if let instruction = progress?.nextInstruction {
-                TurnArrowView(sign: instruction.sign)
+                TurnArrowView(sign: instruction.sign).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     let parts = split(formatter.distance(meters: progress?.distanceToNextInstruction ?? instruction.distanceMeters))
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -391,6 +428,24 @@ struct TurnCard: View {
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .floating(in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier("ride.turn")
+    }
+
+    /// The card as VoiceOver reads it: "In 150 m, turn left. Salter Road. Then turn right."
+    var spoken: String {
+        guard let instruction = progress?.nextInstruction else {
+            return "\(state == .paused ? "Paused" : (route == nil ? LoreCopy.free(activity) : "Follow the route")). \(route == nil ? "Every new road counts." : "Directions start at the first turn.")"
+        }
+        let phrase = TurnArrowView.phrase(for: instruction.sign)
+        var parts = ["In \(formatter.distance(meters: progress?.distanceToNextInstruction ?? instruction.distanceMeters)), \(phrase.prefix(1).lowercased() + phrase.dropFirst())"]
+        if let street = detailLine(street: instruction.streetName, text: instruction.text, sign: instruction.sign) { parts.append(street) }
+        if let next = route?.instructions.first(where: { $0.index > instruction.index }) {
+            let after = TurnArrowView.phrase(for: next.sign)
+            parts.append("Then \(after.prefix(1).lowercased() + after.dropFirst())")
+        }
+        return parts.joined(separator: ". ") + "."
     }
 
     /// The street to turn onto; otherwise the engine's text only when it says more than the
@@ -486,9 +541,9 @@ struct NearbyStopCard: View {
                     .font(Theme.Typography.text(15, .bold))
                     .foregroundStyle(Theme.Colors.onAccent)
                     .lineLimit(1)
-                Text("the \(poi.category.rawValue.lowercased()) you asked for")
+                Text("Your stop")
                     .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Colors.onAccent.opacity(0.85))
+                    .foregroundStyle(Theme.Colors.onAccent)
             }
             Spacer(minLength: 8)
             if let distanceMeters {
@@ -499,8 +554,9 @@ struct NearbyStopCard: View {
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 14)
-        .background(Theme.Colors.sage, in: PillShape())
+        .background(Theme.Colors.sageDeep, in: PillShape())
         .shadow(color: Theme.Colors.ink.opacity(0.2), radius: 8, y: 4)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("nearbyStop")
     }
 }
@@ -583,7 +639,7 @@ struct EncounterBanner: View {
                     Text(status.object.name).font(Theme.Typography.text(15, .bold)).foregroundStyle(Theme.Colors.onAccent).lineLimit(1)
                     if isStill {
                         Text(line)
-                            .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.onAccent.opacity(0.85)).lineLimit(2)
+                            .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.onAccent).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
@@ -600,7 +656,7 @@ struct EncounterBanner: View {
                 } label: {
                     Label(noteLabel, systemImage: "square.and.pencil")
                         .font(Theme.Typography.text(13, .semibold)).foregroundStyle(Theme.Colors.ink)
-                        .padding(.horizontal, 12).frame(height: 34).floating(in: PillShape())
+                        .padding(.horizontal, 14).frame(minHeight: 44).floating(in: PillShape())
                 }
                 .buttonStyle(.pressable)
                 .sheet(isPresented: $writingNote) {
@@ -682,7 +738,7 @@ struct ObjectiveBanner: View {
                     Text("\(Int(objective.progress.fraction * 100))%").font(Theme.Typography.text(16, .bold).monospacedDigit()).foregroundStyle(Theme.Colors.cream)
                 }
             } else {
-                Text(quest == nil ? "\(title ?? LoreCopy.free(nil)) · every new road counts" : "All objectives complete · head home")
+                Text(quest == nil ? title ?? LoreCopy.free(nil) : "All objectives complete · head home")
                     .font(Theme.Typography.text(14, .semibold)).foregroundStyle(Theme.Colors.cream).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -713,9 +769,32 @@ struct ObjectiveCompleteCard: View {
         }
         .padding(.vertical, 20)
         .padding(.horizontal, 22)
-        .background(Theme.Colors.sage, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
+        .background(Theme.Colors.sageDeep, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(30), style: .continuous))
         .shadow(color: Theme.Colors.ink.opacity(0.18), radius: 12, y: 6)
         .onAppear { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    }
+}
+
+/// The phone has no room left to keep the journey on.
+struct StorageFullCard: View {
+    let journey: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "externaldrive.badge.exclamationmark")
+                .font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.Colors.terracottaDeep)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Your phone is full").font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
+                Text("Make some room, or this \(journey) may be lost.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Theme.Colors.terracottaTint, in: RoundedRectangle(cornerRadius: Theme.Radius.fitted(20), style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("ride.storageFull")
     }
 }
 

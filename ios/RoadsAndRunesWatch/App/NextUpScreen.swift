@@ -42,8 +42,8 @@ struct NextUpScreen: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEXT UP")
-                    .font(.system(size: 11, weight: .semibold))
                     .tracking(0.5)
+                    .wristFont(11, .semibold)
                     .foregroundStyle(WatchTheme.accent)
                 row(mark: .icon(.campfire, spot: kept ? .gold : nil),
                     title: days > 0 ? LoreCopy.streak(days) : "Start a streak",
@@ -53,7 +53,7 @@ struct NextUpScreen: View {
                 }
                 if !store.phoneReachable {
                     Text("Open the app on your iPhone to start.")
-                        .font(.system(size: 13))
+                        .wristFont(13)
                         .foregroundStyle(WatchTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("watch.nextUp.unreachable")
@@ -112,7 +112,7 @@ struct NextUpScreen: View {
 
     private func section(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .semibold))
+            .wristFont(13, .semibold)
             .foregroundStyle(WatchTheme.heading)
             .padding(.top, 4)
     }
@@ -123,12 +123,12 @@ struct NextUpScreen: View {
                 .frame(width: size, height: size)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .wristFont(15, .semibold)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 12))
+                        .wristFont(12)
                         .foregroundStyle(WatchTheme.secondary)
                         .lineLimit(2)
                 }
@@ -178,11 +178,11 @@ struct WatchPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .wristFont(15, .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
+                .frame(minHeight: 40)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

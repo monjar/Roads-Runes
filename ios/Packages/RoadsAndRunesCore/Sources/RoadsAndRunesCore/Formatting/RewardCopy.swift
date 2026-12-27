@@ -108,7 +108,7 @@ public enum RewardCopy {
         return "\(way) bonus"
     }
 
-    static func spelled(_ number: Int) -> String {
+    public static func spelled(_ number: Int) -> String {
         let words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
         return words.indices.contains(number) ? words[number] : String(number)
     }

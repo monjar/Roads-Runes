@@ -111,7 +111,7 @@ final class MainFlowsUITests: RiderUITestCase {
 
         // The cafés are on the map, and tapping one says which it is. A map annotation
         // reports its frame inside the map, so XCUI calls it unhittable: tap the map there.
-        let marker = app.buttons.matching(NSPredicate(format: "value == %@", "stop")).firstMatch
+        let marker = app.buttons.matching(NSPredicate(format: "value BEGINSWITH %@", "Stop on the way")).firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 10), "The stops are not on the map")
         let name = marker.label
         let map = app.descendants(matching: .any).matching(identifier: "planner.map").firstMatch
@@ -138,9 +138,9 @@ final class MainFlowsUITests: RiderUITestCase {
 
         tapOffCentre(waitFor(app.buttons["onboarding.activity.run"], 30), dx: 0.2)
         tapOffCentre(app.buttons["onboarding.activity.continue"], dx: 0.1)
-        XCTAssertTrue(app.buttons["Allow location"].waitForExistence(timeout: 20), "A runner was asked for a bike")
+        XCTAssertTrue(app.buttons["onboarding.location.continue"].waitForExistence(timeout: 20), "A runner was asked for a bike")
         XCTAssertFalse(app.textFields["Bike name"].exists)
-        tapOffCentre(app.buttons["Allow location"], dx: 0.1)
+        tapOffCentre(app.buttons["onboarding.location.continue"], dx: 0.1)
         allowSystemAlertIfShown()
         waitFor(app.buttons["Search places"], 30)
 
@@ -234,7 +234,9 @@ final class MainFlowsUITests: RiderUITestCase {
     func testDeletingTheAccountSignsOut() throws {
         signInAsNewRider(at: Self.rotherhithe)
         tapTab("Character")
-        tapOffCentre(waitFor(app.buttons["Settings"]), dx: 0.5)
+        // Under the tab bar on a small phone until the page is scrolled.
+        scrollTo(app.buttons["character.settings"])
+        app.buttons["character.settings"].tap()
         let delete = app.buttons["settings.deleteAccount"]
         for _ in 0..<8 where !(delete.exists && delete.isHittable) { app.swipeUp() }
         XCTAssertTrue(app.descendants(matching: .any)["settings.privacyPolicy"].exists, "No way to the privacy policy")

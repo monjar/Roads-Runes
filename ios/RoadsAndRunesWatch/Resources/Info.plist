@@ -23,7 +23,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Read heart rate during rides, runs and walks.</string>
+	<string>Your heart rate is read while you ride, run or walk. It is shown as you go and sent to the Roads &amp; Runes server with the journey, for your Journal and for fights won by effort.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Save rides, runs and walks as workouts.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

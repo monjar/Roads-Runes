@@ -1,9 +1,9 @@
 # Skins
 
 The app can wear four designs, so that people trying it can say which one they like.
-**This is a trial.** The switch shows only in development and TestFlight builds. A build
-from the App Store has no switch and always wears Today, even on a phone where a test
-build was set to another.
+**This is a trial.** The switch shows only in builds made with the testers' tools
+(`RR_TESTER_TOOLS`, [QA.md](QA.md#the-testers-tools)), and never in an app from the App Store.
+Without it the app always wears Today, even on a phone where a test build was set to another.
 
 | Skin | What it is |
 |---|---|
@@ -16,8 +16,9 @@ Change it in **Character → Settings → App look**. The screen changes where i
 choice is kept. For tests and pictures there are launch arguments, which win over the choice:
 `-skin today|lanternlight|tabletop|clear` and `-lanternHours night|day|phone`.
 
-Test builds also draw each skin's fog over unexplored ground on the World map, as the designs do,
-with **Show the fog** in the map key to turn it off. App Store builds follow the server's flags.
+Each skin draws its own fog over unexplored ground on the World map. With the server's `ink_fog`
+flag on, everybody has it. With the flag off only test builds draw it, with **Show the fog** in the
+map key to turn it off.
 
 The Watch wears the phone's look (below). The widgets, the Live Activity and the Watch's
 complication keep Today's while this is a trial.

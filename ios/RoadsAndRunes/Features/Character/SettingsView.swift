@@ -19,17 +19,22 @@ struct SettingsView: View {
     @State private var confirmingDeletion = false
     @State private var deleting = false
     @State private var deletionError: String?
+    @State private var confirmingSignOut = false
+    @State private var signingOut = false
+    @State private var settingsError: String?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 PageTitle(title: "Settings")
                 choices
+                if let settingsError { ErrorLine(text: settingsError) }
                 reminders
                 if SkinStore.isOffered { SkinSection() }
                 more
-                Button("Sign out") { Task { await container.session.signOut() } }
+                Button { confirmingSignOut = true } label: { Text(signingOut ? "Signing out…" : "Sign out").frame(maxWidth: .infinity) }
                     .buttonStyle(.secondaryWide)
+                    .disabled(signingOut || container.rideRecorder.isActive)
                     .accessibilityIdentifier("settings.signOut")
                 Button { confirmingDeletion = true } label: { Text(deleting ? "Deleting…" : "Delete my account").frame(maxWidth: .infinity) }
                     .buttonStyle(.quiet)
@@ -50,7 +55,14 @@ struct SettingsView: View {
         .onChange(of: settings) { old, new in
             guard new != container.session.settings else { return }
             container.mapPreferences.apply(settings: new)
-            Task { await container.session.update(settings: new) }
+            Task {
+                settingsError = nil
+                guard await !container.session.update(settings: new), settings == new else { return }
+                // Not kept: the page goes back to what is, and says so.
+                settingsError = "That wasn't saved. Check your signal, then try again."
+                settings = container.session.settings
+                container.mapPreferences.apply(settings: settings)
+            }
         }
         .sheet(isPresented: $changingClass) { ClassChangeSheet() }
         .fullScreenCover(isPresented: $showingHowToPlay) { PrologueView(finish: "Close") { showingHowToPlay = false } }
@@ -66,6 +78,18 @@ struct SettingsView: View {
         } message: {
             Text("Your character, quests, XP and coins will be deleted. Your journeys stay in the Journal.")
         }
+        .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) {
+                signingOut = true
+                Task {
+                    await container.signOut()
+                    signingOut = false
+                }
+            }
+            Button("Stay signed in", role: .cancel) {}
+        } message: {
+            Text(Self.signOutMessage(unsent: container.sync.unsentRides))
+        }
         .confirmationDialog("Delete your account?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
             Button("Delete my account", role: .destructive) {
                 deleting = true
@@ -77,8 +101,16 @@ struct SettingsView: View {
             }
             Button("Keep account", role: .cancel) {}
         } message: {
-            Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there, and so do journeys sent to Strava.")
+            Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there\(container.session.isEnabled(FeatureFlag.strava) ? ", and so do journeys sent to Strava" : "").")
         }
+    }
+
+    /// What signing out does to rides the server does not have yet.
+    static func signOutMessage(unsent: Int) -> String {
+        guard unsent > 0 else { return "Your character and journeys are kept for when you sign in again." }
+        let journeys = unsent == 1 ? "One journey hasn't" : "\(RewardCopy.spelled(unsent).capitalized) journeys haven't"
+        let them = unsent == 1 ? "It stays" : "They stay"
+        return "\(journeys) been sent yet. \(them) on this phone until you sign in here again."
     }
 
     private var choices: some View {
@@ -111,7 +143,7 @@ struct SettingsView: View {
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("settings.changeClass")
                 RowRule()
-                NavigationLink { IntegrationsView() } label: { InfoRow(title: "Health & Strava", chevron: true) }
+                NavigationLink { IntegrationsView() } label: { InfoRow(title: IntegrationsView.title(strava: container.session.isEnabled(FeatureFlag.strava)), chevron: true) }
                     .buttonStyle(.pressable)
                     .accessibilityIdentifier("settings.integrations")
                 RowRule()
@@ -261,10 +293,10 @@ struct IntegrationsView: View {
     @State private var presenter = WebAuthPresenter()
 
     var body: some View {
-        InnerPage(title: "Health & Strava") {
+        InnerPage(title: Self.title(strava: hasStrava)) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Apple Health").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                Text("Journeys are saved as workouts, with route and heart rate. The app works without it too.")
+                Text("Journeys are saved as workouts with their route. Your heart rate is read during a journey and sent to our server with it, for your Journal and for fights won by effort. The app works without it too.")
                     .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 if container.health.isAuthorized {
                     InfoRow(title: "Save to Health", value: "On")
@@ -275,40 +307,47 @@ struct IntegrationsView: View {
                 }
             }
             .card()
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Strava").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                Text("Send finished journeys, if you want to.")
-                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
-                if let strava {
-                    if strava.enabled == false {
-                        Text("Strava isn't turned on for this server yet.").font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.ink)
-                    } else if strava.connected {
-                        InfoRow(title: "Connected", value: strava.athleteName)
-                        RowRule()
-                        ChoiceRow(title: "Send journeys", options: [(.never, "Never"), (.ask, "Ask every time"), (.auto, "Automatically")], selection: Binding(
-                            get: { container.session.settings.stravaUploadMode },
-                            set: { mode in
-                                var settings = container.session.settings
-                                settings.stravaUploadMode = mode
-                                Task { await container.session.update(settings: settings) }
-                            }
-                        ))
-                        Button("Disconnect", role: .destructive) { Task { try? await container.api.disconnectStrava(); await load() } }
-                            .buttonStyle(.quiet).frame(maxWidth: .infinity)
-                    } else {
-                        Button("Connect Strava") { Task { await connect() } }.buttonStyle(.secondaryWide)
-                    }
-                } else if error == nil { ProgressView().tint(Theme.Colors.terracotta) }
-                if let error { ErrorLine(text: error) }
-            }
-            .card()
+            if hasStrava { stravaCard }
         }
-        .task { await load() }
+        .task { if hasStrava { await load() } }
         .onChange(of: container.pendingStravaCode) { _, code in
             guard let code else { return }
             container.pendingStravaCode = nil
             Task { strava = try? await container.api.stravaCallback(code: code) }
         }
+    }
+
+    static func title(strava: Bool) -> String { strava ? "Health & Strava" : "Apple Health" }
+
+    /// Nothing about Strava is shown until the server has it.
+    private var hasStrava: Bool { container.session.isEnabled(FeatureFlag.strava) }
+
+    private var stravaCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Strava").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+            Text("Send finished journeys, if you want to.")
+                .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
+            if let strava {
+                if strava.connected {
+                    InfoRow(title: "Connected", value: strava.athleteName)
+                    RowRule()
+                    ChoiceRow(title: "Send journeys", options: [(.never, "Never"), (.ask, "Ask every time"), (.auto, "Automatically")], selection: Binding(
+                        get: { container.session.settings.stravaUploadMode },
+                        set: { mode in
+                            var settings = container.session.settings
+                            settings.stravaUploadMode = mode
+                            Task { await container.session.update(settings: settings) }
+                        }
+                    ))
+                    Button("Disconnect", role: .destructive) { Task { try? await container.api.disconnectStrava(); await load() } }
+                        .buttonStyle(.quiet).frame(maxWidth: .infinity)
+                } else {
+                    Button("Connect Strava") { Task { await connect() } }.buttonStyle(.secondaryWide)
+                }
+            } else if error == nil { ProgressView().tint(Theme.Colors.terracotta) }
+            if let error { ErrorLine(text: error) }
+        }
+        .card()
     }
 
     private func load() async {

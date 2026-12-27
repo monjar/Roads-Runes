@@ -99,6 +99,7 @@ final class RideRecorderGameLayerTests: XCTestCase {
 
         // The app is gone; a fresh one finds the ride and resumes it.
         let fresh = AppContainer(api: MockAPI(), inMemory: true)
+        await fresh.session.bootstrap()
         try fresh.activeRideStore.save(saved)
         try fresh.routePackages.save(package)
         fresh.rideRecorder.recoverIfNeeded()
