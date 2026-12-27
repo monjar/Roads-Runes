@@ -55,9 +55,30 @@ async def test_a_wildcard_is_not_a_way_to_list_everyone(app, explorer_client):
 
 def test_names_nobody_should_have_to_read_are_refused():
     bad = names.ANYWHERE[0]
-    for name in (bad, bad.upper(), f"Sir {bad} the Bold", " ".join(bad), bad.replace("i", "1")):
+    for name in (
+        bad,
+        bad.upper(),
+        f"Sir {bad} the Bold",
+        " ".join(bad),
+        bad.replace("i", "1"),
+        "Admin",
+        "Adm1n",
+        "Sup port",
+    ):
         assert not names.acceptable(name), name
-    for name in ("Rowan", "Scunthorpe", "Essex Ann", "Dickens", "Cassandra", "Zoë", "李雷", "Grape", "Assam"):
+    for name in (
+        "Rowan",
+        "Scunthorpe",
+        "Essex Ann",
+        "Dickens",
+        "Cassandra",
+        "Zoë",
+        "李雷",
+        "Grape",
+        "Assam",
+        "Modred",
+        "Staffa",
+    ):
         assert names.acceptable(name), name
     assert names.clean("  Ro\u200bwan   of\nFen ") == "Ro wan of Fen"
 
