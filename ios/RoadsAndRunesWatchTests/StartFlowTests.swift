@@ -109,6 +109,23 @@ final class StartFlowTests: XCTestCase {
         XCTAssertNil(older.idle)
     }
 
+    /// An End queued while the phone was away used to end whatever was under way when it arrived.
+    func testAnEndSaysWhichJourneyItIsFor() throws {
+        let store = RideStore()
+        let link = FakeLink()
+        let phone = PhoneSessionService(store: store, link: link)
+        XCTAssertNil(store.journeyId)
+        let journey = UUID()
+        phone.apply(PhoneSessionService.read(try WatchMessages.navigationUpdate(
+            WatchNavigationUpdate(state: .active, distanceMeters: 10, elapsedSeconds: 5, elevationGainMeters: 0, journeyId: journey))))
+        XCTAssertEqual(store.journeyId, journey)
+        link.isReachable = false
+        phone.send(command: .end, journeyId: store.journeyId)
+        let queued = try XCTUnwrap(link.queued.first)
+        XCTAssertEqual(try WatchMessages.command(from: queued), .end)
+        XCTAssertEqual(WatchMessages.journeyId(from: queued), journey)
+    }
+
     func testTheComplicationIsToldOnlyWhenSomethingChanged() throws {
         let suite = "rr.tests.watch-face.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

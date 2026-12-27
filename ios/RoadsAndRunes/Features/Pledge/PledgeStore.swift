@@ -96,6 +96,12 @@ final class PledgeStore {
         await refresh()
     }
 
+    /// The rider has signed out.
+    func forget() {
+        error = nil
+        set(PledgeState())
+    }
+
     private func set(_ new: PledgeState) {
         state = new
         // The home-screen widget shows today's pledge while it is to keep.

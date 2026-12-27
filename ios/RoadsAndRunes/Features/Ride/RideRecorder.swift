@@ -71,6 +71,8 @@ final class RideRecorder {
     @ObservationIgnored var liveActivity: RideActivityController = .shared
     /// "Still out? End ride or keep going." after a long stop (0.9.2, Core `IdleWatch`).
     private(set) var stillOutPrompt = false
+    /// The phone has no room left: what is being ridden may not be kept (0.16.0).
+    private(set) var storageFull = false
 
     // Dependencies
     private let api: any RoadsAndRunesAPI
@@ -110,6 +112,13 @@ final class RideRecorder {
     @ObservationIgnored private var lastHeartRate: Int?
     @ObservationIgnored private var startedAt = Date()
     @ObservationIgnored private var bikeId: UUID?
+    /// Whose ride it is, as it began: it is theirs even if they have signed out by the end.
+    @ObservationIgnored private var riderId: UUID?
+    /// The server's id for a ride picked up again, before the server has been asked about it.
+    @ObservationIgnored private var knownRideId: UUID?
+    /// The ride is on its way to being ended: a second End, from the Watch or a tap, does nothing.
+    @ObservationIgnored private var isFinishing = false
+    @ObservationIgnored private var turns = TurnAnnouncer()
     @ObservationIgnored private var knownCells: Set<String> = []
     @ObservationIgnored private var stillness = Stillness()
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -155,6 +164,7 @@ final class RideRecorder {
         location.onFix = { [weak self] fix in
             Task { @MainActor in self?.handle(fix: fix) }
         }
+        sync.onRideSent = { [weak self] id in self?.forgetFiles(of: id) }
         audio.onFinishedSpeaking = { [weak self] in
             guard let self else { return }
             self.announcer.finishedSpeaking(at: self.fixClockNow)
@@ -187,7 +197,9 @@ final class RideRecorder {
     static let freshStartSeconds: TimeInterval = 120
 
     private func begin(package: RoutePackage?, quest: Quest?, bikeId: UUID?, title: String?, activity: Activity, quarryId: UUID?) async {
-        guard !isActive else { return }
+        guard !isActive, !isFinishing else { return }
+        // A ride left unfinished is kept as it stood, not written over by this one.
+        setAsideUnfinished()
         self.quarryId = quarryId
         self.activity = activity == .unknown ? .ride : activity
         if let package { try? routePackages.save(package) }
@@ -199,6 +211,9 @@ final class RideRecorder {
         clientRideId = UUID()
         // The last journey's is not this one's: its points would go to the wrong ride.
         ride = nil
+        knownRideId = nil
+        riderId = session.user?.id
+        turns = TurnAnnouncer(activity: self.activity)
         startedAt = Date()
         course.reset()
         sequence = 0
@@ -221,6 +236,7 @@ final class RideRecorder {
         configureTrackers(for: package, start: location.lastFix?.coordinate ?? package?.route.path.first ?? package?.route.instructions.first?.coordinate)
         audio.start()
         if location.authorization != .always { location.requestAlways() }
+        if !location.isPrecise { location.requestPreciseForRide() }
         location.startTracking(mode: batteryMode)
         watch.configure(batteryMode: batteryMode)
         persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: nil, questId: self.quest?.id, routeId: package?.route.id, bikeId: bikeId, startedAt: startedAt, state: .active)
@@ -231,6 +247,8 @@ final class RideRecorder {
         analytics.track(.rideStarted, properties: ["questId": self.quest?.id.uuidString ?? "none", "roam": isRoaming ? "true" : "false"])
         if let package { analytics.track(.navigationStarted, properties: ["routeId": package.route.id.uuidString]) }
         sendWatchSummary()
+        // Which journey this is, so an End from the wrist ends the right one.
+        sendWatchUpdate(force: true)
         if watch.hasWatchApp { health.openWatchApp(for: activity) }
         persist(force: true)
         if package != nil { checkStartIsOnRoute() }
@@ -340,7 +358,9 @@ final class RideRecorder {
     /// Ends the journey now, or (`trimmedTo`, a roam left standing two hours) as it
     /// stood when it last moved: the fixes since are left off and the time stops there.
     func finish(trimmedTo lastMoved: Date? = nil) async {
-        guard isActive || state == .recovery else { return }
+        guard isActive || state == .recovery, !isFinishing else { return }
+        isFinishing = true
+        defer { isFinishing = false }
         cancelReroute()
         stopRerouteTicker()
         if state == .rerouting { _ = transition(to: .offRoute) }
@@ -372,8 +392,10 @@ final class RideRecorder {
         let create = serverRide()
         // The ride screen goes now, to a screen of what the phone itself knows, and
         // the upload follows: it used to sit frozen until the server had answered.
-        let rideId = ride?.id
+        let rideId = ride?.id ?? knownRideId
         let endedClientId = clientRideId
+        // On the phone's storage before anything else is let go of (0.16.0).
+        let kept = sync.keep(rideId: rideId, rideClientId: endedClientId, completion: completion, create: create, userId: riderId)
         sync.beginReckoning(PendingReckoning(
             rideId: rideId, clientRideId: endedClientId, title: quest?.title ?? title ?? LoreCopy.free(activity), endedAt: endedAt,
             distanceMeters: stats.distanceMeters, elapsedSeconds: elapsed, newTerritoryMeters: newTerritoryMeters,
@@ -388,12 +410,59 @@ final class RideRecorder {
         analytics.track(.navigationEnded, properties: ["distance": String(Int(stats.distanceMeters))])
         _ = transition(to: .completed)
         sendWatchUpdate(force: true)
-        cleanup()
+        cleanup(keepingFiles: !kept.isSafe)
         // Journey's end reaches the Watch when the summary does (`SyncService.onSummary`).
-        await sync.completeRide(rideId: rideId, rideClientId: endedClientId, completion: completion, create: create)
+        let sent = await sync.send(kept)
+        guard !kept.isSafe else { return }
+        if !sent { session.lastError = Self.storageFullMessage }
+    }
+
+    static let storageFullMessage = "Your phone's storage is full, so this journey isn't saved yet. Make some room, then open the app again."
+
+    /// The ride cut short on this phone, if there is one, put in the queue as it stood:
+    /// another is starting, or its rider is signing out, or somebody else has signed in.
+    /// It is sent as its own rider's, now or when they are back.
+    func setAsideUnfinished() {
+        guard !isActive, !isFinishing, let saved = recoverableRide ?? (try? activeRideStore.load()), saved.needsRecovery else { return }
+        liveActivity.end()
+        guard !alreadyKept(saved) else { return }
+        var package: RoutePackage?
+        if let routeId = saved.routeId { package = try? routePackages.load(routeId: routeId) }
+        let activity = saved.activity.flatMap(Activity.init(rawValue:)) ?? .ride
+        let tracker = saved.game.map { EncounterTracker(restoring: $0, activity: activity, indexing: cellIndexing, replaying: savedFixes(saved)) }
+        let stats = saved.stats
+        let owner = saved.userId ?? session.user?.id
+        let completion = RideComplete(
+            endedAt: max(saved.startedAt, saved.updatedAt), distanceMeters: stats.distanceMeters, durationSeconds: Int(stats.elapsedSeconds),
+            movingSeconds: Int(min(stats.movingSeconds, stats.elapsedSeconds)), elevationGainMeters: stats.elevationGainMeters, activeCalories: nil,
+            points: unconfirmedPoints(of: saved.clientRideId), cellsVisited: Array(Set(saved.pendingCells)), objectiveEvents: saved.pendingObjectiveEvents,
+            healthKitWorkoutId: nil, encounterEvents: tracker?.pendingEvents ?? []
+        )
+        let create = RideCreate(
+            clientRideId: saved.clientRideId, startedAt: saved.startedAt, questId: saved.questId ?? package?.quest?.id, bikeId: saved.bikeId, routeId: saved.routeId,
+            title: saved.title, activity: activity, quarryId: saved.game?.quarryId, localDate: PledgeWindow.dayString(saved.startedAt)
+        )
+        let kept = sync.keep(rideId: saved.rideId, rideClientId: saved.clientRideId, completion: completion, create: create, userId: owner)
+        recoverableRide = nil
+        if kept.isSafe { forgetFiles(of: saved.clientRideId) }
+        AppLog.navigation.info("ride_set_aside")
+    }
+
+    /// Ended while the phone had no room for it, and queued since: the queue has it whole.
+    private func alreadyKept(_ saved: ActiveRideState) -> Bool {
+        guard sync.holds(rideClientId: saved.clientRideId) else { return false }
+        if persistence.save() { forgetFiles(of: saved.clientRideId) }
+        return true
+    }
+
+    private func forgetFiles(of clientRideId: UUID) {
+        // Another ride may have begun since: only this one's snapshot goes.
+        if let saved = try? activeRideStore.load(), saved.clientRideId != clientRideId {} else { try? activeRideStore.clear() }
+        persistence.deleteActiveRide(clientRideId: clientRideId)
     }
 
     func discard() {
+        guard !isFinishing else { return }
         cancelReroute()
         stopRerouteTicker()
         location.stop()
@@ -403,9 +472,10 @@ final class RideRecorder {
         cleanup()
     }
 
-    private func cleanup() {
-        try? activeRideStore.clear()
-        persistence.deleteActiveRide(clientRideId: clientRideId)
+    private func cleanup(keepingFiles: Bool = false) {
+        if !keepingFiles { forgetFiles(of: clientRideId) }
+        storageFull = false
+        knownRideId = nil
         isActive = false
         package = nil
         nearbyStop = nil
@@ -495,6 +565,8 @@ final class RideRecorder {
             progressTracker = tracker
             progress = update
             handleOffRoute(update, from: enriched.coordinate, at: enriched.timestamp)
+            // A turn is heard before it is needed, and only while the route is being followed.
+            if state == .active, let turn = turns.update(progress: update) { emit(turn, at: enriched.timestamp) }
             for event in milestones?.update(progress: update) ?? [] { emit(event, at: enriched.timestamp) }
         }
         if var tracker = objectiveTracker {
@@ -797,6 +869,9 @@ final class RideRecorder {
         if audio.mode == .voice {
             announcer.offer(event, units: units, at: now)
             sayNext()
+        } else if UIAccessibility.isVoiceOverRunning, let line = event.pill(units: units) ?? event.spoken(units: units) {
+            // Read out to somebody who cannot see the screen say it.
+            UIAccessibility.post(notification: .announcement, argument: line)
         }
         if let line = event.pill(units: units) { show(notice: line) }
     }
@@ -918,11 +993,11 @@ final class RideRecorder {
     /// The Watch's line: a name and how far; its health is not put into numbers.
     private var encounterLine: String? {
         guard let encounter else { return nil }
-        let distance = Int(encounter.distanceMeters.rounded())
+        let distance = UnitFormatter(units: units).distance(meters: encounter.distanceMeters)
         if encounter.hold == nil, let progress = encounter.progress, let method = encounter.method {
-            return "\(encounter.object.name) · \(distance) m · \(LoreCopy.effort(method)) \(Int(progress * 100))%"
+            return "\(encounter.object.name) · \(distance) · \(LoreCopy.effort(method)) \(Int(progress * 100))%"
         }
-        return "\(encounter.object.name) · \(distance) m"
+        return "\(encounter.object.name) · \(distance)"
     }
 
     func record(heartRate bpm: Int) {
@@ -1133,6 +1208,7 @@ final class RideRecorder {
         _ = transition(to: .active)
         AppLog.navigation.info("rerouted \(Int(route.distanceMeters), privacy: .public) m")
         milestones?.retarget(route: route)
+        turns.reset()
         emit(.rerouted, at: lastFix?.timestamp ?? Date())
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         recentReroute = true
@@ -1189,8 +1265,10 @@ final class RideRecorder {
         )
     }
 
-    private func unconfirmedPoints() -> [RidePoint] {
-        persistence.points(rideClientId: clientRideId, onlyPending: true).map {
+    private func unconfirmedPoints() -> [RidePoint] { unconfirmedPoints(of: clientRideId) }
+
+    private func unconfirmedPoints(of rideClientId: UUID) -> [RidePoint] {
+        persistence.points(rideClientId: rideClientId, onlyPending: true).map {
             RidePoint(latitude: $0.latitude, longitude: $0.longitude, timestamp: $0.timestamp, altitudeMeters: $0.altitude, horizontalAccuracyMeters: $0.horizontalAccuracy, speedMps: $0.speed.flatMap { $0 >= 0 ? $0 : nil }, heartRateBpm: $0.heartRate)
         }
     }
@@ -1313,7 +1391,8 @@ final class RideRecorder {
             goneMarkIds: watchGoneMarkIds,
             districtName: watchDistrictName(),
             stillOut: stillOutPrompt ? true : nil,
-            phoneSavesWorkout: health.savesWorkout ? true : nil
+            phoneSavesWorkout: health.savesWorkout ? true : nil,
+            journeyId: clientRideId
         )
         watch.send(update: update, force: force)
         // The lock screen, throttled by the controller; the last update (completed or cancelled) ends it.
@@ -1367,30 +1446,43 @@ final class RideRecorder {
             lastFix: lastFix, lastSegmentIndex: progress?.nearestSegmentIndex ?? 0, title: title, activity: activity.rawValue,
             game: encounterTracker?.gameState(quarryId: quarryId, fights: fightSetup),
             roam: isRoaming ? true : nil,
-            newTerritoryMeters: newTerritoryMeters
+            newTerritoryMeters: newTerritoryMeters,
+            userId: riderId
         )
-        try? activeRideStore.save(snapshot)
-        persistence.save()
+        let written = (try? activeRideStore.save(snapshot)) != nil
+        let full = !persistence.save() || !written
+        if full != storageFull { storageFull = full }
+    }
+
+    /// An End from the Watch, for the journey it was pressed on. One pressed while the
+    /// phone was away can arrive when another journey is under way: that one goes on.
+    func end(journey: UUID?) async {
+        guard journey == nil || journey == clientRideId else {
+            AppLog.watch.notice("watch_end_for_another_journey")
+            sendWatchUpdate(force: true)
+            return
+        }
+        await finish()
     }
 
     func recoverIfNeeded() {
-        guard !isActive, let saved = try? activeRideStore.load(), saved.needsRecovery else { return }
+        guard !isActive, !isFinishing, let rider = session.user?.id, let saved = try? activeRideStore.load(), saved.needsRecovery else { return }
+        guard !alreadyKept(saved) else { return }
+        // Somebody else's, who has signed out since: it waits for them in the queue.
+        if let owner = saved.userId, owner != rider { return setAsideUnfinished() }
+        guard recoverableRide == nil else { return }
         recoverableRide = saved
         analytics.track(.navigationCrashed, properties: ["clientRideId": saved.clientRideId.uuidString])
     }
 
     func resumeRecovered() async {
-        guard let saved = recoverableRide else { return }
-        recoverableRide = nil
-        clientRideId = saved.clientRideId
-        startedAt = saved.startedAt
-        bikeId = saved.bikeId
-        title = saved.title
-        activity = saved.activity.flatMap(Activity.init(rawValue:)) ?? .ride
+        guard let saved = recoverableRide, !isActive, !isFinishing else { return }
+        take(saved)
+        completedObjectiveIDs = Set(saved.completedObjectiveIDs)
+        turns = TurnAnnouncer(activity: activity)
         statistics = RideStatistics(resuming: saved.stats)
         stats = statistics.snapshot
         newTerritoryMeters = saved.newTerritoryMeters ?? 0
-        completedObjectiveIDs = Set(saved.completedObjectiveIDs)
         pendingObjectiveEvents = saved.pendingObjectiveEvents
         sequence = persistence.pointCount(rideClientId: clientRideId)
         machine = NavigationStateMachine(state: .recovery)
@@ -1417,27 +1509,53 @@ final class RideRecorder {
             roamWorldLoaded = saved.game != nil
             roamRefresher = RoamRefresher()
         }
-        if let rideId = saved.rideId, let serverRide = try? await api.ride(id: rideId) { ride = serverRide }
+        // Recording first, the server after (0.16.0): with no signal the ride used to wait
+        // here for an answer while its rider rode on.
+        if !location.isPrecise { location.requestPreciseForRide() }
         location.startTracking(mode: batteryMode)
-        health.beginWorkout(startDate: Date(), activity: activity)
         transition(to: .active)
         isActive = true
         // Standing still counts from the next fix after a crash (0.9.2).
         startIdleWatch(from: nil)
+        health.beginWorkout(startDate: saved.startedAt, activity: activity, missing: saved.updatedAt < Date() ? DateInterval(start: max(saved.startedAt, saved.updatedAt), end: Date()) : nil)
+        for fix in savedFixes(saved) { health.record(fix: fix) }
         sendWatchSummary()
+        sendWatchUpdate(force: true)
         if watch.hasWatchApp { health.openWatchApp(for: activity) }
+        persist(force: true)
+        let journey = clientRideId
+        opening = Task { [weak self] in
+            guard let self else { return }
+            if let rideId = saved.rideId, let known = try? await api.ride(id: rideId), journey == clientRideId, isActive, ride == nil { ride = known }
+            guard journey == clientRideId, isActive else { return }
+            await ensureServerRide()
+        }
     }
 
-    func finishRecovered() async {
-        guard let saved = recoverableRide else { return }
+    /// What a ride cut short said of itself, whichever way it goes on.
+    private func take(_ saved: ActiveRideState) {
         recoverableRide = nil
         clientRideId = saved.clientRideId
         startedAt = saved.startedAt
         bikeId = saved.bikeId
         title = saved.title
         activity = saved.activity.flatMap(Activity.init(rawValue:)) ?? .ride
+        riderId = saved.userId ?? session.user?.id
         ride = nil
-        if let rideId = saved.rideId { ride = try? await api.ride(id: rideId) }
+        knownRideId = saved.rideId
+    }
+
+    private func savedFixes(_ saved: ActiveRideState) -> [LocationFix] {
+        persistence.points(rideClientId: saved.clientRideId).map {
+            LocationFix(coordinate: Coordinate(latitude: $0.latitude, longitude: $0.longitude), timestamp: $0.timestamp, altitude: $0.altitude,
+                        horizontalAccuracy: $0.horizontalAccuracy, speed: $0.speed, heartRate: $0.heartRate)
+        }
+    }
+
+    func finishRecovered() async {
+        guard let saved = recoverableRide, !isActive, !isFinishing else { return }
+        take(saved)
+        completedObjectiveIDs = Set(saved.completedObjectiveIDs)
         statistics = RideStatistics(resuming: saved.stats)
         stats = statistics.snapshot
         newTerritoryMeters = saved.newTerritoryMeters ?? 0
@@ -1461,11 +1579,7 @@ final class RideRecorder {
     /// snapshot from before 0.7.2 has none, and the ride goes on without it.
     private func restoreGameLayer(_ saved: ActiveRideState) {
         guard let game = saved.game else { return }
-        let fixes = persistence.points(rideClientId: saved.clientRideId).map {
-            LocationFix(coordinate: Coordinate(latitude: $0.latitude, longitude: $0.longitude), timestamp: $0.timestamp, altitude: $0.altitude,
-                        horizontalAccuracy: $0.horizontalAccuracy, speed: $0.speed, heartRate: $0.heartRate)
-        }
-        let tracker = EncounterTracker(restoring: game, activity: activity, indexing: cellIndexing, replaying: fixes)
+        let tracker = EncounterTracker(restoring: game, activity: activity, indexing: cellIndexing, replaying: savedFixes(saved))
         encounterTracker = tracker
         fightSetup = game.fights
         quarryId = game.quarryId

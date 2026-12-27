@@ -120,6 +120,8 @@ targets:
         NSLocationWhenInUseUsageDescription: Roads & Runes shows your position on the world map and the quests around you.
         NSLocationAlwaysAndWhenInUseUsageDescription: During a ride, Roads & Runes records your route in the background so the map clears and objectives complete even when your phone is locked.
         NSLocationAlwaysUsageDescription: During a ride, Roads & Runes records your route in the background so the map clears and objectives complete even when your phone is locked.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          RecordRide: Your ride is recorded from where you are. Without your precise place there is no route to keep.
         NSHealthShareUsageDescription: Read heart rate during your rides, runs and walks to show it on your Watch and in your journal.
         NSHealthUpdateUsageDescription: Save your rides, runs and walks as workouts in Health.
         NSMotionUsageDescription: Motion data improves distance accuracy when GPS is weak.

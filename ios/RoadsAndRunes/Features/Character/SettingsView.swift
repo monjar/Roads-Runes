@@ -19,17 +19,22 @@ struct SettingsView: View {
     @State private var confirmingDeletion = false
     @State private var deleting = false
     @State private var deletionError: String?
+    @State private var confirmingSignOut = false
+    @State private var signingOut = false
+    @State private var settingsError: String?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 PageTitle(title: "Settings")
                 choices
+                if let settingsError { ErrorLine(text: settingsError) }
                 reminders
                 if SkinStore.isOffered { SkinSection() }
                 more
-                Button("Sign out") { Task { await container.session.signOut() } }
+                Button { confirmingSignOut = true } label: { Text(signingOut ? "Signing out…" : "Sign out").frame(maxWidth: .infinity) }
                     .buttonStyle(.secondaryWide)
+                    .disabled(signingOut || container.rideRecorder.isActive)
                     .accessibilityIdentifier("settings.signOut")
                 Button { confirmingDeletion = true } label: { Text(deleting ? "Deleting…" : "Delete my account").frame(maxWidth: .infinity) }
                     .buttonStyle(.quiet)
@@ -50,7 +55,14 @@ struct SettingsView: View {
         .onChange(of: settings) { old, new in
             guard new != container.session.settings else { return }
             container.mapPreferences.apply(settings: new)
-            Task { await container.session.update(settings: new) }
+            Task {
+                settingsError = nil
+                guard await !container.session.update(settings: new), settings == new else { return }
+                // Not kept: the page goes back to what is, and says so.
+                settingsError = "That wasn't saved. Check your signal, then try again."
+                settings = container.session.settings
+                container.mapPreferences.apply(settings: settings)
+            }
         }
         .sheet(isPresented: $changingClass) { ClassChangeSheet() }
         .fullScreenCover(isPresented: $showingHowToPlay) { PrologueView(finish: "Close") { showingHowToPlay = false } }
@@ -66,6 +78,18 @@ struct SettingsView: View {
         } message: {
             Text("Your character, quests, XP and coins will be deleted. Your journeys stay in the Journal.")
         }
+        .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) {
+                signingOut = true
+                Task {
+                    await container.signOut()
+                    signingOut = false
+                }
+            }
+            Button("Stay signed in", role: .cancel) {}
+        } message: {
+            Text(Self.signOutMessage(unsent: container.sync.unsentRides))
+        }
         .confirmationDialog("Delete your account?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
             Button("Delete my account", role: .destructive) {
                 deleting = true
@@ -79,6 +103,14 @@ struct SettingsView: View {
         } message: {
             Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there, and so do journeys sent to Strava.")
         }
+    }
+
+    /// What signing out does to rides the server does not have yet.
+    static func signOutMessage(unsent: Int) -> String {
+        guard unsent > 0 else { return "Your character and journeys are kept for when you sign in again." }
+        let journeys = unsent == 1 ? "One journey hasn't" : "\(RewardCopy.spelled(unsent).capitalized) journeys haven't"
+        let them = unsent == 1 ? "It stays" : "They stay"
+        return "\(journeys) been sent yet. \(them) on this phone until you sign in here again."
     }
 
     private var choices: some View {

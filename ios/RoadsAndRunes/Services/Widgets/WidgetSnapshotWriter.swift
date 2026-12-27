@@ -99,6 +99,15 @@ final class WidgetSnapshotWriter {
         save(snapshot)
     }
 
+    /// The rider has signed out: the week and the Codex counted here were theirs.
+    func forget() {
+        weekNotice = nil
+        codex = nil
+        fetchedAt = nil
+        pledge = nil
+        clear()
+    }
+
     func clear() {
         guard lastWritten != nil || WidgetSnapshot.read(from: defaults) != nil else { return }
         WidgetSnapshot.clear(in: defaults)

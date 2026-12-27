@@ -55,8 +55,10 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
 
     // MARK: - Outbound
 
-    func send(command: WatchCommand) {
-        guard let message = try? WatchMessages.command(command) else { return }
+    /// `journeyId` is the journey on the wrist when it was pressed: one queued while the
+    /// phone was away must not end the next.
+    func send(command: WatchCommand, journeyId: UUID? = nil) {
+        guard let message = try? WatchMessages.command(command, journeyId: journeyId) else { return }
         deliver(message, urgent: true)
     }
 

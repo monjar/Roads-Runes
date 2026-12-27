@@ -124,6 +124,7 @@ final class RideAnywhereAppTests: XCTestCase {
 
         // The app is gone; a fresh one finds the roam and resumes it.
         let fresh = AppContainer(api: MockAPI(), inMemory: true)
+        await fresh.session.bootstrap()
         try fresh.activeRideStore.save(saved)
         fresh.rideRecorder.recoverIfNeeded()
         XCTAssertEqual(fresh.rideRecorder.recoverableRide?.isRoam, true)

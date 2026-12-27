@@ -7,7 +7,8 @@ import WatchConnectivity
 /// once, throttled navigation updates, objective events, Journey's end and Next
 /// up; receives pause/resume/end commands, heart-rate samples and start requests.
 final class WatchSessionService: NSObject, WCSessionDelegate {
-    var onCommand: ((WatchCommand) -> Void)?
+    /// A command, and the journey it was pressed for (nil from an older Watch).
+    var onCommand: ((WatchCommand, UUID?) -> Void)?
     var onHeartRate: ((Int) -> Void)?
     /// A journey asked for on the wrist (0.7.3): plan it, start it without a tap,
     /// and say whether it started. Nil until the app wires its quick start; a
@@ -175,7 +176,8 @@ final class WatchSessionService: NSObject, WCSessionDelegate {
         switch kind {
         case .command:
             if let command = try? WatchMessages.command(from: message) {
-                DispatchQueue.main.async { self.onCommand?(command) }
+                let journeyId = WatchMessages.journeyId(from: message)
+                DispatchQueue.main.async { self.onCommand?(command, journeyId) }
             }
         case .heartRate:
             if let sample = try? WatchMessages.heartRate(from: message) {

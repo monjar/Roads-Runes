@@ -30,6 +30,12 @@ final class SessionStore {
     /// From creating a character until the rider has set up a bike and answered
     /// the location prompt (spec §96 steps 4–5); the tabs wait until then.
     private(set) var isOnboarding = false
+    /// The server is being asked who this is: the buttons wait, and say so.
+    private(set) var isSigningIn = false
+    /// Called each time somebody signs in, after their character is known.
+    @ObservationIgnored var onSignedIn: (() async -> Void)?
+    /// This character replaces one: its rider's settings are their own already.
+    private var startedOver = false
 
     private let api: any RoadsAndRunesAPI
     private let memory: SessionMemory
@@ -76,14 +82,33 @@ final class SessionStore {
         return activity == .unknown ? .ride : activity
     }
 
-    func setDefaultActivity(_ activity: Activity) async {
+    @discardableResult
+    func setDefaultActivity(_ activity: Activity) async -> Bool {
         var profile = (try? await api.riderProfile()) ?? riderProfile ?? RiderProfile()
         profile.defaultActivity = activity
         do {
             riderProfile = try await api.updateRiderProfile(profile)
+            lastError = nil
             remember()
+            return true
         } catch {
             lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// How far a usual ride goes, in kilometres: what the first quests are measured against (0.16.0).
+    func setUsualDistance(km: Double) async -> Bool {
+        var profile = (try? await api.riderProfile()) ?? riderProfile ?? RiderProfile()
+        profile.comfortableDistanceKm = km
+        do {
+            riderProfile = try await api.updateRiderProfile(profile)
+            lastError = nil
+            remember()
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
         }
     }
 
@@ -140,6 +165,7 @@ final class SessionStore {
     func signInWithApple(result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
+            // Closing Apple's sheet is an answer, not a fault.
             lastError = Self.appleSignInMessage(for: error)
         case .success(let authorization):
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
@@ -156,13 +182,11 @@ final class SessionStore {
 
     /// ASAuthorizationError reads as "The operation couldn't be completed. (…error 1000.)";
     /// say what actually happened instead.
-    private static func appleSignInMessage(for error: Error) -> String? {
-        guard let authError = error as? ASAuthorizationError else { return error.localizedDescription }
-        switch authError.code {
+    static func appleSignInMessage(for error: Error) -> String? {
+        switch (error as? ASAuthorizationError)?.code {
         case .canceled: return nil
-        case .notHandled, .unknown, .failed:
-            return "Sign in with Apple is unavailable in this build. Use Developer sign in, or install a build signed by a paid Apple developer account."
-        default: return error.localizedDescription
+        default:
+            return "Sign in with Apple didn't work. Check you're signed in to your Apple Account in Settings, then try again."
         }
     }
 
@@ -171,11 +195,16 @@ final class SessionStore {
     }
 
     private func complete(sign: () async throws -> TokenResponse) async {
+        guard !isSigningIn else { return }
+        isSigningIn = true
+        defer { isSigningIn = false }
+        lastError = nil
         do {
             let response = try await sign()
             user = response.user
             config = (try? await api.config()) ?? config
             await refreshCharacter()
+            await onSignedIn?()
         } catch {
             lastError = error.localizedDescription
         }
@@ -184,10 +213,12 @@ final class SessionStore {
     func createCharacter(name: String, characterClass: CharacterClass) async -> Bool {
         do {
             character = try await api.createCharacter(CharacterCreate(name: name, characterClass: characterClass))
+            lastError = nil
             user = (try? await api.me()) ?? user
             isOnboarding = true
             state = .ready
             remember()
+            await followRegion()
             return true
         } catch {
             lastError = error.localizedDescription
@@ -195,16 +226,43 @@ final class SessionStore {
         }
     }
 
+    /// Miles where the phone's region measures roads in miles, for a rider who has never chosen.
+    static func units(for system: Locale.MeasurementSystem) -> Units {
+        system == .metric ? .metric : .imperial
+    }
+
+    /// A new rider: an account made in the last day, whose first character this is.
+    static func isNewRider(_ user: User, startedOver: Bool, now: Date = Date()) -> Bool {
+        !startedOver && now.timeIntervalSince(user.createdAt) < 86_400
+    }
+
+    private func followRegion(system: Locale.MeasurementSystem = Locale.current.measurementSystem) async {
+        guard let user, Self.isNewRider(user, startedOver: startedOver) else { return }
+        let regional = Self.units(for: system)
+        guard regional != units else { return }
+        var settings = settings
+        settings.units = regional
+        // Not worth stopping anybody for: Settings has it.
+        guard let changed = try? await api.updateMe(UserUpdate(settings: settings)) else { return }
+        self.user = changed
+        remember()
+    }
+
     func finishOnboarding() {
         isOnboarding = false
     }
 
-    func update(settings: UserSettings) async {
+    /// False, and `lastError` says why, when the server did not take them.
+    @discardableResult
+    func update(settings: UserSettings) async -> Bool {
         do {
             user = try await api.updateMe(UserUpdate(settings: settings))
+            lastError = nil
             remember()
+            return true
         } catch {
             lastError = error.localizedDescription
+            return false
         }
     }
 
@@ -254,6 +312,7 @@ final class SessionStore {
             inventory = nil
             user = (try? await api.me()) ?? user
             isOnboarding = false
+            startedOver = true
             state = .needsCharacter
             memory.clear()
             return true
@@ -289,6 +348,7 @@ final class SessionStore {
         levelRewardsToShow = []
         isOnboarding = false
         isRemembered = false
+        startedOver = false
         state = .signedOut
     }
 }

@@ -74,6 +74,7 @@ final class WatchContainer {
     private static let journeyExpectedWithin = 120
 
     func send(_ command: WatchCommand) {
+        let journeyId = store.journeyId
         switch command {
         case .pause:
             store.markPaused(true)
@@ -84,7 +85,7 @@ final class WatchContainer {
         case .keepGoing:
             store.answerStillOut()
         }
-        phone.send(command: command)
+        phone.send(command: command, journeyId: journeyId)
     }
 
     /// A journey asked for from Next up (0.7.3): "Planning…" until the ride comes,

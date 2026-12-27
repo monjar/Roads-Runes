@@ -94,6 +94,7 @@ final class RideRecorderTests: XCTestCase {
         saved.completedObjectiveIDs = [done]
 
         let fresh = AppContainer(api: MockAPI(), inMemory: true)
+        await fresh.session.bootstrap()
         try fresh.activeRideStore.save(saved)
         try fresh.routePackages.save(package)
         fresh.rideRecorder.recoverIfNeeded()

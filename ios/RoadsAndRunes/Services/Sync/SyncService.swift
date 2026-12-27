@@ -3,6 +3,7 @@ import Network
 import Observation
 import RoadsAndRunesCore
 import SwiftData
+import UIKit
 
 /// A ride that has ended and whose summary has not arrived yet: what the phone
 /// itself knows about it, to show while the server counts, and enough to ask for
@@ -29,7 +30,7 @@ struct PendingReckoning: Codable, Hashable {
 final class SyncService {
     enum Kind: String { case points, cells, questProgress, rideComplete }
 
-    private struct Envelope: Codable {
+    fileprivate struct Envelope: Codable {
         var rideId: UUID?
         var questId: UUID?
         var points: [RidePoint]?
@@ -46,12 +47,17 @@ final class SyncService {
     private static let pointsWithCompletion = 4000
 
     /// The end of a ride on its way now: stored already, so the replay leaves it alone.
-    private var sending: PersistentIdentifier?
+    private var sending: UUID?
+    /// Tries again on its own while something waits, less often each time it fails.
+    private var retryTask: Task<Void, Never>?
+    private var retries = 0
 
     var latestSummary: AdventureSummary?
     /// Called once for each summary that arrives, however late (the app reopened
     /// offline, the phone was locked): the Watch's Journey's end hangs off it.
     @ObservationIgnored var onSummary: ((AdventureSummary) -> Void)?
+    /// Called with a ride's own id once the server has all of it: nothing kept of it is needed.
+    @ObservationIgnored var onRideSent: ((UUID) -> Void)?
     /// The ride just ended, until its summary comes. Kept on disk: ending a ride
     /// used to drop the rider on the tabs with nothing, and a summary that arrived
     /// after the app was closed was never seen at all.
@@ -125,8 +131,21 @@ final class SyncService {
     /// Ends the ride on the server. Whatever of it is still queued goes with it, so the
     /// journey is counted whole; `create` makes the ride first if the server never had it.
     func completeRide(rideId: UUID?, rideClientId: UUID, completion: RideComplete, create: RideCreate? = nil) async {
+        await send(keep(rideId: rideId, rideClientId: rideClientId, completion: completion, create: create, userId: session.user?.id))
+    }
+
+    /// The end of a ride on this phone, and whether it is on the phone's storage or only in memory.
+    struct KeptRide {
+        fileprivate var upload: PendingUpload
+        fileprivate var envelope: Envelope
+        var isSafe: Bool
+    }
+
+    /// Queues the end of a ride before anything else is let go of (0.16.0). Nothing here
+    /// waits: the caller may clear its own copy once this says the ride `isSafe`.
+    func keep(rideId: UUID?, rideClientId: UUID, completion: RideComplete, create: RideCreate? = nil, userId: UUID?) -> KeptRide {
         var whole = completion
-        let queued = persistence.pendingUploads().filter { $0.rideClientId == rideClientId }
+        let queued = persistence.pendingUploads(for: userId).filter { $0.rideClientId == rideClientId }
         var folded: [PendingUpload] = []
         for upload in queued {
             guard let envelope = try? JSONCoding.decode(Envelope.self, from: upload.payload) else { continue }
@@ -143,37 +162,69 @@ final class SyncService {
             whole.points = whole.points.filter { $0.timestamp <= completion.endedAt && seen.insert($0.timestamp).inserted }.sorted { $0.timestamp < $1.timestamp }
             whole.cellsVisited = Array(Set(whole.cellsVisited))
         }
-        // Kept before it is sent: the ride screen's own copy is already gone, and the
-        // server can take seconds to wake. The app may be closed in those seconds.
+        // Kept before it is sent: the server can take seconds to wake, and the app may be
+        // closed in those seconds.
         let envelope = Envelope(rideId: rideId, completion: whole, create: create)
-        guard let payload = try? JSONCoding.encode(envelope) else {
-            await perform(kind: .rideComplete, rideClientId: rideClientId, envelope: envelope)
-            return
-        }
-        let kept = persistence.enqueue(kind: Kind.rideComplete.rawValue, rideClientId: rideClientId, payload: payload)
-        folded.forEach(persistence.remove)
-        sending = kept.persistentModelID
-        do {
-            try await send(kind: .rideComplete, envelope: envelope, rideClientId: rideClientId)
-            persistence.remove(kept)
-        } catch {
-            AppLog.sync.warning("upload_deferred kind=rideComplete error=\(error.localizedDescription, privacy: .public)")
+        // Every field of it is plain numbers, dates and text: there is nothing in it that cannot be written.
+        let payload = (try? JSONCoding.encode(envelope)) ?? Data()
+        let kept = persistence.enqueue(kind: Kind.rideComplete.rawValue, rideClientId: rideClientId, payload: payload, userId: userId)
+        let safe = !payload.isEmpty && persistence.save()
+        if safe { folded.forEach(persistence.remove) }
+        recount()
+        return KeptRide(upload: kept, envelope: envelope, isSafe: safe)
+    }
+
+    /// Sends a kept ride now, going on for as long as iOS allows if the phone is locked.
+    /// True when the server has it; otherwise it stays queued.
+    @discardableResult
+    func send(_ kept: KeptRide) async -> Bool {
+        // It is somebody else's who has signed out: it waits for them.
+        if let owner = kept.upload.userId, owner != session.user?.id { return false }
+        sending = kept.upload.id
+        let sent = await BackgroundWork.run("ride-upload") {
+            do {
+                try await self.send(kind: .rideComplete, envelope: kept.envelope, rideClientId: kept.upload.rideClientId)
+                self.persistence.remove(kept.upload)
+                return true
+            } catch {
+                AppLog.sync.warning("upload_deferred kind=rideComplete error=\(error.localizedDescription, privacy: .public)")
+                return false
+            }
         }
         sending = nil
-        pendingCount = persistence.pendingUploads().count
+        recount()
+        if !sent { scheduleRetry() }
+        return sent
+    }
+
+    private func recount() {
+        pendingCount = persistence.pendingUploads(for: session.user?.id).count
+    }
+
+    /// The end of this ride is queued here already.
+    func holds(rideClientId: UUID) -> Bool {
+        persistence.pendingUploads().contains { $0.kind == Kind.rideComplete.rawValue && $0.rideClientId == rideClientId }
+    }
+
+    /// Whole rides this rider has ended that the server does not have yet.
+    var unsentRides: Int {
+        persistence.pendingUploads(for: session.user?.id).filter { $0.kind == Kind.rideComplete.rawValue }.count
     }
 
     @discardableResult
     private func perform(kind: Kind, rideClientId: UUID, envelope: Envelope) async -> Bool {
+        // Whoever rode it, even if they have signed out by the time it fails.
+        let owner = session.user?.id
         do {
             try await send(kind: kind, envelope: envelope, rideClientId: rideClientId)
             return true
         } catch {
             AppLog.sync.warning("upload_deferred kind=\(kind.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
             if let data = try? JSONCoding.encode(envelope) {
-                persistence.enqueue(kind: kind.rawValue, rideClientId: rideClientId, payload: data)
-                pendingCount = persistence.pendingUploads().count
+                persistence.enqueue(kind: kind.rawValue, rideClientId: rideClientId, payload: data, userId: owner)
+                recount()
             }
+            scheduleRetry()
             return false
         }
     }
@@ -198,6 +249,7 @@ final class SyncService {
                 completion.points.removeFirst(batch.count)
             }
             _ = try await api.completeRide(id: rideId, completion)
+            if let rideClientId { onRideSent?(rideClientId) }
             analytics.track(.rideCompleted, properties: ["rideId": rideId.uuidString])
             if pending != nil, pending?.rideId == nil {
                 pending?.rideId = rideId
@@ -228,11 +280,24 @@ final class SyncService {
         return kind != .rideComplete || (error as? APIError)?.isNotFound == true
     }
 
+    /// Sends whatever waits for the rider signed in, and only theirs.
     func resumePendingUploads() async {
         guard !replaying else { return }
         replaying = true
         defer { replaying = false }
-        for upload in persistence.pendingUploads() where upload.persistentModelID != sending {
+        retryTask?.cancel()
+        retryTask = nil
+        let rider = session.user?.id
+        if let rider { persistence.claimUnnamedUploads(for: rider) }
+        await BackgroundWork.run("ride-uploads") { await self.replay(for: rider) }
+        recount()
+        if persistence.pendingUploads(for: rider).isEmpty { retries = 0 } else { scheduleRetry() }
+    }
+
+    private func replay(for rider: UUID?) async {
+        for upload in persistence.pendingUploads(for: rider) where upload.id != sending {
+            // Signed out, or somebody else signed in, while the last one was on its way.
+            guard session.user?.id == rider else { return }
             guard let kind = Kind(rawValue: upload.kind), let envelope = try? JSONCoding.decode(Envelope.self, from: upload.payload) else {
                 persistence.remove(upload)
                 continue
@@ -240,7 +305,10 @@ final class SyncService {
             do {
                 try await send(kind: kind, envelope: envelope, rideClientId: upload.rideClientId)
                 persistence.remove(upload)
+                retries = 0
             } catch {
+                // Not signed in any more: nothing is wrong with the ride.
+                if let apiError = error as? APIError, case .unauthenticated = apiError { return }
                 upload.attempts += 1
                 upload.lastError = error.localizedDescription
                 persistence.save()
@@ -248,10 +316,29 @@ final class SyncService {
                     AppLog.sync.error("upload_dropped kind=\(kind.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
                     persistence.remove(upload)
                 }
-                if let apiError = error as? APIError, case .network = apiError { break }  // still offline; try later
+                if let apiError = error as? APIError, case .network = apiError { return }  // still offline; try later
             }
         }
-        pendingCount = persistence.pendingUploads().count
+    }
+
+    /// Fifteen seconds, then twice as long each time, up to a quarter of an hour.
+    static func retryDelay(after failures: Int) -> TimeInterval {
+        min(900, 15 * pow(2, Double(min(max(0, failures), 10))))
+    }
+
+    /// Whether another try is on the clock.
+    var isRetrying: Bool { retryTask != nil }
+
+    private func scheduleRetry() {
+        guard retryTask == nil, session.user != nil else { return }
+        let delay = Self.retryDelay(after: retries)
+        retries += 1
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.retryTask = nil
+            await self.resumePendingUploads()
+        }
     }
 
     // MARK: Summary polling (spec §40)
@@ -262,7 +349,10 @@ final class SyncService {
         pollTimedOut = false
         defer { isPolling = false }
         var lastFailure: String?
+        let rider = session.user?.id
         for _ in 0..<maxAttempts {
+            // Signed out while it was being counted: the summary is theirs, not the next rider's.
+            guard session.user?.id == rider else { return }
             do {
                 if let summary = try await api.rideSummary(id: rideId) {
                     latestSummary = summary
@@ -316,8 +406,16 @@ final class SyncService {
     }
 
     /// The account is gone: so is everything still waiting to be sent to it.
-    func forgetAll() {
-        persistence.removeAll()
+    func forgetAll(of userId: UUID?) {
+        persistence.removeAll(for: userId)
+        signedOut()
+    }
+
+    /// The rider has signed out. What they have not sent waits, with their name on it.
+    func signedOut() {
+        retryTask?.cancel()
+        retryTask = nil
+        retries = 0
         pendingCount = 0
         dismissReckoning()
     }
@@ -332,5 +430,24 @@ final class SyncService {
         guard let pendingURL, let pending, let data = try? JSONCoding.encode(pending) else { return }
         try? FileManager.default.createDirectory(at: pendingURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: pendingURL, options: .atomic)
+    }
+}
+
+/// Asks iOS for the time to finish something the rider would miss, with the phone locked
+/// or the app left behind.
+@MainActor
+enum BackgroundWork {
+    @discardableResult
+    static func run<T>(_ name: String, _ work: () async -> T) async -> T {
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        func end() {
+            guard task != .invalid else { return }
+            app.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = app.beginBackgroundTask(withName: name) { end() }
+        defer { end() }
+        return await work()
     }
 }

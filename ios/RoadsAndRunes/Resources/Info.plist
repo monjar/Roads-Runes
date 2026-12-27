@@ -68,6 +68,11 @@
 	<string>During a ride, Roads &amp; Runes records your route in the background so the map clears and objectives complete even when your phone is locked.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>During a ride, Roads &amp; Runes records your route in the background so the map clears and objectives complete even when your phone is locked.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>RecordRide</key>
+		<string>Your ride is recorded from where you are. Without your precise place there is no route to keep.</string>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Roads &amp; Runes shows your position on the world map and the quests around you.</string>
 	<key>NSMotionUsageDescription</key>

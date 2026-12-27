@@ -30,6 +30,8 @@ public enum RideEvent: Hashable, Sendable {
     case hillTop
     case offRoute
     case rerouted
+    /// A turn of the route (0.16.0): `meters` as it comes up, nil once it is here.
+    case turn(InstructionSign, meters: Double?)
 }
 
 public enum RideMilestone: String, Hashable, Sendable {
@@ -73,12 +75,21 @@ extension RideEvent {
         case .hillTop: return .milestone
         case .offRoute: return .offRoute
         case .rerouted: return .rerouted
+        case .turn(let sign, _):
+            switch TurnCueTracker.side(of: sign) {
+            case .left: return .turnLeft
+            case .right: return .turnRight
+            case .other: return .turnOther
+            case nil: return nil
+            }
         }
     }
 
     /// Which note of the scale a chime plays, for the ones that climb.
     public var chimeStep: Int {
         if case .newGround(let run) = self { return max(0, run - 1) }
+        // Here now: the same call twice.
+        if case .turn(_, nil) = self { return 1 }
         return 0
     }
 
@@ -138,7 +149,32 @@ extension RideEvent {
             return nil
         case .rerouted:
             return "New route."
+        case .turn(let sign, let meters):
+            guard let turn = Self.turnWords(sign) else { return nil }
+            guard let meters else { return "\(turn.now)." }
+            return "\(turn.soon) in \(Self.spokenTurnDistance(meters, units: units))."
         }
+    }
+
+    /// "Left", said as it comes up and when it is here.
+    private static func turnWords(_ sign: InstructionSign) -> (soon: String, now: String)? {
+        switch sign {
+        case .left: return ("Left", "Turn left")
+        case .right: return ("Right", "Turn right")
+        case .slightLeft: return ("Bear left", "Bear left")
+        case .slightRight: return ("Bear right", "Bear right")
+        case .sharpLeft: return ("Sharp left", "Sharp left")
+        case .sharpRight: return ("Sharp right", "Sharp right")
+        case .uTurn: return ("Turn around", "Turn around")
+        case .roundabout: return ("Roundabout", "Roundabout")
+        case .continue, .finish, .waypoint, .unknown: return nil
+        }
+    }
+
+    /// To the nearest ten metres, or fifty feet: a turn is closer than a sighting.
+    static func spokenTurnDistance(_ meters: Double, units: Units) -> String {
+        guard units != .imperial else { return "\(max(50, Int((meters * UnitFormatter.feetPerMeter / 50).rounded()) * 50)) feet" }
+        return "\(max(10, Int((meters / 10).rounded()) * 10)) metres"
     }
 
     /// A line for the screen, for the events that otherwise show nothing there.
@@ -179,6 +215,8 @@ extension RideEvent {
     /// milestone can wait for either.
     public var priority: Int {
         switch self {
+        // A turn cannot wait for anything.
+        case .turn: return 6
         case .claimed, .objectiveCompleted, .phaseBroken: return 5
         case .sighted, .lost: return 4
         // A fight never outranks being off the route.
@@ -201,12 +239,13 @@ extension RideEvent {
         case .briefing: return 45
         case .claimed, .objectiveCompleted, .phaseBroken: return 60
         case .newGround: return 5
+        case .turn(_, let meters): return meters == nil ? 4 : 8
         }
     }
 
     /// A distance for the ear: to the nearest fifty metres, or as the formatter says it.
     static func spokenDistance(_ meters: Double, units: Units) -> String {
-        guard units != .imperial else { return UnitFormatter(units: units).distance(meters: meters) }
+        guard units != .imperial else { return "\(max(100, Int((meters * UnitFormatter.feetPerMeter / 100).rounded()) * 100)) feet" }
         let rounded = max(50, Int((meters / 50).rounded()) * 50)
         return "\(rounded) metres"
     }
@@ -237,6 +276,8 @@ public enum RideChime: String, CaseIterable, Hashable, Sendable {
     case engaged
     /// A rune or the word landed: a low strike and a ring.
     case landed
+    /// A turn (0.16.0): falling for left, rising for right, level for a roundabout.
+    case turnLeft, turnRight, turnOther
 
     public struct Note: Hashable, Sendable {
         public var frequency: Double
@@ -274,6 +315,16 @@ public enum RideChime: String, CaseIterable, Hashable, Sendable {
         case .newGround: return [Note(Self.scale[min(max(0, step), Self.scale.count - 1)], for: 0.45, gain: 0.3)]
         case .engaged: return [Note(293.66, for: 0.12, gain: 0.5), Note(293.66, at: 0.18, for: 0.12, gain: 0.5), Note(440.00, at: 0.40, for: 0.45, gain: 0.45)]
         case .landed: return [Note(220.00, for: 0.3, gain: 0.5), Note(329.63, for: 0.3, gain: 0.35), Note(440.00, at: 0.22, for: 0.6, gain: 0.45)]
+        case .turnLeft: return Self.turn(1174.66, 783.99, twice: step > 0)
+        case .turnRight: return Self.turn(783.99, 1174.66, twice: step > 0)
+        case .turnOther: return Self.turn(987.77, 987.77, twice: step > 0)
+        }
+    }
+
+    /// Two short notes as the turn comes up; the pair twice when it is here.
+    private static func turn(_ first: Double, _ second: Double, twice: Bool) -> [Note] {
+        (twice ? [0, 0.42] : [0]).flatMap { start in
+            [Note(first, at: start, for: 0.16, gain: 0.55), Note(second, at: start + 0.15, for: 0.24, gain: 0.55)]
         }
     }
 
@@ -312,6 +363,10 @@ public struct RideAnnouncer: Sendable {
         if case .sighted = event {
             queue.removeAll { if case .sighted = $0.event { return true } else { return false } }
         }
+        // The turn is here: that it was coming is no longer worth saying.
+        if case .turn = event {
+            queue.removeAll { if case .turn = $0.event { return true } else { return false } }
+        }
         queue.append(Pending(event: event, line: line, offeredAt: now))
     }
 
@@ -319,7 +374,9 @@ public struct RideAnnouncer: Sendable {
     public mutating func nextLine(now: Date, isSpeaking: Bool = false) -> String? {
         queue.removeAll { now.timeIntervalSince($0.offeredAt) > $0.event.shelfLife }
         guard !isSpeaking, !queue.isEmpty else { return nil }
-        if let last = lastSpokenAt, now.timeIntervalSince(last) < minimumGap { return nil }
+        // Lines are spaced out, but a turn will not wait to be said.
+        let hasTurn = queue.contains { if case .turn = $0.event { return true } else { return false } }
+        if !hasTurn, let last = lastSpokenAt, now.timeIntervalSince(last) < minimumGap { return nil }
         let index = queue.indices.max { a, b in
             (queue[a].event.priority, queue[b].offeredAt) < (queue[b].event.priority, queue[a].offeredAt)
         }!
@@ -398,6 +455,31 @@ public struct RideMilestones: Sendable {
             events.append(.milestone(.arrived, remainingMeters: remaining))
         }
         return events
+    }
+}
+
+/// Turns heard and not only seen (0.16.0): once as each comes up and once when it is
+/// here, said once each and not at all away from the route.
+public struct TurnAnnouncer: Hashable, Sendable {
+    private var cues: TurnCueTracker
+
+    public init(activity: Activity = .ride) {
+        cues = TurnCueTracker(activity: activity)
+    }
+
+    public mutating func update(progress: ProgressUpdate) -> RideEvent? {
+        guard !progress.isOffRoute, progress.crossTrackDistance <= RouteProgressTracker.offRouteThresholdMeters,
+              let instruction = progress.nextInstruction,
+              let cue = cues.update(instruction: instruction, distanceMeters: progress.distanceToNextInstruction) else { return nil }
+        switch cue {
+        case .approaching: return .turn(instruction.sign, meters: progress.distanceToNextInstruction)
+        case .now: return .turn(instruction.sign, meters: nil)
+        }
+    }
+
+    /// A new route numbers its turns from the start again.
+    public mutating func reset() {
+        cues.reset()
     }
 }
 

@@ -29,6 +29,9 @@ public struct ActiveRideState: Codable, Hashable, Sendable {
     public var roam: Bool?
     /// New ground covered so far (0.9.3); nil in older snapshots.
     public var newTerritoryMeters: Double?
+    /// Whose journey it is (0.16.0), so it is never offered to, or sent as, anybody else.
+    /// Nil in older snapshots: whoever is signed in when it is found.
+    public var userId: UUID?
 
     public init(
         rideId: UUID? = nil, clientRideId: UUID, questId: UUID? = nil, routeId: UUID? = nil, bikeId: UUID? = nil,
@@ -36,8 +39,9 @@ public struct ActiveRideState: Codable, Hashable, Sendable {
         pendingCells: [String] = [], visitedCells: [String] = [], completedObjectiveIDs: [UUID] = [],
         pendingObjectiveEvents: [ObjectiveEvent] = [], lastFix: LocationFix? = nil, lastSegmentIndex: Int = 0,
         title: String? = nil, activity: String? = nil, game: RideGameState? = nil, roam: Bool? = nil,
-        newTerritoryMeters: Double? = nil
+        newTerritoryMeters: Double? = nil, userId: UUID? = nil
     ) {
+        self.userId = userId
         self.newTerritoryMeters = newTerritoryMeters
         self.roam = roam
         self.activity = activity

@@ -92,6 +92,14 @@ final class LegendStore {
         if !summary.treasures.isEmpty || !clues.isEmpty { await refreshClues() }
     }
 
+    /// The rider has signed out.
+    func forget() {
+        state = nil
+        page = nil
+        clues = []
+        error = nil
+    }
+
     private func take(_ legend: Legend) {
         var next = state ?? LegendsState()
         // The page keeps its journeys; the list keeps what it had.
