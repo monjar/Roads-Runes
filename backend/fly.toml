@@ -5,8 +5,8 @@
 # Secrets (never in this file): DATABASE_URL, JWT_SECRET, DEV_AUTH_ENABLED, and
 # ADMIN_TOKEN for /admin (infra/README.md).
 # The database is a separate app with PostGIS and a volume (infra/fly/db).
-# England is routed by our own GraphHopper (infra/fly/router), which this wakes. Everywhere
-# else, and whenever that is down, goes to the public Valhalla server.
+# The United Kingdom is routed by our own GraphHopper (infra/fly/router), which this wakes.
+# Everywhere else, and whenever that is down, goes to the public Valhalla server.
 app = "roadsandrunes"
 primary_region = "lhr"
 

@@ -728,6 +728,24 @@ The widgets keep Today's look, as in 0.14.0.
 
 **It worked if** testers agree on one of the four.
 
+## 0.16.0 Ready for the United Kingdom
+
+What a sweep of the whole app before launch found, put right. Migrations `0017` (reports, daily limits) and `0018` (sign-in families).
+
+**The server**
+
+- **Players are known by their character's name**, checked for rude words and for posing as staff. No surname is kept or shown.
+- **Block works both ways, can be undone, and a player can be reported.** Reports are on `/admin`.
+- **Deleting a journey deletes its track, notes and results too**, and takes it off friends' pages.
+- **Daily limits** on what costs money: 300 plans, 30 new boards, 20 reports a player.
+- **An answer is only sent once it is saved.** A journey that fails to be reckoned is tried again before it is flagged.
+- **First quests are shorter**: a new rider is taken to be comfortable with 8 km until they say otherwise.
+- **The fog is on for everyone.**
+- **The first look at a new area waits for its places**, so it is not an empty map.
+- **Miles in every sentence** for a rider who counts in miles, not only in the numbers.
+- **Our own router covers the United Kingdom**, not only England.
+- `/ready` says whether the database answers, and a job on GitHub asks it twice an hour.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.
