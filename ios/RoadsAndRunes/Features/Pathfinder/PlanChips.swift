@@ -109,6 +109,8 @@ struct PlanChips: View {
             }
             .padding(.horizontal, 16)
         }
+        // Two lines in a chip 48 points tall.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .disabled(state == nil && model.error == nil)
     }
 

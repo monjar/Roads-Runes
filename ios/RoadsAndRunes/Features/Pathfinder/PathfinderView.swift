@@ -36,6 +36,9 @@ private struct PathfinderScreen: View {
     @State private var pin: PlanPin?
     @State private var showsAllMessages = false
     @State private var export: ExportRequest?
+    @State private var typing = TypingConsent.read()
+    /// Typed, and waiting for the rider to know who reads it.
+    @State private var held: String?
     @State private var panelHeight: CGFloat = 0
     @FocusState private var writing: Bool
 
@@ -59,6 +62,9 @@ private struct PathfinderScreen: View {
         }
         .sheet(item: $sheet) { PlanSheetView(sheet: $0, model: model) }
         .sheet(item: $export) { ExportFileSheet(request: $0) }
+        .sheet(isPresented: Binding(get: { held != nil }, set: { if !$0 { held = nil } })) {
+            TypingNotice(onAnswer: answered)
+        }
         .confirmationDialog(spot?.name ?? "This spot", isPresented: Binding(get: { spot != nil }, set: { if !$0 { spot = nil } }), titleVisibility: .visible, presenting: spot) { spot in
             Button("Go through here") { model.addCheckpoint(PlanPin(coordinate: spot.coordinate, name: spot.name)) }
             Button("Start here") { model.setStart(PlanPin(coordinate: spot.coordinate, name: spot.name)) }
@@ -205,7 +211,7 @@ private struct PathfinderScreen: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
         .floating(in: PillShape())
         .accessibilityElement(children: .combine)
-        .accessibilityHint(MapTiles.whatIsATile)
+        .accessibilityHint(MapTiles.whatIsATile(model.units))
         .accessibilityIdentifier("planner.tiles")
     }
 
@@ -311,7 +317,21 @@ private struct PathfinderScreen: View {
         }
     }
 
+    @ViewBuilder
     private var box: some View {
+        if typing == .declined { typingOff } else { typingBox }
+    }
+
+    private var typingOff: some View {
+        HStack(spacing: 10) {
+            Text("Typing is off.").font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
+            Spacer(minLength: 0)
+            Button("Turn on typing") { held = "" }.buttonStyle(.surfacePill).accessibilityIdentifier("planner.typing.on")
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var typingBox: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.options.isEmpty, model.messages.isEmpty, text.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -324,7 +344,7 @@ private struct PathfinderScreen: View {
                 }
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField(model.options.isEmpty ? "30 km, quiet roads, a pub halfway" : "Go through 2 nice cafés", text: $text, axis: .vertical)
+                TextField(model.options.isEmpty ? (model.units == .imperial ? "20 miles, quiet roads, a pub halfway" : "30 km, quiet roads, a pub halfway") : "Go through 2 nice cafés", text: $text, axis: .vertical)
                     .font(Theme.Typography.text(16))
                     .foregroundStyle(Theme.Colors.ink)
                     .lineLimit(1...4)
@@ -363,8 +383,23 @@ private struct PathfinderScreen: View {
     /// shown, something other than what they have just asked for.
     private var unsent: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private func answered(_ consent: TypingConsent) {
+        consent.keep()
+        typing = consent
+        let words = held ?? ""
+        held = nil
+        text = ""
+        if consent == .allowed, !words.isEmpty { say(words) }
+    }
+
     private func say(_ words: String) {
         writing = false
+        guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard typing == .allowed else {
+            text = words
+            held = words
+            return
+        }
         text = ""
         Task {
             await model.say(words)
@@ -387,7 +422,7 @@ private struct PathfinderScreen: View {
                     .accessibilityIdentifier("planner.details")
                 // Never a sealed quest's: it would give the goal away.
                 if !model.isSealed, !container.rideRecorder.isActive {
-                    Button { export = .garminCourse(routeId: selected.id) } label: { Image(systemName: "paperplane") }
+                    Button { export = .garminCourse(routeId: selected.id) } label: { Text("Garmin") }
                         .buttonStyle(.secondary)
                         .accessibilityLabel("Send to Garmin")
                         .accessibilityIdentifier("planner.garmin")

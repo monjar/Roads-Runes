@@ -101,7 +101,7 @@ struct SettingsView: View {
             }
             Button("Keep account", role: .cancel) {}
         } message: {
-            Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there, and so do journeys sent to Strava.")
+            Text("Your character, journeys, quests and friends will be deleted for good. Workouts saved to Health stay there\(container.session.isEnabled(FeatureFlag.strava) ? ", and so do journeys sent to Strava" : "").")
         }
     }
 
@@ -143,7 +143,7 @@ struct SettingsView: View {
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("settings.changeClass")
                 RowRule()
-                NavigationLink { IntegrationsView() } label: { InfoRow(title: "Health & Strava", chevron: true) }
+                NavigationLink { IntegrationsView() } label: { InfoRow(title: IntegrationsView.title(strava: container.session.isEnabled(FeatureFlag.strava)), chevron: true) }
                     .buttonStyle(.pressable)
                     .accessibilityIdentifier("settings.integrations")
                 RowRule()
@@ -293,10 +293,10 @@ struct IntegrationsView: View {
     @State private var presenter = WebAuthPresenter()
 
     var body: some View {
-        InnerPage(title: "Health & Strava") {
+        InnerPage(title: Self.title(strava: hasStrava)) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Apple Health").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                Text("Journeys are saved as workouts, with route and heart rate. The app works without it too.")
+                Text("Journeys are saved as workouts with their route. Your heart rate is read during a journey and sent to our server with it, for your Journal and for fights won by effort. The app works without it too.")
                     .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 if container.health.isAuthorized {
                     InfoRow(title: "Save to Health", value: "On")
@@ -307,40 +307,47 @@ struct IntegrationsView: View {
                 }
             }
             .card()
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Strava").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                Text("Send finished journeys, if you want to.")
-                    .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
-                if let strava {
-                    if strava.enabled == false {
-                        Text("Strava isn't turned on for this server yet.").font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.ink)
-                    } else if strava.connected {
-                        InfoRow(title: "Connected", value: strava.athleteName)
-                        RowRule()
-                        ChoiceRow(title: "Send journeys", options: [(.never, "Never"), (.ask, "Ask every time"), (.auto, "Automatically")], selection: Binding(
-                            get: { container.session.settings.stravaUploadMode },
-                            set: { mode in
-                                var settings = container.session.settings
-                                settings.stravaUploadMode = mode
-                                Task { await container.session.update(settings: settings) }
-                            }
-                        ))
-                        Button("Disconnect", role: .destructive) { Task { try? await container.api.disconnectStrava(); await load() } }
-                            .buttonStyle(.quiet).frame(maxWidth: .infinity)
-                    } else {
-                        Button("Connect Strava") { Task { await connect() } }.buttonStyle(.secondaryWide)
-                    }
-                } else if error == nil { ProgressView().tint(Theme.Colors.terracotta) }
-                if let error { ErrorLine(text: error) }
-            }
-            .card()
+            if hasStrava { stravaCard }
         }
-        .task { await load() }
+        .task { if hasStrava { await load() } }
         .onChange(of: container.pendingStravaCode) { _, code in
             guard let code else { return }
             container.pendingStravaCode = nil
             Task { strava = try? await container.api.stravaCallback(code: code) }
         }
+    }
+
+    static func title(strava: Bool) -> String { strava ? "Health & Strava" : "Apple Health" }
+
+    /// Nothing about Strava is shown until the server has it.
+    private var hasStrava: Bool { container.session.isEnabled(FeatureFlag.strava) }
+
+    private var stravaCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Strava").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
+            Text("Send finished journeys, if you want to.")
+                .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
+            if let strava {
+                if strava.connected {
+                    InfoRow(title: "Connected", value: strava.athleteName)
+                    RowRule()
+                    ChoiceRow(title: "Send journeys", options: [(.never, "Never"), (.ask, "Ask every time"), (.auto, "Automatically")], selection: Binding(
+                        get: { container.session.settings.stravaUploadMode },
+                        set: { mode in
+                            var settings = container.session.settings
+                            settings.stravaUploadMode = mode
+                            Task { await container.session.update(settings: settings) }
+                        }
+                    ))
+                    Button("Disconnect", role: .destructive) { Task { try? await container.api.disconnectStrava(); await load() } }
+                        .buttonStyle(.quiet).frame(maxWidth: .infinity)
+                } else {
+                    Button("Connect Strava") { Task { await connect() } }.buttonStyle(.secondaryWide)
+                }
+            } else if error == nil { ProgressView().tint(Theme.Colors.terracotta) }
+            if let error { ErrorLine(text: error) }
+        }
+        .card()
     }
 
     private func load() async {

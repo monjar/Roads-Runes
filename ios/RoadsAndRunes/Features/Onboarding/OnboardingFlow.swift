@@ -118,46 +118,73 @@ struct PlateWords: View {
     }
 }
 
+/// A page with one drawing in the middle and its buttons at the foot. It scrolls when the
+/// words are set large.
+struct PlatePage<Actions: View>: View {
+    let icon: GameIcon
+    let title: String
+    let detail: String
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        GeometryReader { page in
+            ScrollView(showsIndicators: false) {
+                PlateWords(icon: icon, title: title, detail: detail)
+                    .padding(.vertical, 24)
+                    .frame(minHeight: page.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .statusBarBacking()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8, content: actions)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity)
+                .pageActionBacking()
+        }
+    }
+}
+
 struct WelcomeView: View {
     @Environment(AppContainer.self) private var container
     @State private var devSubject = "rider-1"
 
     var body: some View {
-        VStack(spacing: 12) {
-            Spacer(minLength: 0)
-            PlateWords(icon: .runeStone, title: "Roads & Runes",
-                       detail: "Explore real roads. Lift the fog,\nmeet its creatures, gather the runes.")
-            Spacer(minLength: 0)
-            Group {
+        let session = container.session
+        PlatePage(icon: .runeStone, title: "Roads & Runes",
+                  detail: "A game you play by riding, running or walking real streets. Lift the fog, meet its creatures, gather the runes.") {
+            if let error = session.lastError { ErrorLine(text: error) }
+            if session.isSigningIn {
+                HStack(spacing: 10) {
+                    ProgressView().tint(Theme.Colors.terracotta)
+                    Text("Signing in…").font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
+                }
+                .frame(minHeight: 56)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("welcome.signingIn")
+            } else {
                 if Config.allowsAppleSignIn {
                     // Apple's own button: its words and logo may not be redrawn, only its corners.
                     SignInWithAppleButton(.signIn) { request in
                         request.requestedScopes = [.fullName]
                     } onCompletion: { result in
-                        Task { await container.session.signInWithApple(result: result) }
+                        Task { await session.signInWithApple(result: result) }
                     }
                     .signInWithAppleButtonStyle(SkinStore.shared.skin == .tabletop || SkinStore.shared.colorScheme == .dark ? .white : .black)
                     .id(Skin.current)
                     .frame(height: 56)
                     .clipShape(PillShape())
-                } else {
-                    Text("Sign in with Apple needs a paid Apple developer account, so this build leaves it out.")
-                        .font(Theme.Typography.caption)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Theme.Colors.muted)
                 }
                 if Config.allowsDevSignIn {
                     TextField("Developer subject", text: $devSubject).textFieldStyle(CreamFieldStyle())
                     Button("Developer sign in") {
-                        Task { await container.session.devSignIn(subject: devSubject, displayName: "Dev Rider") }
+                        Task { await session.devSignIn(subject: devSubject, displayName: "Dev Rider") }
                     }
                     .buttonStyle(.quiet)
                 }
-                if let error = container.session.lastError { ErrorLine(text: error) }
             }
-            .padding(.horizontal, 24)
         }
-        .padding(.bottom, 12)
     }
 }
 
@@ -180,6 +207,7 @@ struct CharacterCreationView: View {
     @State private var name = ""
     @State private var selected: CharacterClass = .explorer
     @State private var classes: [ClassInfo] = []
+    @State private var loadingFailed = false
     @State private var saving = false
 
     var body: some View {
@@ -198,8 +226,20 @@ struct CharacterCreationView: View {
                 .opacity(info.enabled ? 1 : 0.55)
                 .accessibilityAddTraits(selected == value ? .isSelected : [])
             }
-            if let error = container.session.lastError { ErrorLine(text: error) }
+            if classes.isEmpty, !loadingFailed {
+                ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity, minHeight: 120)
+            }
+            if loadingFailed {
+                ErrorLine(text: "The other classes didn't load. Check your signal, then try again.")
+                Button("Try again") { Task { await loadClasses() } }.buttonStyle(.surfacePill)
+            }
         } actions: {
+            if let error = container.session.lastError { ErrorLine(text: error) }
+            if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                Text("Write your name above first.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("onboarding.needsName")
+            }
             Button(saving ? "Creating…" : LoreCopy.become(ClassStyle.name(selected))) {
                 saving = true
                 Task {
@@ -214,9 +254,55 @@ struct CharacterCreationView: View {
             .accessibilityIdentifier("onboarding.createCharacter")
         }
         .task {
-            classes = (try? await container.api.classes()) ?? [
+            container.session.lastError = nil
+            await loadClasses()
+        }
+    }
+
+    /// Without an answer an Explorer can still be made: any class can be changed later.
+    private func loadClasses() async {
+        loadingFailed = false
+        if let all = try? await container.api.classes() {
+            classes = all
+        } else {
+            loadingFailed = true
+            classes = [
                 ClassInfo(id: "EXPLORER", name: "Explorer", tagline: "Lift the fog wherever you go.", description: "Exploring new roads and tiles earns the most.", enabled: true),
             ]
+        }
+    }
+}
+
+/// How far a usual ride goes. The first quests are kept inside it.
+enum UsualDistance: CaseIterable, Identifiable {
+    case short, medium, long
+
+    var id: Self { self }
+
+    /// What the riding profile keeps: a comfortable ride of this size.
+    var comfortableKm: Double {
+        switch self {
+        case .short: return 8
+        case .medium: return 18
+        case .long: return 35
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .short: return "Short"
+        case .medium: return "Medium"
+        case .long: return "Long"
+        }
+    }
+
+    /// "5 to 10 km"; in miles, the same distances to the nearest whole mile.
+    func range(_ units: Units) -> String {
+        let miles = units == .imperial
+        switch self {
+        case .short: return miles ? "3 to 6 miles" : "5 to 10 km"
+        case .medium: return miles ? "6 to 15 miles" : "10 to 25 km"
+        case .long: return miles ? "15 miles or more" : "25 km or more"
         }
     }
 }
@@ -228,25 +314,68 @@ struct BikeSetupView: View {
     @State private var type: BikeType = .gravel
     @State private var gravel = true
     @State private var trails = false
+    @State private var distance: UsualDistance = .short
     @State private var saving = false
+    @State private var error: String?
+    /// Kept already, when only the second half failed: Continue must not make another.
+    @State private var bikeKept = false
 
     var body: some View {
         OnboardingPage(title: "Your bike", detail: "Routes stick to what your bike can ride.") {
             BikeFields(name: $name, type: $type, gravel: $gravel, trails: $trails)
-        } actions: {
-            Button("Continue") {
-                saving = true
-                Task {
-                    _ = try? await container.api.createBike(BikeIn(name: name, bikeType: type, allowGravel: gravel, allowTrails: trails, isDefault: true))
-                    saving = false
-                    onDone()
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("How far is a usual ride?").font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your first quests keep to it. You can change it later.")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
             }
-            .buttonStyle(.primary)
-            .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty)
-            Button("Skip for now") { onDone() }.buttonStyle(.quiet).accessibilityIdentifier("onboarding.bike.skip")
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 10)
+            RowList(UsualDistance.allCases) { choice in
+                Button { distance = choice } label: {
+                    HStack {
+                        InfoRow(title: choice.title, detail: choice.range(container.session.units))
+                        Image(systemName: distance == choice ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(distance == choice ? Theme.Colors.sageDeep : Theme.Colors.muted)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(.pressable)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(distance == choice ? .isSelected : [])
+                .accessibilityIdentifier("onboarding.distance.\(choice.title.lowercased())")
+            }
+        } actions: {
+            if let error { ErrorLine(text: error) }
+            Button(saving ? "Saving…" : "Continue") { save(withBike: true) }
+                .buttonStyle(.primary)
+                .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier("onboarding.bike.continue")
+            Button(error == nil ? "Skip bike" : "Do this later") { if error == nil { save(withBike: false) } else { onDone() } }
+                .buttonStyle(.quiet).disabled(saving).accessibilityIdentifier("onboarding.bike.skip")
         }
     }
+
+    /// The distance is kept with or without a bike: the first quests are found with it.
+    private func save(withBike: Bool) {
+        saving = true
+        error = nil
+        Task {
+            do {
+                if withBike, !bikeKept {
+                    _ = try await container.api.createBike(BikeIn(name: name, bikeType: type, allowGravel: gravel, allowTrails: trails, isDefault: true))
+                    bikeKept = true
+                }
+                if await container.session.setUsualDistance(km: distance.comfortableKm) { onDone() } else { error = Self.notSaved }
+            } catch {
+                self.error = Self.notSaved
+            }
+            saving = false
+        }
+    }
+
+    private static let notSaved = "That wasn't saved. Check your signal, then try again."
 }
 
 /// A bike's name, its kind and where it may go: asked on the way in and in the riding profile.
@@ -294,24 +423,21 @@ struct BikeFields: View {
     }
 }
 
+/// Why the game asks where you are, before the system does. One button, and it always asks
+/// (App Review 5.1.1): saying no is the system's own question to put.
 struct LocationPermissionView: View {
     @Environment(AppContainer.self) private var container
     let onDone: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
-            Spacer(minLength: 0)
-            PlateWords(icon: .treasureMap, title: "Your steps draw the map",
-                       detail: "Your location draws the map, the fog and the quests nearby. During a journey it records your route, even when your phone is locked. Your live location is never shared.")
-            Spacer(minLength: 0)
-            Button("Allow location") {
+        PlatePage(icon: .treasureMap, title: "Your journeys draw the map",
+                  detail: "Your location draws the map, the fog and the quests nearby. During a journey it records your route, even when your phone is locked. Your live location is never shared.") {
+            Button("Continue") {
                 container.location.requestWhenInUse()
                 onDone()
             }
             .buttonStyle(.primary)
-            .padding(.horizontal, 24)
-            Button("Not now", action: onDone).buttonStyle(.quiet)
+            .accessibilityIdentifier("onboarding.location.continue")
         }
-        .padding(.bottom, 8)
     }
 }

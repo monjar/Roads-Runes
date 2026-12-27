@@ -316,7 +316,7 @@ enum QuickStartError: Error, Equatable {
         case .noRoute: return "Couldn't find a route from here. Try planning one."
         case .noBounty: return "No bounty out right now. A new one comes at dawn."
         case .questOver: return "That quest is over. Pick another on the board."
-        case .roamOff: return "Ride anywhere isn't switched on yet. Plan a ride instead."
+        case .roamOff: return "Ride anywhere isn't open today. Plan a ride instead."
         }
     }
 }

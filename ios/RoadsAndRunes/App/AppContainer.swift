@@ -193,6 +193,8 @@ final class AppContainer {
         try? worldCache.clear()
         for id in (try? routePackages.storedRouteIDs()) ?? [] { try? routePackages.delete(routeId: id) }
         PlanMemory.forgetAll()
+        TypingConsent.forget()
+        LetterDraft.shared.text = ""
         nudges.cancelPledgeReminder()
         watch.idleQuests = []
         watch.idleQuestsFetchedAt = nil
@@ -264,7 +266,8 @@ final class MapPreferencesStore {
         didSet { defaults.set(showTiles, forKey: "showTiles") }
     }
 
-    /// Ground not explored yet, covered on the World map as the new looks draw it. Test builds only (docs/SKINS.md).
+    /// Ground not explored yet, covered on the World map. A switch for test builds where the server does not
+    /// draw it (`ink_fog`) already (docs/SKINS.md).
     var showFog: Bool {
         didSet { defaults.set(showFog, forKey: "showFog") }
     }
