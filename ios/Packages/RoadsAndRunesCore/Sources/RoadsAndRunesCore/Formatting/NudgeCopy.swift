@@ -33,7 +33,7 @@ public enum NudgeCopy {
     public static func streak(days: Int, activity: Activity, bounty: Lure?, nearest: Lure?, units: Units = .metric) -> (title: String, body: String) {
         let formatter = UnitFormatter(units: units)
         let title = "Keep your \(LoreCopy.streak(days))"
-        let keep = "Go \(units == .imperial ? "0.6 mi" : "1 km") today to keep it."
+        let keep = "Go \(UnitFormatter(units: units).streakGoal) today to keep it."
         if let bounty {
             return (title, "\(keep) \(bounty.named) is \(formatter.distance(meters: bounty.meters)) away and pays double.")
         }

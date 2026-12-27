@@ -67,7 +67,7 @@ struct EncounterCard: View {
                         }
                     }
                     if let groundRound, groundRound.of > 0 {
-                        TileKey(new: groundRound.unread, explored: groundRound.of - groundRound.unread).padding(.top, 4)
+                        TileKey(new: groundRound.unread, explored: groundRound.of - groundRound.unread, units: units).padding(.top, 4)
                     }
                 }
             } else if let reach = object.reachMeters {

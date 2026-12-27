@@ -51,7 +51,7 @@ struct LegendPage: View {
                 }
             }
             VStack(spacing: 7) {
-                ProgressTrack(fraction: Double(legend.healthLeft) / Double(max(1, legend.healthMax)), height: 10)
+                ProgressTrack(fraction: Double(legend.healthLeft) / Double(max(1, legend.healthMax)), height: 10, label: "Health")
                 HStack {
                     Text("Health \(legend.healthLeft.formatted()) / \(legend.healthMax.formatted())")
                     Spacer()
@@ -249,6 +249,7 @@ struct LairCard: View {
 
 /// What a treasure map said when it was used: the clue, and where it will be kept.
 struct TreasureClueSheet: View {
+    @Environment(AppContainer.self) private var container
     @Environment(\.dismiss) private var dismiss
     let clue: TreasureClue
 
@@ -263,7 +264,7 @@ struct TreasureClueSheet: View {
             Text(clue.clue).font(Theme.Typography.voice(22, relativeTo: .title2)).foregroundStyle(Theme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("treasureSheet.clue")
-            Text("\(TreasureCopy.howTo) The clue is kept on the Quests tab.")
+            Text("\(TreasureCopy.howTo(container.session.units)) The clue is kept on the Quests tab.")
                 .font(Theme.Typography.body).foregroundStyle(Theme.Colors.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

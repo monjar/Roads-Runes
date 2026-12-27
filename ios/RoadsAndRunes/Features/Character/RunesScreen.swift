@@ -17,7 +17,7 @@ struct RunesScreen: View {
     var body: some View {
         InnerPage(title: "Runes") {
             if missing {
-                EmptyState(icon: .runeStone, title: "Runes aren't here yet", message: "They arrive with the next server update.")
+                EmptyState(icon: .runeStone, title: "Runes aren't here yet", message: "Come back another day.")
             } else if let error {
                 ErrorLine(text: error)
             }
@@ -298,7 +298,7 @@ struct DeedsCard: View {
                     .accessibilityElement(children: .combine)
                 }
             } else if unavailable {
-                Text("Couldn't load your deeds. Check your connection and try again later.").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
+                LoadFailed(what: "Your deeds didn't load.") { await load() }
             } else {
                 ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
@@ -307,17 +307,20 @@ struct DeedsCard: View {
         .rowGroup()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("character.deeds")
-        .task {
-            deeds = try? await container.api.deeds()
-            unavailable = deeds == nil
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        deeds = try? await container.api.deeds()
+        unavailable = deeds == nil
     }
 
     /// "19.5 of 50 km", with the title won so far before it: "First Cut, 1 of 5 shapes".
     private func line(_ deed: DeedsState.Deed) -> String {
         let won = deed.title.map { "\($0), " } ?? ""
         guard let next = deed.next else { return won + format(deed.value, deed.unit) }
-        return "\(won)\(number(deed.value)) of \(format(next, deed.unit))"
+        let (value, _) = UnitFormatter(units: container.session.units).converted(deed.value, unit: deed.unit)
+        return "\(won)\(number(value)) of \(format(next, deed.unit))"
     }
 
     private func number(_ value: Double) -> String {
@@ -325,6 +328,7 @@ struct DeedsCard: View {
     }
 
     private func format(_ value: Double, _ unit: String) -> String {
+        let (value, unit) = UnitFormatter(units: container.session.units).converted(value, unit: unit)
         // "1 shape", not "1 shapes".
         return "\(number(value)) \(value == 1 && unit.count > 2 && unit.hasSuffix("s") ? String(unit.dropLast()) : unit)"
     }

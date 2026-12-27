@@ -35,6 +35,34 @@ public struct UnitFormatter: Hashable, Sendable {
         return km < 100 ? String(format: "%.1f km", km) : String(format: "%.0f km", km)
     }
 
+    /// A distance in a sentence, where nobody measures it to the foot: "60 m" / "200 ft".
+    public func about(meters: Double) -> String {
+        guard isImperial, meters / Self.metersPerMile < 0.1 else { return distance(meters: meters) }
+        return "\(Int((max(0, meters) * Self.feetPerMeter / 10).rounded()) * 10) ft"
+    }
+
+    /// What keeps a streak: "1 km" / "0.6 mi".
+    public var streakGoal: String { isImperial ? "0.6 mi" : "1 km" }
+
+    /// Ground covered: "0.8 km²", "12 km²" / "0.3 sq mi".
+    public func area(squareKilometers: Double) -> String {
+        let value = max(0, isImperial ? squareKilometers * 0.386_102 : squareKilometers)
+        let label = isImperial ? "sq mi" : "km²"
+        return value >= 10 ? "\(Int(value.rounded())) \(label)" : String(format: "%.1f %@", value, label)
+    }
+
+    /// A kind of number the server names a unit for ("km", "m"), in the rider's own; any
+    /// other unit is left as it is.
+    public func converted(_ value: Double, unit: String) -> (value: Double, unit: String) {
+        guard isImperial else { return (value, unit) }
+        switch unit {
+        case "km": return (value * 1000 / Self.metersPerMile, "mi")
+        case "m": return (value * Self.feetPerMeter, "ft")
+        case "km/h": return (value * 1000 / Self.metersPerMile, "mph")
+        default: return (value, unit)
+        }
+    }
+
     /// Elevation: "340 m" / "1115 ft".
     public func elevation(meters: Double) -> String {
         if isImperial {

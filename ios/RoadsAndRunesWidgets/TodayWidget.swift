@@ -89,7 +89,7 @@ enum TodayLines {
 
     static func streakLine(_ entry: SnapshotEntry) -> String {
         if entry.keptToday { return "Done for today" }
-        return entry.streak == 0 ? "Go 1 km today" : "Go 1 km today to keep it"
+        return "Go \(UnitFormatter(units: entry.snapshot?.units ?? .metric).streakGoal) today\(entry.streak == 0 ? "" : " to keep it")"
     }
 
     static func bountyDistance(_ bounty: WidgetSnapshot.Bounty, _ snapshot: WidgetSnapshot?) -> String? {

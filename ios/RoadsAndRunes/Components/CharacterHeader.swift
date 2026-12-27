@@ -58,7 +58,7 @@ struct CharacterHeader: View {
     private var progress: some View {
         VStack(spacing: 8) {
             NavigationLink { LevelsScreen() } label: {
-                ProgressTrack(fraction: character.levelFraction, height: 10).padding(.vertical, 4).contentShape(Rectangle())
+                ProgressTrack(fraction: character.levelFraction, height: 10, label: "To the next level").padding(.vertical, 4).contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .accessibilityLabel("Level \(character.overallLevel), \(character.xpLine)")

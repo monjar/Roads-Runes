@@ -27,7 +27,9 @@ public struct MapTile: Hashable, Identifiable, Sendable {
 
 public enum MapTiles {
     /// What a tile is, for whoever has never been told.
-    public static let whatIsATile = "A tile is one hexagon on the map, about 350 m across. Ride into a new one to explore it."
+    public static func whatIsATile(_ units: Units) -> String {
+        "A tile is one hexagon on the map, about \(UnitFormatter(units: units).about(meters: 350)) across. Ride into a new one to explore it."
+    }
 
     /// Every tile whose middle lies within `meters` of a point, new or explored.
     public static func round(_ centre: Coordinate, within meters: Double, known: Set<String>, resolution: Int, indexing: any CellIndexing) -> [MapTile] {

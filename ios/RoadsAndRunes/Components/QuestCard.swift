@@ -131,7 +131,7 @@ struct ObjectiveRow: View {
                     .foregroundStyle(done ? Theme.Colors.muted : Theme.Colors.ink)
                     .strikethrough(done, color: Theme.Colors.muted)
                     .lineLimit(2)
-                if showsHow, !done, let how = objective.how {
+                if showsHow, !done, let how = objective.how(units) {
                     Text(how)
                         .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -170,7 +170,7 @@ struct ObjectiveRow: View {
         case .completeDistance, .exploreNewRoads, .exploreDistance:
             return "\(f.distance(meters: objective.progress.current)) of \(f.distance(meters: objective.progress.target))"
         case .reachElevation, .completeClimb:
-            return "\(Int(objective.progress.current)) of \(Int(objective.progress.target)) m"
+            return "\(f.elevation(meters: objective.progress.current)) of \(f.elevation(meters: objective.progress.target))"
         case .rideDuration:
             return "\(Int(objective.progress.current)) of \(Int(objective.progress.target)) min"
         case .sustainSpeed:

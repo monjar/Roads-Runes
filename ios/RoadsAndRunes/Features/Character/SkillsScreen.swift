@@ -94,11 +94,11 @@ struct RidingProfileScreen: View {
             if let error = model.error { ErrorLine(text: error) }
             if let profile = model.riderProfile {
                 NavigationLink {
-                    RiderProfileView(profile: profile) { updated in Task { await model.save(profile: updated) } }
+                    RiderProfileView(profile: profile, units: model.units) { updated in Task { await model.save(profile: updated) } }
                 } label: {
                     VStack(spacing: 0) {
                         if Skin.current != .tabletop { RowRule() }
-                        InfoRow(icon: .road, title: "Usual distance", value: "\(Int(profile.comfortableDistanceKm * 0.7)) to \(Int(profile.comfortableDistanceKm * 1.3)) km", chevron: true)
+                        InfoRow(icon: .road, title: "Usual distance", value: usual(profile.comfortableDistanceKm), chevron: true)
                         RowRule()
                         InfoRow(icon: .climb, title: "Hills", value: word(profile.comfortableElevationGain / 1200, "Gentle", "Some", "Big ones"), chevron: true)
                         RowRule()
@@ -128,6 +128,13 @@ struct RidingProfileScreen: View {
         }
         .sheet(item: $editingBike) { bike in BikeEditorView(bike: bike) { input in Task { await model.save(bike: input, id: bike.id) } } onDelete: { Task { await model.delete(bike: bike) } } }
         .sheet(isPresented: $addingBike) { BikeEditorView(bike: nil) { input in Task { await model.save(bike: input, id: nil) } } onDelete: {} }
+    }
+
+    /// "6 to 10 km", round the distance that suits them.
+    private func usual(_ km: Double) -> String {
+        let formatter = UnitFormatter(units: model.units)
+        let whole = { (part: Double) in Int(formatter.distanceValue(meters: km * 1000 * part).rounded()) }
+        return "\(whole(0.7)) to \(whole(1.3)) \(formatter.distanceUnitLabel)"
     }
 
     private func word(_ fraction: Double, _ low: String, _ middle: String, _ high: String) -> String {

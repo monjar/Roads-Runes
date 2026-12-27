@@ -35,11 +35,11 @@ final class MapTileTests: XCTestCase {
                      .completeClimb, .visitPOI, .photoLocation, .writeNote, .visitMultipleLocations, .returnToStart, .rideDuration,
                      .sustainSpeed, .slayMonster, .openChest, .collect, .inscribeRune, .carry] {
             let step = Objective(id: UUID(), objectiveType: kind, title: "Step", required: true, order: 1, progress: ObjectiveProgress(current: 0, target: 1))
-            XCTAssertNotNil(step.how, kind.rawValue)
+            XCTAssertNotNil(step.how(.metric), kind.rawValue)
         }
         let tiles = Objective(id: UUID(), objectiveType: .unknown, title: "Explore 10 new tiles in Greenwich", required: true, order: 1,
                               progress: ObjectiveProgress(current: 0, target: 10))
-        XCTAssertEqual(tiles.how, MapTiles.whatIsATile)
+        XCTAssertEqual(tiles.how(.metric), MapTiles.whatIsATile(.metric))
         XCTAssertTrue(tiles.wantsNewTiles)
     }
 
