@@ -231,6 +231,7 @@ final class RideRecorder {
         analytics.track(.rideStarted, properties: ["questId": self.quest?.id.uuidString ?? "none", "roam": isRoaming ? "true" : "false"])
         if let package { analytics.track(.navigationStarted, properties: ["routeId": package.route.id.uuidString]) }
         sendWatchSummary()
+        if watch.hasWatchApp { health.openWatchApp(for: activity) }
         persist(force: true)
         if package != nil { checkStartIsOnRoute() }
         opening = Task { [weak self] in await self?.open(package, around: here) }
@@ -1297,19 +1298,22 @@ final class RideRecorder {
         if let objective = currentObjective, let target = objective.coordinate, let position = lastFix?.coordinate {
             objectiveDistance = GeoMath.distance(position, target)
         }
+        // Before the ride's first fix, where the phone was a moment ago: the Watch map opens there.
+        let here = lastFix?.coordinate ?? location.lastFix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= Self.freshStartSeconds ? $0.coordinate : nil }
         let update = WatchNavigationUpdate(
             state: state, instruction: progress?.nextInstruction, distanceToInstructionMeters: progress?.distanceToNextInstruction,
             nextInstructionText: nextText, objectiveTitle: currentObjective?.title, objectiveDistanceMeters: objectiveDistance,
             distanceMeters: stats.distanceMeters, elapsedSeconds: stats.elapsedSeconds, elevationGainMeters: stats.elevationGainMeters,
             heartRate: stats.lastHeartRateBpm, speedMps: stats.currentSpeedMps,
-            latitude: lastFix?.coordinate.latitude, longitude: lastFix?.coordinate.longitude,
+            latitude: here?.latitude, longitude: here?.longitude,
             encounterLine: encounterLine, newTerritoryMeters: newTerritoryMeters,
             remainingMeters: state == .active ? progress?.distanceRemaining : nil,
             courseDegrees: course.course,
             fight: encounterTracker?.watchFight(quarryId: quarryId, from: lastFix?.coordinate, icon: WatchArt.icon(for:)),
             goneMarkIds: watchGoneMarkIds,
             districtName: watchDistrictName(),
-            stillOut: stillOutPrompt ? true : nil
+            stillOut: stillOutPrompt ? true : nil,
+            phoneSavesWorkout: health.savesWorkout ? true : nil
         )
         watch.send(update: update, force: force)
         // The lock screen, throttled by the controller; the last update (completed or cancelled) ends it.
@@ -1421,6 +1425,7 @@ final class RideRecorder {
         // Standing still counts from the next fix after a crash (0.9.2).
         startIdleWatch(from: nil)
         sendWatchSummary()
+        if watch.hasWatchApp { health.openWatchApp(for: activity) }
     }
 
     func finishRecovered() async {

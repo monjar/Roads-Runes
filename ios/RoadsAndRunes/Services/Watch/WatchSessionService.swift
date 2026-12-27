@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import RoadsAndRunesCore
 import WatchConnectivity
 
@@ -15,7 +16,16 @@ final class WatchSessionService: NSObject, WCSessionDelegate {
 
     private var lastUpdateSent: Date = .distantPast
     private var minimumInterval: TimeInterval = 2
-    private(set) var isReachable = false
+    /// Whether the Watch app is there now. Watched by the ride screen's pill, which used to
+    /// say what was so when it was last drawn.
+    @Observable final class Reach { fileprivate(set) var isReachable = false }
+    private let reach = Reach()
+    var isReachable: Bool { reach.isReachable }
+
+    private func noteReach(_ session: WCSession) {
+        let reachable = session.isReachable
+        DispatchQueue.main.async { self.reach.isReachable = reachable }
+    }
 
     /// The ride's last message, kept so Next up can go out beside it: the
     /// application context is replaced whole on every send.
@@ -174,7 +184,7 @@ final class WatchSessionService: NSObject, WCSessionDelegate {
     // MARK: WCSessionDelegate
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        isReachable = session.isReachable
+        noteReach(session)
         // Next up made before the link was up goes now (on main, where it is kept).
         guard activationState == .activated else { return }
         DispatchQueue.main.async { if self.idleInfo != nil { self.pushContext() } }
@@ -187,7 +197,7 @@ final class WatchSessionService: NSObject, WCSessionDelegate {
     }
 
     func sessionReachabilityDidChange(_ session: WCSession) {
-        isReachable = session.isReachable
+        noteReach(session)
         if !session.isReachable {
             AppLog.watch.notice("watch_disconnected")
         }

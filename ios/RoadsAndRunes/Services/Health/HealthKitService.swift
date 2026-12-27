@@ -61,6 +61,21 @@ final class HealthKitService: ObservableObject {
         startHeartRateQuery(from: startDate)
     }
 
+    /// Whether this journey will be a workout in Health when it ends.
+    var savesWorkout: Bool { builder != nil }
+
+    /// Opens the app on the Watch with a workout of its own. While one runs, watchOS
+    /// shows the app each time the wrist is raised; without one it goes back to the clock.
+    func openWatchApp(for activity: Activity) {
+        guard isAvailable else { return }
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = activity.workoutType
+        configuration.locationType = .outdoor
+        store.startWatchApp(with: configuration) { opened, error in
+            AppLog.watch.notice("watch_app_opened ok=\(opened, privacy: .public) error=\(error?.localizedDescription ?? "none", privacy: .public)")
+        }
+    }
+
     func record(fix: LocationFix) {
         guard let routeBuilder, let accuracy = fix.horizontalAccuracy, accuracy <= 50 else { return }
         let location = CLLocationFromFix(fix)

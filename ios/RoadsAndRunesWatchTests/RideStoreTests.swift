@@ -47,6 +47,56 @@ final class RideStoreTests: XCTestCase {
         XCTAssertEqual(decoded.courseDegrees, 270)
     }
 
+    // MARK: - The workout that keeps the app on the wrist
+
+    /// The last journey's "completed" waits on the Watch; it must not end the next one's workout.
+    func testANewJourneyForgetsHowTheLastOneEnded() {
+        let store = RideStore()
+        var heard: [NavigationState?] = []
+        store.apply(update: update(state: .completed, instruction: nil))
+        store.onRideStateChanged = { heard.append($0) }
+        store.apply(summary: WatchRouteSummary(questTitle: nil, instructions: [instruction(1)], objectives: [], totalDistanceMeters: 5000), sentAt: Date().addingTimeInterval(5))
+        XCTAssertEqual(heard, [nil])
+        store.apply(update: update(instruction: instruction(1)))
+        XCTAssertEqual(heard, [nil, .active])
+    }
+
+    func testOnlyAnEndAfterTheWorkoutBeganEndsIt() {
+        let store = RideStore()
+        let ended = update(state: .completed, instruction: nil)
+        store.apply(update: ended)
+        XCTAssertFalse(store.endsWorkout(begunAt: ended.timestamp.addingTimeInterval(3)), "an older journey's end")
+        XCTAssertTrue(store.endsWorkout(begunAt: ended.timestamp.addingTimeInterval(-600)))
+        // Ended on the wrist: the phone has not said so yet, and the workout ends all the same.
+        let riding = RideStore()
+        riding.apply(update: update(instruction: instruction(1)))
+        XCTAssertTrue(riding.endsWorkout(begunAt: Date()))
+    }
+
+    func testTheWatchKeepsItsWorkoutUnlessThePhoneHasOne() throws {
+        let store = RideStore()
+        store.apply(update: update(instruction: instruction(1)))
+        XCTAssertFalse(store.phoneSavesWorkout, "an older phone says nothing")
+        var saving = update(instruction: instruction(1))
+        saving.phoneSavesWorkout = true
+        store.apply(update: try WatchMessages.navigationUpdate(from: WatchMessages.navigationUpdate(saving)))
+        XCTAssertTrue(store.phoneSavesWorkout)
+        // By its last word the phone has saved the workout and has none open.
+        store.apply(update: update(state: .completed, instruction: nil))
+        XCTAssertTrue(store.phoneSavesWorkout)
+        store.apply(update: update(instruction: instruction(1)))
+        XCTAssertFalse(store.phoneSavesWorkout, "the next journey starts from nothing")
+    }
+
+    func testAJourneyOpensOnThePageLastUsed() {
+        XCTAssertEqual(RidePage.opening(kept: nil, isRoaming: false), .navigation)
+        XCTAssertEqual(RidePage.opening(kept: "map", isRoaming: false), .map)
+        XCTAssertEqual(RidePage.opening(kept: "stats", isRoaming: true), .stats)
+        XCTAssertEqual(RidePage.opening(kept: "controls", isRoaming: false), .navigation, "never the page that ends it")
+        XCTAssertEqual(RidePage.opening(kept: "navigation", isRoaming: true), .map, "no route, no turns")
+        XCTAssertEqual(RidePage.opening(kept: "gone", isRoaming: false), .navigation)
+    }
+
     func testStalenessGrowsWithoutMessages() {
         let store = RideStore()
         XCTAssertTrue(store.isStale())

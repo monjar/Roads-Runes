@@ -71,10 +71,28 @@ Every tap the Watch gives is named in Core (`WristTap`). Turns own `click`,
 `failure`; the journey's own question (0.9.2, "Still out?") uses `notice`; and
 `WristTapTests` keeps the sets apart.
 
-The watch runs its own `HKWorkoutSession` (cycling, outdoor) so heart rate
-streams and the workout continues if the phone connection drops. It keeps the
-last received instruction on screen and logs `watch_disconnected`; it never
+The watch runs its own `HKWorkoutSession` (cycling, running or walking, outdoor) so
+heart rate streams and the workout continues if the phone connection drops. It keeps
+the last received instruction on screen and logs `watch_disconnected`; it never
 invents navigation.
+
+**The app comes back when the wrist is raised** because of that workout: while one runs,
+watchOS shows its app instead of the clock. So the phone starts it. When a journey begins
+(or is taken up again after a crash) `HealthKitService.openWatchApp` calls
+`startWatchApp`, and `WatchAppDelegate` begins the workout at once, before the route has
+arrived. If no journey is heard of in two minutes the workout is let go. A "completed" left
+over from the last journey does not end it (`RideStore.endsWorkout`), and a workout that was
+running when the app closed is taken up again.
+
+**One workout in Health, not two.** The phone saves the journey with its route and says so in
+each update (`phoneSavesWorkout`); the Watch then discards its own at the end. With an older
+phone, or one without Health permission, the Watch keeps its own.
+
+The app cannot unlock the Watch. A Watch on the wrist stays unlocked while Wrist Detection is
+on (Settings > Passcode).
+
+A journey opens on the page the rider left the last one on (`RidePage`), never Controls. With
+no route there are no turns, so it opens on the map.
 
 ## Screens (paged TabView)
 

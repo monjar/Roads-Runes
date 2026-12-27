@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 import Observation
 import RoadsAndRunesCore
 
@@ -45,15 +46,32 @@ final class WatchContainer {
                 case .paused:
                     workout.pause()
                 case .completed, .cancelled:
-                    workout.end()
+                    guard let store, store.endsWorkout(begunAt: workout.startedAt) else { return }
+                    workout.end(keeping: !store.phoneSavesWorkout)
                 default:
                     break
                 }
             }
         }
         phone.activate()
-        Task { await workout.requestAuthorization() }
+        Task { [weak store] in
+            await workout.requestAuthorization()
+            // A workout asked for before Health had its answer could not start.
+            if let store, store.isRiding, !store.isPaused { workout.startIfNeeded(activity: store.summary?.activity) }
+        }
     }
+
+    /// The phone opened the app for a journey: the workout starts now, so the wrist shows
+    /// the journey from the first time it is raised. If the journey never comes, it is let go.
+    func phoneStartedJourney(_ configuration: HKWorkoutConfiguration) {
+        workout.start(configuration)
+        Task { [weak store, weak workout] in
+            try? await Task.sleep(for: .seconds(Self.journeyExpectedWithin))
+            if let store, !store.hasRoute, !store.isRiding { workout?.end(keeping: false) }
+        }
+    }
+
+    private static let journeyExpectedWithin = 120
 
     func send(_ command: WatchCommand) {
         switch command {

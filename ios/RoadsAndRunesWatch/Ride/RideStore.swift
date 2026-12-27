@@ -138,6 +138,16 @@ final class RideStore {
 
     var state: NavigationState? { update?.state }
 
+    /// The phone is keeping this journey in Health, so the Watch need not.
+    private(set) var phoneSavesWorkout = false
+
+    /// Whether the journey's end is the end of a workout begun then: word of an older
+    /// journey can still be waiting when the phone opens the app for a new one.
+    func endsWorkout(begunAt began: Date?) -> Bool {
+        guard state?.isTerminal == true, let lastEndedAt, let began else { return true }
+        return lastEndedAt >= began
+    }
+
     var isRiding: Bool {
         guard let state = state else { return false }
         switch state {
@@ -261,6 +271,8 @@ final class RideStore {
             goneMarkIds = []
             journeyEnd = nil
             districts = DistrictNaming()
+            // "Completed" was the last journey's, and would end this one's workout.
+            if state?.isTerminal == true { update = nil }
         }
         summary = newSummary
         lastUpdateAt = receivedAt
@@ -286,6 +298,8 @@ final class RideStore {
         let previousState = update?.state
         if let here = newUpdate.coordinate { courseFromPositions.update(here) }
         update = newUpdate
+        // Kept through the last word of the journey, by when the phone has saved it.
+        if !newUpdate.state.isTerminal { phoneSavesWorkout = newUpdate.phoneSavesWorkout ?? false }
         lastUpdateAt = receivedAt
         optimisticPaused = nil
         if let instruction = newUpdate.instruction {
