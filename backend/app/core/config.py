@@ -217,6 +217,8 @@ class Settings(BaseSettings):
                 raise RuntimeError("DEV_AUTH_ENABLED must be false in production")
             if self.jwt_secret == "change-me-in-real-environments":
                 raise RuntimeError("JWT_SECRET must be set in production")
+            if len(self.jwt_secret) < 32:
+                raise RuntimeError("JWT_SECRET must be at least 32 characters (openssl rand -hex 32)")
         if self.admin_token and len(self.admin_token) < 24:
             raise RuntimeError("ADMIN_TOKEN must be at least 24 characters (openssl rand -hex 24)")
 

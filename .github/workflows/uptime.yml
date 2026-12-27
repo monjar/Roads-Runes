@@ -1,0 +1,27 @@
+name: uptime
+
+# Asks the live server whether it can serve a rider: the process and its database. A run
+# that fails is an email from GitHub to whoever last changed the schedule. GitHub may start a
+# scheduled run late, so this notices an outage in minutes to an hour, not seconds.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is it ready?
+        # A machine that is asleep wakes in about six seconds; three tries a minute apart
+        # see out a deploy.
+        run: |
+          for try in 1 2 3; do
+            curl -fsS --max-time 45 https://roadsandrunes.fly.dev/api/v1/ready && exit 0
+            sleep 60
+          done
+          echo "::error::roadsandrunes.fly.dev did not answer three times"
+          exit 1
