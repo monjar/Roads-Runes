@@ -56,6 +56,13 @@ def no_festival_today(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_waiting_to_try_again(monkeypatch):
+    from app.jobs import handlers
+
+    monkeypatch.setattr(handlers, "RETRY_WAITS_S", (0.0, 0.0))
+
+
+@pytest.fixture(autouse=True)
 def no_road_too_long(monkeypatch):
     """The test world draws about one board in seventy with a quest whose road is far
     too long, and a quest that leaves is not there to test. None is too long unless a
@@ -127,6 +134,13 @@ async def explorer_client(user_client: AsyncClient) -> AsyncClient:
     r = await user_client.post("/character/bikes", json={"name": "Boardman ADV 8.8", "bikeType": "GRAVEL"})
     assert r.status_code == 201, r.text
     return user_client
+
+
+async def comfortable_with(client: AsyncClient, km: float) -> None:
+    """A rider who has said how far they usually go; a new one is taken for an 8 km rider."""
+    profile = (await client.get("/character/rider-profile")).json()
+    r = await client.put("/character/rider-profile", json={**profile, "comfortableDistanceKm": km})
+    assert r.status_code == 200, r.text
 
 
 # --- Reading a rider's sentence ------------------------------------------------

@@ -1335,6 +1335,16 @@ def merge_arc(reward: dict[str, Any], arc: dict[str, Any] | None) -> tuple[dict[
     return reward, int(paid.get("ac") or 0)
 
 
+def _refuse_unchecked(quest: QuestInstance) -> None:
+    """The phone's word for an objective is kept (`provisional`) until a journey's track
+    bears it out. A quest is not paid for on the word alone, whichever journey is named."""
+    if not all_required_complete(quest) or any(o.provisional for o in quest.objectives if o.required):
+        raise InvalidTransition(
+            "Some objectives haven't been checked yet. Wait until your journey has been counted.",
+            code="QUEST_OBJECTIVES_INCOMPLETE",
+        )
+
+
 async def complete_quest_with_ride(
     db: AsyncSession, settings: Settings, user: User, quest: QuestInstance, ride_id: uuid.UUID
 ) -> dict[str, Any]:
@@ -1357,6 +1367,7 @@ async def complete_quest_with_ride(
             code="QUEST_OBJECTIVES_INCOMPLETE",
             details={"pending": [str(o.id) for o in quest.objectives if o.required and o.status != "COMPLETED"]},
         )
+    _refuse_unchecked(quest)
     quest.status = "COMPLETED"
     quest.completed_at = utcnow()
     quest.ride_id = ride.id
@@ -1386,11 +1397,7 @@ async def complete_quest_without_ride(
 ) -> dict[str, Any]:
     """Allowed only when every required objective was validated by a processed ride."""
     assert_transition(quest.status, "COMPLETED")
-    if not all_required_complete(quest) or any(o.provisional for o in quest.objectives if o.required):
-        raise InvalidTransition(
-            "Some objectives haven't been checked yet. Wait until your journey has been counted.",
-            code="QUEST_OBJECTIVES_INCOMPLETE",
-        )
+    _refuse_unchecked(quest)
     quest.status = "COMPLETED"
     quest.completed_at = utcnow()
     character = await db.scalar(select(Character).where(Character.user_id == user.id))

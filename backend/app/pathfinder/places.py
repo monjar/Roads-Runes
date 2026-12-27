@@ -66,6 +66,7 @@ NAMESAKE_M = 1500.0
 KEYS = POINT_KEYS | {"highway"}
 
 _cache: dict[str, tuple[float, list[_Place]]] = {}
+CACHE_LIMIT = 2000  # the oldest go first
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,8 @@ async def _look_up(settings: Settings, phrase: str, near: tuple[float, float], t
                     out += await _nominatim(client, settings, plain, near)
     if answered:
         _cache[key] = (time.time(), out)
+        while len(_cache) > CACHE_LIMIT:
+            del _cache[next(iter(_cache))]
     return out
 
 

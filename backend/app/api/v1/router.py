@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from sqlalchemy import text
 
 from app import __version__
 from app.auth.router import router as auth_router
 from app.between.router import letters_router, pledge_router
 from app.characters.router import router as character_router
-from app.core.deps import SettingsDep
+from app.core.deps import DBDep, SettingsDep
 from app.discoveries.router import router as discoveries_router
 from app.districts.router import router as districts_router
 from app.economy.router import router as wallet_router
@@ -33,6 +34,14 @@ api_router = APIRouter()
 
 @api_router.get("/health", tags=["meta"])
 async def health() -> dict:
+    return {"status": "ok", "version": __version__}
+
+
+@api_router.get("/ready", tags=["meta"])
+async def ready(db: DBDep) -> dict:
+    """Whether a rider would be served: the process and its database. For the check that
+    watches from outside (.github/workflows/uptime.yml), not Fly's, which restarts machines."""
+    await db.execute(text("SELECT 1"))
     return {"status": "ok", "version": __version__}
 
 

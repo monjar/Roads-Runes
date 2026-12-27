@@ -41,7 +41,7 @@ from app.quests.sealed import TEMPLATE_ID as SEALED
 from app.rides.models import Ride
 from app.routing import budget, shapes
 from app.routing import service as routing
-from app.routing.engine import RoutingEngine, RoutingUnavailable
+from app.routing.engine import RoutingEngine, RoutingUnavailable, ours
 from app.routing.models import Route
 from app.routing.schemas import RouteGenerateRequest
 from app.users.models import User
@@ -178,7 +178,7 @@ async def _plan(
         loop=loop,
         activity=quest.activity,  # type: ignore[arg-type]
     )
-    shared_engine = settings.routing_engine == "valhalla"
+    shared_engine = not await ours(engine, quest.latitude, quest.longitude)
     try:
         with budget.background():
             results, _ = await routing.generate(

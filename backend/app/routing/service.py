@@ -53,6 +53,7 @@ from app.routing.engine import (
     downgraded,
     head_of,
     join_routes,
+    ours,
 )
 from app.routing.models import Route
 from app.routing.pois import attach_pois, cumulative_distances
@@ -2875,7 +2876,7 @@ async def settle_quest_routes(
     mid-flight would leave the session unusable, and the engine's own HTTP timeout
     already caps each one.
 
-    On the public Valhalla server every request waits its turn, so the board routes
+    Outside our own router's map, or while it is down, that is the public Valhalla server, where every request waits its turn, so the board routes
     two quests (`on_shared`), without the surface details, and steps aside for any rider waiting
     on the planner (`budget.background`). The rest are routed when opened.
 
@@ -2883,7 +2884,8 @@ async def settle_quest_routes(
     the way made one of 25 km into 83 (docs/BUGS.md, Q10), and only its route can say.
     """
     retired = 0
-    shared_engine = settings.routing_engine == "valhalla"
+    here = origin or (Coordinate(latitude=quests[0].latitude, longitude=quests[0].longitude) if quests else None)
+    shared_engine = here is not None and not await ours(engine, here.latitude, here.longitude)
     if shared_engine:
         limit = min(limit, on_shared)
     pending = [

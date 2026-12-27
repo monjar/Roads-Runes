@@ -236,6 +236,8 @@ async def complete(
     from app.rides.processing import complete_quest_with_ride, complete_quest_without_ride
 
     quest = await service.get_quest(db, user, quest_id)
+    # Two taps are one completion: the second waits here and finds it done.
+    await db.refresh(quest, ["status"], with_for_update=True)
     ride_id = payload.rideId if payload else None
     if ride_id is not None:
         result = await complete_quest_with_ride(db, settings, user, quest, ride_id)

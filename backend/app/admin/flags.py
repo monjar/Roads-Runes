@@ -61,7 +61,8 @@ class RefreshFlagsMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http":
+        # Not for the health check: whether the process is up is not a question for the database.
+        if scope["type"] == "http" and not scope["path"].endswith("/health"):
             await refresh()
         await self.app(scope, receive, send)
 

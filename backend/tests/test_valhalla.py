@@ -369,7 +369,7 @@ async def test_valhalla_by_name_is_valhalla_even_when_it_was_slow_at_boot(monkey
     monkeypatch.setattr(ValhallaClient, "healthy", down)
     nowhere = {"graphhopper_url": "http://127.0.0.1:9"}  # a developer's own router may be up
     assert (await engine.build_engine(Settings(routing_engine="valhalla", **nowhere))).name == "valhalla"
-    assert (await engine.build_engine(Settings(routing_engine="auto", **nowhere))).name == "synthetic"
+    assert (await engine.build_engine(Settings(routing_engine="auto", **nowhere))).name == "regional"
 
 
 # --- 0.9.2: loops that come back another way, a budget, a pace ---------------------

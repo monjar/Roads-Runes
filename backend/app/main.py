@@ -20,6 +20,7 @@ from app.core.rate_limit import RateLimiter
 from app.discoveries import osm_import
 from app.jobs.handlers import HANDLERS
 from app.jobs.queue import InlineJobQueue, RedisJobQueue
+from app.legends import service as legends
 from app.routing.engine import SyntheticRouter, build_engine
 from app.web.router import router as web_router
 
@@ -47,6 +48,7 @@ async def build_state(app: FastAPI, settings: Settings) -> None:
         app.state.router = await build_engine(settings)
         if settings.is_production and app.state.router.name == "synthetic":
             raise RuntimeError("No routing engine is reachable; refusing to serve synthetic routes in production")
+        legends.use_engine(app.state.router)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

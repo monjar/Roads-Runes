@@ -22,7 +22,7 @@ from app.routing.custom_models import valhalla_costing
 from app.routing.engine import EngineRequest, EngineRoute, RoutingUnavailable, SyntheticRouter
 from app.routing.preferences import RoutePreferences
 from app.routing.scoring import scoring_config
-from tests.conftest import parse, stops
+from tests.conftest import comfortable_with, parse, stops
 
 HOME = (51.4906, -0.0316)
 TOWER = (51.4906, 0.0234)  # 3.8 km east
@@ -94,6 +94,7 @@ def same_road(app) -> SameRoadRouter:
 
 @pytest.mark.anyio
 async def test_a_map_tap_gets_three_ways_from_two_requests(explorer_client, same_road):
+    await comfortable_with(explorer_client, 25)
     r = await explorer_client.post(
         "/routes/generate",
         json={

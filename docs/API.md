@@ -228,6 +228,8 @@ Roads (50); finishing an arc gives its own. New XP sources in 0.6.2: `PATHFINDER
 }
 ```
 
+A new rider starts at 8 km (25 before 0.16.0), until they say how far they usually go.
+
 ---
 
 ## Codex
@@ -1497,5 +1499,6 @@ Parties:
 
 ## Meta
 
-- `GET /health` → `{"status": "ok", "version": "..."}`
+- `GET /health` → `{"status": "ok", "version": "..."}`: the process is up.
+- `GET /ready` → the same once the database has answered too (0.16.0).
 - `GET /config` → `{"featureFlags": {...}, "h3Resolution": 9, "levels": {"max": 50, "maxClass": 50}, "environment": "development", "combat": {...}, "letterMinAgeDays": 90}`. 0.7.3 adds the flags `pledge` (on where `ENVIRONMENT=development`, off elsewhere) and `parchment_map` (off: the World tab's parchment map style), and `letterMinAgeDays`. `combat` (0.6.1) holds the fight's constants from `world_objects.json`; see `docs/COMBAT.md`. Flags added since 0.6.0: `codex` (on), `effort_combat` (off until ridden), `ink_fog` (0.7.0, off: the World tab's fog as one ink wash with a frontier chevron; the Journal's map card draws the wash regardless). 0.9.0 adds `place_lore` (off: Wikidata's line on a place). 0.9.2 adds `route_shapes` (on: Plan a ride's cards differ in shape and "to X and back" is a loop; see `docs/ROUTING.md`). An objective event may carry `note` (0.7.0): the note written for a `WRITE_NOTE` or an Ansuz `INSCRIBE_RUNE`, which the server judges by.

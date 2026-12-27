@@ -271,8 +271,8 @@ async def test_a_dropped_quest_costs_the_shared_engine_one_more_route_not_two(
         return len(drawn) == 1
 
     monkeypatch.setattr(routing, "_too_far", first_one_is)
-    monkeypatch.setattr(settings, "routing_engine", "valhalla")
     app.state.router = SyntheticRouter()
+    app.state.router.name = "valhalla"  # somebody else's, which every request waits for
     board = (await explorer_client.get("/quests", params={"latitude": ORIGIN[0], "longitude": ORIGIN[1]})).json()
     routed = [q["templateId"] for q in board["items"] if q["suggestedRouteId"]]
     assert len(drawn) == 3 and sorted(routed) == sorted(drawn[1:])
@@ -291,6 +291,8 @@ async def test_on_the_shared_engine_the_board_routes_two_quests_and_waits_its_tu
     asked: list[tuple[bool, bool]] = []
 
     class Watching(SyntheticRouter):
+        name = "valhalla"
+
         async def route(self, request):
             asked.append((request.details, budget.in_background()))
             routes = await super().route(request)
@@ -298,7 +300,6 @@ async def test_on_the_shared_engine_the_board_routes_two_quests_and_waits_its_tu
                 route.details = route.details if request.details else {}
             return routes
 
-    monkeypatch.setattr(settings, "routing_engine", "valhalla")
     app.state.router = Watching()
     board = (await explorer_client.get("/quests", params={"latitude": ORIGIN[0], "longitude": ORIGIN[1]})).json()
     routed = [q for q in board["items"] if q["suggestedRouteId"]]

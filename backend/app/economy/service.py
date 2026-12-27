@@ -18,8 +18,12 @@ async def get_wallet(db: AsyncSession, user_id: uuid.UUID) -> Wallet | None:
     return await db.scalar(select(Wallet).where(Wallet.user_id == user_id))
 
 
-async def get_or_create_wallet(db: AsyncSession, user_id: uuid.UUID) -> Wallet:
-    wallet = await get_wallet(db, user_id)
+async def _wallet_to_change(db: AsyncSession, user_id: uuid.UUID) -> Wallet:
+    """The wallet as it is now, held until this is saved. Two changes at once used to read
+    the same balance, and one of them was lost."""
+    wallet = await db.scalar(
+        select(Wallet).where(Wallet.user_id == user_id).with_for_update().execution_options(populate_existing=True)
+    )
     if wallet is None:
         wallet = Wallet(user_id=user_id, balance=0, lifetime_earned=0)
         db.add(wallet)
@@ -60,7 +64,7 @@ async def credit(
 ) -> WalletTransaction:
     if amount <= 0:
         raise ValueError("credit needs a positive amount")
-    wallet = await get_or_create_wallet(db, user_id)
+    wallet = await _wallet_to_change(db, user_id)
     wallet.balance += amount
     wallet.lifetime_earned += amount
     transaction = WalletTransaction(
@@ -88,7 +92,7 @@ async def debit(
 ) -> WalletTransaction:
     if amount <= 0:
         raise ValueError("debit needs a positive amount")
-    wallet = await get_or_create_wallet(db, user_id)
+    wallet = await _wallet_to_change(db, user_id)
     _refuse_short(wallet.balance, amount)
     wallet.balance -= amount
     transaction = WalletTransaction(

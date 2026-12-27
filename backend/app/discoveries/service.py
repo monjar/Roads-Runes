@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import math
 import uuid
+from collections import defaultdict
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFound
 from app.core.security import utcnow
 from app.db.spatial import select_within_radius
+from app.discoveries import osm_import
 from app.discoveries.models import Discovery, UserDiscovery
 from app.discoveries.schemas import (
     DiscoveryCreate,
@@ -31,6 +34,13 @@ async def nearby(
     category: str | None = None,
     limit: int = 200,
 ) -> list[Discovery]:
+    """The places round a point, nearest first. Asked again within one request, it is the
+    same answer unless an import has brought new places since: a board asks for the same
+    eight hundred for every quest it makes."""
+    kept: dict[tuple, list[Discovery]] = db.info.setdefault("places_nearby", {})
+    key = (latitude, longitude, radius_m, category, limit, osm_import.arrivals())
+    if key in kept and not any(inspect(d).expired for d in kept[key]):
+        return list(kept[key])
     stmt = select(Discovery).where(Discovery.moderation_status == "APPROVED", Discovery.cycling_accessible.is_(True))
     if category:
         stmt = stmt.where(Discovery.category == category)
@@ -38,6 +48,7 @@ async def nearby(
     rows = await select_within_radius(
         db, stmt, Discovery, latitude, longitude, radius_m, limit=limit, nearest_first=True
     )
+    kept[key] = list(rows)
     return list(rows)
 
 
@@ -160,14 +171,25 @@ async def discoveries_along(
         return []
     found = await user_found(db, user_id, [c.id for c in candidates])
     hits: list[Discovery] = []
-    sampled = points[::stride] if len(points) > stride else points
+    # The track sorted into squares as wide as the reach, so that a place is measured only
+    # against the track in its own square and the eight round it: a long ride through a city
+    # was two million measurements, and nobody else was served while they were made.
+    high = reach / 111_000
+    wide = high / max(0.05, math.cos(math.radians(max(abs(min(lats)), abs(max(lats))))))
+    squares: dict[tuple[int, int], list[tuple[float, float]]] = defaultdict(list)
+    for lat, lon in points[::stride] if len(points) > stride else points:
+        squares[(math.floor(lat / high), math.floor(lon / wide))].append((lat, lon))
     for c in candidates:
         if c.id in found:
             continue
-        for lat, lon in sampled:
-            if haversine_m(lat, lon, c.latitude, c.longitude) <= reach:
-                hits.append(c)
-                break
+        row, col = math.floor(c.latitude / high), math.floor(c.longitude / wide)
+        if any(
+            haversine_m(lat, lon, c.latitude, c.longitude) <= reach
+            for r in (row - 1, row, row + 1)
+            for k in (col - 1, col, col + 1)
+            for lat, lon in squares.get((r, k), ())
+        ):
+            hits.append(c)
     for c in hits:
         await mark_found(db, user_id, c, ride_id, at)
     return hits

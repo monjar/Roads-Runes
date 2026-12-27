@@ -18,6 +18,7 @@ from app.discoveries.models import Discovery
 from app.routing import geocode, service
 from app.routing.models import Route
 from app.routing.preferences import RoutePreferences
+from tests.conftest import comfortable_with
 
 NOTTING_HILL = (51.5109, -0.2055)
 HOME = (51.4906, -0.0316)  # Rotherhithe, ~11 km away
@@ -137,6 +138,7 @@ async def test_a_ride_in_a_named_place_goes_there_with_the_stops_asked_for(
         monkeypatch.setattr(settings, "feature_flags", "!route_shapes")
     geocode.clear_cache()
     await seed_pubs(NOTTING_HILL)
+    await comfortable_with(explorer_client, 25)
 
     async def resolve(_settings, query, lat, lon, transport=None, kind="area"):
         assert query == "notting hill"

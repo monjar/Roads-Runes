@@ -26,6 +26,11 @@ from app.core.logging import get_logger
 
 log = get_logger(__name__)
 
+# A reading takes about a second. The SDK's own patience is ten minutes and three tries,
+# and a rider gives up long before that; past this the caller's own fallback answers.
+CALL_TIMEOUT_S = 12.0
+CALL_RETRIES = 1
+
 
 class LLMClient(Protocol):
     enabled: bool
@@ -69,7 +74,7 @@ class AnthropicLLM:
         if self._client is None:
             from anthropic import AsyncAnthropic  # type: ignore[import-not-found]
 
-            self._client = AsyncAnthropic(api_key=self._api_key)
+            self._client = AsyncAnthropic(api_key=self._api_key, timeout=CALL_TIMEOUT_S, max_retries=CALL_RETRIES)
         return self._client
 
     async def _call(self, system: str, user: str, output_config: dict[str, Any]) -> str | None:
