@@ -8,6 +8,7 @@ from pydantic import Field
 
 from app.core.activity import Activity
 from app.core.schemas import APIModel, Coordinate
+from app.core.units import Told
 
 
 class PreferencesIn(APIModel):
@@ -113,7 +114,7 @@ class RuneRideResponse(APIModel):
     rune: str
     roadForm: str
     # "Cut Raido here: a loop, about 2.4 km."
-    hint: str
+    hint: Told
     engine: str
 
 

@@ -139,6 +139,7 @@ longer than 6.7 s.
 | A13 | Critical | Open the app with no signal: the sign-in screen, or "create a character". No ride can be started | The rider's own World, ready to ride | `testENoSignal`, server not answering | Fixed in 0.10 |
 | A14 | Critical | Signal drops, or the server restarts, while the hourly sign-in is renewed: signed out for good | Still signed in; tried again later | `testOnlyARefusalEndsTheSession` | Fixed in 0.10 |
 | A15 | Major | The answer to that renewal is lost on its way: the next try is refused, because each renewal key works once | Still signed in | Reading `refresh_tokens` in `auth/service.py` | Fixed in 0.16: the old key works until its replacement has been used |
+| A16 | Minor | A rider who counts in miles is told to "Ride at least 8 km" | "Ride at least 5 mi" | `test_units.py` | Fixed in 0.16 |
 
 ## Looked at, and not bugs
 

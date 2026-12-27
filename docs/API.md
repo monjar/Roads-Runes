@@ -3,6 +3,8 @@
 Base path: `/api/v1`. All requests and responses are JSON. All IDs are UUIDs
 (string). All timestamps are ISO 8601 with timezone. All distances and
 elevations are **metres**; durations are **seconds**. Clients convert units.
+Sentences the server writes (quest titles and objectives, hints, item and title texts) are already in the
+rider's own: miles, feet and mph when `settings.units` is `IMPERIAL` (`app/core/units.py`).
 
 ## Conventions
 

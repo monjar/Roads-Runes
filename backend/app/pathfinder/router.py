@@ -9,7 +9,7 @@ from app.core.deps import CurrentUser, DBDep, SettingsDep, get_pathfinder_llm, g
 from app.core.errors import NotFound
 from app.core.feature_flags import is_enabled
 from app.core.limits import spend
-from app.pathfinder import service, words
+from app.pathfinder import service
 from app.pathfinder.schemas import PlanAnswer, PlanChange, PlanCreate, PlanMessage, PlanOut, PlanSelect
 
 router = APIRouter(prefix="/plans", tags=["plans"])
@@ -24,7 +24,6 @@ async def deps(
 ) -> service.Deps:
     if not is_enabled(settings, "pathfinder"):
         raise NotFound("The Pathfinder is resting. Try again later, or ride a quest's own route.")
-    words.miles.set((user.settings or {}).get("units") == "IMPERIAL")
     return service.Deps(db=db, settings=settings, engine=engine, llm=llm, user=user)  # type: ignore[arg-type]
 
 

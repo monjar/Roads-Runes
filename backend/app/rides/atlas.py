@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.geo import encode_polyline
+from app.core.units import told
 from app.rides.models import Ride, RidePoint, RideRoute
 
 MAX_TRACES = 1000
@@ -219,7 +220,7 @@ async def atlas(db: AsyncSession, user_id: uuid.UUID, year: int) -> dict[str, An
     if rides:
         longest = max(rides, key=lambda r: float(r.distance_meters or 0))
         if longest.distance_meters:
-            first("LONGEST_JOURNEY", _day(longest), f"Longest journey: {longest.distance_meters / 1000:.1f} km.")
+            first("LONGEST_JOURNEY", _day(longest), told(f"Longest journey: {longest.distance_meters / 1000:.1f} km."))
     highest = (
         await db.execute(
             select(RidePoint.altitude_meters, Ride.started_at, Ride.local_date)
@@ -236,7 +237,7 @@ async def atlas(db: AsyncSession, user_id: uuid.UUID, year: int) -> dict[str, An
         )
     ).first()
     if highest is not None:
-        first("HIGHEST_POINT", highest.local_date or highest.started_at, f"Highest point: {round(highest[0])} m.")
+        first("HIGHEST_POINT", highest.local_date or highest.started_at, told(f"Highest point: {round(highest[0])} m."))
     from app.districts.models import Region
 
     complete = (
