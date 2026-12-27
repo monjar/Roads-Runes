@@ -16,13 +16,13 @@ struct JourneyEndCard: View {
                 Text(LoreCopy.journey(end.activity.flatMap(Activity.init(rawValue:))).uppercased())
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(0.5)
-                    .foregroundStyle(WatchTheme.sageLight)
+                    .foregroundStyle(WatchTheme.heading)
                 Text(LoreCopy.journeysEnd)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(WatchTheme.cream)
+                    .foregroundStyle(WatchTheme.words)
                 ForEach(Self.lines(for: end)) { line in
                     HStack(spacing: 8) {
-                        MarkView(line.mark, palette: .watch)
+                        MarkView(line.mark, palette: WatchTheme.marks)
                             .frame(width: 26, height: 26)
                         VStack(alignment: .leading, spacing: 0) {
                             // A legend's line is a sentence or two; there is time to read it.
@@ -47,8 +47,8 @@ struct JourneyEndCard: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .background(WatchTheme.sage, in: Capsule())
-                .foregroundStyle(.white)
+                .background(WatchTheme.main, in: Capsule())
+                .foregroundStyle(WatchTheme.onMain)
                 .padding(.top, 6)
                 .accessibilityIdentifier("watch.journeyEnd.done")
             }

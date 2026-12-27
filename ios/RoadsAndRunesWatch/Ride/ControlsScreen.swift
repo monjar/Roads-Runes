@@ -17,7 +17,7 @@ struct ControlsScreen: View {
                     Text(store.isPaused ? "PAUSED" : LoreCopy.going(store.activity).uppercased())
                         .font(.system(size: 12, weight: .bold))
                         .tracking(1.5)
-                        .foregroundStyle(store.isPaused ? WatchTheme.secondary : WatchTheme.sageLight)
+                        .foregroundStyle(store.isPaused ? WatchTheme.secondary : WatchTheme.heading)
                     Text(store.formatter.duration(seconds: store.elapsedSeconds(at: context.date)))
                         .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
                     // It never paused itself (0.9.2): a long stop is asked about instead.
@@ -36,8 +36,8 @@ struct ControlsScreen: View {
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .background(WatchTheme.sage, in: Capsule())
-                        .foregroundStyle(.white)
+                        .background(WatchTheme.main, in: Capsule())
+                        .foregroundStyle(WatchTheme.onMain)
                         .accessibilityLabel(store.isPaused ? "Resume \(store.journey)" : "Pause \(store.journey)")
                         Button {
                             confirmingEnd = true
@@ -81,8 +81,8 @@ struct ControlsScreen: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .background(WatchTheme.accent, in: Capsule())
-            .foregroundStyle(.white)
+            .background(WatchTheme.end, in: Capsule())
+            .foregroundStyle(WatchTheme.onEnd)
             Button {
                 confirmingEnd = false
             } label: {
@@ -94,7 +94,7 @@ struct ControlsScreen: View {
             }
             .buttonStyle(.plain)
             .background(WatchTheme.surface, in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(WatchTheme.words)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

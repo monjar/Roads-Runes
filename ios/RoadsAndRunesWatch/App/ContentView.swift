@@ -136,21 +136,6 @@ enum RidePage: String {
     }
 }
 
-/// Native dark watch face (design 7a): terracotta is the instruction and the
-/// route, sage is you and success; system type, numbers heavy.
-enum WatchTheme {
-    static let accent = Color(red: 0.965, green: 0.627, blue: 0.420)      // #f6a06b terracotta on ink
-    static let sage = Color(red: 0.478, green: 0.541, blue: 0.369)        // #7a8a5e
-    static let sageLight = Color(red: 0.682, green: 0.749, blue: 0.573)   // #aebf92
-    static let secondary = Color(red: 0.753, green: 0.714, blue: 0.647)   // #c0b6a5
-    static let tertiary = Color(red: 0.510, green: 0.475, blue: 0.416)    // #82796a
-    static let surface = Color(red: 0.165, green: 0.165, blue: 0.165)     // #2a2a2a
-    static let cream = Color(red: 0.961, green: 0.918, blue: 0.847)       // #f5ead8
-    static let heart = Color(red: 1.0, green: 0.561, blue: 0.561)         // #ff8f8f
-    static let success = sage
-    static let danger = accent
-}
-
 /// "Still out? End ride or keep going." (0.9.2), after a long stop: read at a
 /// standstill, so a line and two pills.
 struct StillOutOverlay: View {

@@ -1,7 +1,7 @@
 import RoadsAndRunesCore
 import SwiftUI
 
-/// Primary Watch screen (design 7a, screen 2): terracotta arrow, huge distance,
+/// Primary Watch screen (design 7a, screen 2): bright arrow, huge distance,
 /// direction word, street; speed small at the bottom.
 struct NavigationScreen: View {
     @Environment(RideStore.self) private var store
@@ -89,7 +89,7 @@ struct NavigationScreen: View {
             // the speed's place: nothing to read while moving.
             Text(district)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(WatchTheme.sageLight)
+                .foregroundStyle(WatchTheme.heading)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)

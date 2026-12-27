@@ -63,6 +63,7 @@ struct RootView: View {
             if id != nil { WidgetSnapshotWriter.shared.journeyEnded() }
         }
         .onChange(of: WidgetSnapshotWriter.watched(container.session)) { WidgetSnapshotWriter.shared.write() }
+        .onChange(of: SkinStore.shared.skin) { container.watch.lookChanged() }
         .tint(Theme.Colors.terracotta)
         // The skin says whether stock controls and the clock are drawn light or dark
         // (docs/SKINS.md); the phone's own setting only matters to Lanternlight.

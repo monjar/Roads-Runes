@@ -2,7 +2,7 @@ import RoadsAndRunesCore
 import SwiftUI
 
 /// Ride page (design 16a, "speed demoted"): distance first, then time, climb,
-/// newly explored in sage, heart rate; speed last and quiet.
+/// newly explored in the heading colour, heart rate; speed last and quiet.
 struct StatsScreen: View {
     @Environment(RideStore.self) private var store
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -29,7 +29,7 @@ struct StatsScreen: View {
                     StatRow(value: store.formatter.duration(seconds: store.elapsedSeconds(at: context.date)), label: "TIME")
                     StatRow(value: "↑ \(store.formatter.elevation(meters: store.update?.elevationGainMeters ?? 0))", label: "CLIMBED")
                     if let fresh = store.update?.newTerritoryMeters {
-                        StatRow(value: store.formatter.distance(meters: fresh), label: "EXPLORED", color: WatchTheme.sageLight)
+                        StatRow(value: store.formatter.distance(meters: fresh), label: "EXPLORED", color: WatchTheme.heading)
                     }
                     if let left = store.update?.remainingMeters {
                         StatRow(value: store.formatter.distance(meters: left), label: "TO GO")

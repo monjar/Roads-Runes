@@ -35,12 +35,14 @@ final class SessionLink: PhoneLink {
 final class PhoneSessionService: NSObject, WCSessionDelegate {
     private let store: RideStore
     private let link: PhoneLink
+    private let looks: WatchLookStore
     private let logger = Logger(subsystem: "com.roadsandrunes.app.watchkitapp", category: "connectivity")
     private var lastHeartRateSent: Date = .distantPast
 
-    init(store: RideStore, link: PhoneLink = SessionLink()) {
+    init(store: RideStore, link: PhoneLink = SessionLink(), looks: WatchLookStore = .shared) {
         self.store = store
         self.link = link
+        self.looks = looks
         super.init()
     }
 
@@ -110,6 +112,7 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
         case startResult(WatchStartResult)
         case idle(WatchIdleInfo)
         case units(String)
+        case look(WatchLook)
         /// Next up with no ride beside it: the phone has none under way.
         case noRide
     }
@@ -137,6 +140,7 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
             }
         }
         if let units = message["units"] as? String { inbound.append(.units(units)) }
+        if let look = WatchMessages.look(from: message) { inbound.append(.look(look)) }
         return inbound
     }
 
@@ -152,6 +156,7 @@ final class PhoneSessionService: NSObject, WCSessionDelegate {
             case .startResult(let result): store.apply(startResult: result)
             case .idle(let idle): store.apply(idle: idle)
             case .units(let units): store.setUnits(raw: units)
+            case .look(let look): looks.wear(look)
             case .noRide: store.phoneHasNoRide()
             }
         }

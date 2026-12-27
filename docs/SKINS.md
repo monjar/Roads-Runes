@@ -19,7 +19,8 @@ choice is kept. For tests and pictures there are launch arguments, which win ove
 Test builds also draw each skin's fog over unexplored ground on the World map, as the designs do,
 with **Show the fog** in the map key to turn it off. App Store builds follow the server's flags.
 
-The widgets, the Live Activity and the Watch app keep Today's look while this is a trial.
+The Watch wears the phone's look (below). The widgets, the Live Activity and the Watch's
+complication keep Today's while this is a trial.
 
 ## How it is built
 
@@ -82,6 +83,23 @@ font opens, and that each map is there.
 - The planner keeps its conversation, its row of settings and up to four rides to compare. The
   drawing shows one ride and "Show another way".
 
+## On the Watch
+
+The phone sends the look's name with everything it leaves for the Watch, and by itself the moment it
+changes (`WatchMessages.look`). The Watch keeps it. A name it does not know is worn as Today, and an
+older phone, which sends none, changes nothing.
+
+- **`RoadsAndRunesWatch/App/WatchTheme.swift`** has the four sets of colours: the arrow, the route,
+  the rider, buttons, small words, the screen when something is done, and what the marks are drawn in.
+- **The ground is black in every look**, to be read in the sun and to spare the battery. So
+  Lanternlight is always its night, Clear is inside out (white discs, black drawings) and
+  Tabletop's blue is for buttons and the screen when something is done.
+- **The letters are the Watch's own** in every look, since they are read while moving. Apple draws the
+  map underneath, so that does not change either. Always-On stays plain.
+
+For pictures, launch the Watch app with `-watch.look tabletop`. `WatchLookTests` checks that every
+word can be read.
+
 ## Fonts
 
 All are under the SIL Open Font License; the licences are beside them in `Resources/Fonts`.
@@ -99,4 +117,4 @@ between two lines of a title. Its letters are untouched, and its licence reserve
 ## After the trial
 
 Keep one. Make its palette the only one, delete the others with their fonts, maps and the
-switch, and bring the widgets and the Watch over to it.
+switch on the phone and the Watch, and bring the widgets over to it.

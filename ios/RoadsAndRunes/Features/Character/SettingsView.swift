@@ -206,7 +206,7 @@ struct SkinSection: View {
                 }
             }
             .rowGroup()
-            Text("Four looks for the same app. Try each on a ride and say which you like.")
+            Text("Four looks for the same app, and your Watch wears the one you pick. Try each on a ride and say which you like.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
         }
     }

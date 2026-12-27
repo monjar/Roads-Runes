@@ -118,4 +118,9 @@ final class SkinTests: XCTestCase {
             XCTAssertGreaterThan(map.coverImage().size.width, 0)
         }
     }
+
+    /// The Watch is told the look by name: every one here has to be one it knows.
+    func testTheWatchKnowsEveryLook() {
+        XCTAssertEqual(Skin.allCases.map(\.rawValue), WatchLook.allCases.map(\.rawValue))
+    }
 }
