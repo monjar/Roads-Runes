@@ -70,4 +70,9 @@ it.**
 
 Location "while using" for the map; "always" is requested only when starting
 a ride, with an explanation. HealthKit is optional and the app works without
-it. Motion and notifications are optional.
+it. Notifications are optional. Motion is not asked for.
+
+Before the first typed sentence goes to the Pathfinder, the app says who reads it (Claude, by
+Anthropic), what they are sent and where the policy is. "Keep typing off" leaves the planner's
+buttons working and sends nothing typed (`TypingNotice.swift`). The answer is the rider's, and is
+forgotten when they sign out.

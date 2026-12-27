@@ -36,7 +36,8 @@ It runs with development settings today: anyone with its address can make an acc
 ## 4. The store build
 
 - [x] **Claude:** 0.12.0 is on TestFlight. If section 2 settles on another version, a new build is needed.
-- [ ] To ship the new design instead: pick one look, then **Claude** takes out the switch, brings the widgets and the Watch to it, makes a new build and retakes the store pictures.
+- [ ] **Claude:** a store build of 0.16.0, made with `make ios-store`. It leaves out the testers' tools: the switch between looks, Snitch and its key (`docs/QA.md`). It wears Today. The ordinary TestFlight build keeps them, so it is **not** the one to pick for the store page.
+- [ ] To ship another look instead: pick one, then **Claude** makes it the only one, brings the widgets to it and retakes the store pictures.
 - [ ] Install it and open it as a new player would: sign in with Apple, choose a class, allow location, see quests.
 - [ ] Plan a ride, then ask for two cafés.
 - [ ] Ride one quest with the phone locked in a pocket: the whole route is recorded and Journey's end appears.
@@ -56,7 +57,7 @@ Every field is in `docs/STORE_PAGE.md`, in order.
 
 ## 6. Just before you submit
 
-- [ ] The build picked is the newest one, and its version matches the page.
+- [ ] The build picked was made with `make ios-store`, and its version matches the page.
 - [ ] The support page shows your email.
 - [ ] Version Release is **Manually release this version**.
 - [ ] Press **Add for Review**, then submit. Tell Claude, and forward anything App Review writes.

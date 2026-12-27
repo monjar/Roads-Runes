@@ -140,6 +140,29 @@ longer than 6.7 s.
 | A14 | Critical | Signal drops, or the server restarts, while the hourly sign-in is renewed: signed out for good | Still signed in; tried again later | `testOnlyARefusalEndsTheSession` | Fixed in 0.10 |
 | A15 | Major | The answer to that renewal is lost on its way: the next try is refused, because each renewal key works once | Still signed in | Reading `refresh_tokens` in `auth/service.py` | Open: needs a short period in which the old key still works |
 
+### App, found before launch (0.16.0)
+
+| # | Severity | What happens | Expected | Evidence | Status |
+|---|---|---|---|---|---|
+| P1 | Critical | Sign out with a ride not sent yet: it is sent as the next rider's, or lost | It waits for its own rider, and signing out says so | `RideSafetyTests` | Fixed in 0.16 |
+| P2 | Critical | Continue a ride after a crash with a slow server: nothing is recorded until it answers | It records first | `RideSafetyTests` | Fixed in 0.16 |
+| P3 | Critical | End a ride with the phone's storage full: it is gone, and nothing says so | It is kept in memory and the rider is told to make room | `RideSafetyTests` | Fixed in 0.16 |
+| P4 | Major | A ride that did not send waits until the app is opened again | Tried again by itself, less often each time | `SyncServiceTests` | Fixed in 0.16 |
+| P5 | Major | End a ride on the phone and the Watch together: ended twice | Once | `RideSafetyTests`, Watch `StartFlowTests` | Fixed in 0.16 |
+| P6 | Major | With Precise Location off, a ride records nothing and does not say why | A card says so, with the way to Settings | Code | Fixed in 0.16 |
+| P7 | Major | One tap discards a ride, abandons a quest or deletes a bike | It asks first | `NewRiderUITests` | Fixed in 0.16 |
+| P8 | Major | A turn makes no sound, so the phone has to be looked at | A chime before it and at it; spoken with voice on | `TurnAnnouncerTests` | Fixed in 0.16 |
+| P9 | Major | The World did not load: an empty map | "The map didn't load. Try again" | `WorldLoadingTests` | Fixed in 0.16 |
+| P10 | Major | Somewhere new, creatures take a while to appear and the map looks bare | "Looking for creatures…" until they do | `WorldLoadingTests` | Fixed in 0.16 |
+| P11 | Major | At the largest text sizes, buttons on the first pages and after a crash are off the screen | The pages scroll | Pictures | Fixed in 0.16 |
+| P12 | Major | VoiceOver does not read the turn card, and reads map markers by their internal names | It reads both in words | `WorldLoadingTests` | Fixed in 0.16 |
+| P13 | Minor | A rider who counts in miles still sees kilometres in goals, tiles and streaks | Miles everywhere | `UnitWordsTests` | Fixed in 0.16 |
+| P14 | Minor | The Journal and a friend's page look empty when they did not load | They say so, with **Try again** | `WorldLoadingTests` | Fixed in 0.16 |
+| P15 | Minor | The Become button is grey and nothing says why | "Write your name above first." | `NewRiderUITests` | Fixed in 0.16 |
+| P16 | Minor | A letter half written is lost to a swipe | It is still there | Code | Fixed in 0.16 |
+| P17 | Major | Start a free ride standing still: the ride's map shows open sea until you move | The streets around the rider | Picture | Fixed in 0.16 |
+| P18 | Minor | The ride screen is light at night, whatever the phone is set to | A dark one | Code | Open: Lanternlight has one, Today does not |
+
 ## Looked at, and not bugs
 
 - **The map cannot be moved while riding.** It can.

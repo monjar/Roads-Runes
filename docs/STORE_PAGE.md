@@ -189,7 +189,7 @@ Then **Get Started → Yes, we collect data from this app**. Tick these eight, a
 
 Press **Publish** when done. The same eight are in the app's own privacy file (`ios/RoadsAndRunes/Resources/PrivacyInfo.xcprivacy`); change both together.
 
-Not ticked, and why: photographs stay on the phone; usage events are written only to the phone's own log; Snitch, the testers' reporting tool, does nothing in an App Store build.
+Not ticked, and why: photographs stay on the phone; usage events are written only to the phone's own log; Snitch, the testers' reporting tool, is not started in a build made for the App Store and has no key there (`make ios-store`).
 
 ## 5. Pricing and Availability
 

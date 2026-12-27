@@ -93,6 +93,7 @@ of events (`RideEvent`, in `RoadsAndRunesCore`) feeds the chimes, the voice, the
 | A chest, a piece, a monster beaten | knocks and a bell / two bright notes / a rising four | "Chest opened. 25 coins." · "Raido. Old Runes, 3 of 6." · "Bog Wraith beaten. 60 coins." | the claim toast |
 | A monster left behind unbeaten | two falling notes | "Bog Wraith got away." | a pill |
 | An objective | two notes; a fanfare for the last | "Objective done. One left." · "Quest complete. Head home." | the objective card |
+| A turn, a little before it and at it (0.16.0) | a rising pair for a right, a falling pair for a left | "Left in 150 metres." · "Turn left." | the turn card |
 | New ground | the next note up a scale, for each new cell | — | the new-territory figure |
 | A place not found before | one long note | "New place: Nunhead Reservoir." | a pill |
 | Halfway, the last kilometre, arriving | two notes; a rising five | "Halfway." · "One kilometre to go." · "You are there." | a pill; the progress line |
