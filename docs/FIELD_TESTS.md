@@ -67,6 +67,7 @@ heart rate is present in the summary; ending from the Watch ends the ride.
 Then start one on the phone without touching the Watch: raising the wrist shows the ride, not the
 clock, all the way round, and Health has one workout for it, with the Move ring as full as usual. Note every wrist tap that was not a
 turn, and whether any of them felt like one.
+Try it in each look (Settings > App look on the phone): can you read the map and the arrow in full sun?
 
 ### 6. Battery, three modes
 **Question:** what does a two-hour ride cost?
