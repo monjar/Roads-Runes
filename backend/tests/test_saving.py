@@ -163,3 +163,36 @@ async def test_a_first_look_waits_for_the_places(explorer_client, monkeypatch):
     # Out on a ride, nobody waits.
     assert (await explorer_client.get("/world/around", params=HERE)).status_code == 200
     assert waited[-1] == (False, 0.0)
+
+
+async def test_the_story_is_there_before_anybody_asks(app):
+    """Two first requests at once both wrote a new chapter, and one of them failed."""
+    import asyncio
+
+    import sqlalchemy as sa
+
+    from app.db.session import get_session_factory
+    from app.main import write_story
+    from app.quests import story
+    from app.quests.models import StoryArc
+
+    await write_story()
+    async with get_session_factory()() as db:
+        assert await db.scalar(sa.select(sa.func.count()).select_from(StoryArc)) == len(story.load_arcs())
+
+    async def ask() -> None:
+        async with get_session_factory()() as db:
+            await story.sync(db)
+            await db.commit()
+
+    await asyncio.gather(ask(), ask(), ask())
+
+
+async def test_a_server_starts_without_its_database(app, monkeypatch):
+    from app import main
+
+    def gone():
+        raise OSError("no database")
+
+    monkeypatch.setattr(main, "get_session_factory", gone)
+    await main.write_story()
