@@ -20,6 +20,7 @@ import random
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from itertools import permutations
 from typing import Any
 
 import h3
@@ -44,6 +45,9 @@ STEEP_EXTRA = 0.3
 SCATTERED = 1.6
 # There and back by road, for a place this far off as the crow flies.
 ROUND_TRIP = 2.2
+# Roads are this much longer than the straight lines between places.
+BY_ROAD = 1.25
+REGION_DRAWS = 12
 # Another class's quests are dealt, but the player's own come first.
 LENT_WEIGHT = 0.6
 
@@ -273,6 +277,19 @@ def _frontier_cell(ctx: GenerationContext, rng: random.Random, exclude: set[str]
     return candidates[0]
 
 
+def _round_km(ctx: GenerationContext, places: list[tuple[float, float]]) -> float:
+    """About how far it is by road from the player through all of these and home again."""
+    home = (ctx.latitude, ctx.longitude)
+
+    def straight(order: Iterable[tuple[float, float]]) -> float:
+        stops = [home, *order, home]
+        return sum(haversine_m(*a, *b) for a, b in zip(stops, stops[1:], strict=False))
+
+    # In the best order while that is quick to find, and as given past that.
+    orders = permutations(places) if len(places) <= 5 else [tuple(places)]
+    return min(straight(order) for order in orders) * BY_ROAD / 1000
+
+
 def _awake(ctx: GenerationContext, found: list[Any]) -> list[Any]:
     """The places no quest used lately; for a story step, any if there are none."""
     fresh = [p for p in found if not p.rested]
@@ -399,16 +416,30 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
             region_cells = _line_cells(ctx, rng, count, dist_range, used_cells) or []
             used_cells.update(region_cells)
         else:
-            for _ in range(count):
-                cell = (
-                    _frontier_cell(ctx, rng, used_cells, dist_range[1])
-                    if rules.get("frontier")
-                    else _unexplored_cell_at(ctx, rng, dist_range, used_cells)
-                )
-                if cell is None:
+            # Drawn again while the way round them all is longer than the player goes; the
+            # shortest draw if none fits.
+            shortest = float("inf")
+            for _ in range(REGION_DRAWS):
+                drawn: list[str] = []
+                for _ in range(count):
+                    taken = used_cells.union(drawn)
+                    cell = (
+                        _frontier_cell(ctx, rng, taken, dist_range[1])
+                        if rules.get("frontier")
+                        else _unexplored_cell_at(ctx, rng, dist_range, taken)
+                    )
+                    if cell is None:
+                        break
+                    drawn.append(cell)
+                if len(drawn) < count:
+                    region_cells = region_cells or drawn
+                    continue
+                around = _round_km(ctx, [cell_center(c) for c in drawn])
+                if around < shortest:
+                    shortest, region_cells = around, drawn
+                if around <= ctx.furthest_km:
                     break
-                used_cells.add(cell)
-                region_cells.append(cell)
+            used_cells.update(region_cells)
         for cell in region_cells:
             lat, lon = cell_center(cell)
             farthest_m = max(farthest_m, haversine_m(ctx.latitude, ctx.longitude, lat, lon))
@@ -425,6 +456,14 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
             _awake(ctx, [o for o in ctx.world_objects if o.kind == kind and (o.bounty or not bounty_only)]),
             key=lambda o: haversine_m(ctx.latitude, ctx.longitude, o.latitude, o.longitude),
         )
+        if not ctx.allow_rested:
+            # Not a chest further than this player goes, nor three pieces on three sides of town.
+            wanted_here = int(rules["worldObject"].get("count", 1)) if kind == "COLLECTABLE" else 1
+            if wanted_here > 1:
+                near = [(o.latitude, o.longitude) for o in pool[:wanted_here]]
+                pool = pool if _round_km(ctx, near) <= ctx.furthest_km else []
+            else:
+                pool = [o for o in pool if _round_km(ctx, [(o.latitude, o.longitude)]) <= ctx.furthest_km]
         if not pool:
             return None
         target_object = rng.choice(pool[:3])

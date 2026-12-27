@@ -6,10 +6,13 @@ import random
 import uuid
 from types import SimpleNamespace
 
-from app.core.geo import haversine_m
+import pytest
+
+from app.core.geo import destination_point, haversine_m
 from app.db.session import get_session_factory
 from app.discoveries import osm_import
 from app.discoveries import service as discoveries
+from app.quests import generator
 from app.world_objects.claims import min_distance_to_path_m, point_to_segment_m
 from tests.test_first_playable_journey import seed_discoveries
 
@@ -94,6 +97,15 @@ async def test_a_new_riders_first_quests_are_short(explorer_client):
     assert board and all(q["recommendedDistanceKm"] <= 8 * 1.35 for q in board), [
         q["recommendedDistanceKm"] for q in board
     ]
+
+
+def test_the_way_round_is_what_counts_not_the_furthest_place():
+    """Three places on three sides of town, each 2 km off, are not a 4 km ride."""
+    ctx = SimpleNamespace(latitude=HOME[0], longitude=HOME[1])
+    apart = [destination_point(*HOME, bearing, 2000) for bearing in (0, 120, 240)]
+    together = [destination_point(*HOME, bearing, 2000) for bearing in (0, 5, 10)]
+    assert 13 < generator._round_km(ctx, apart) < 14 and generator._round_km(ctx, together) < 6
+    assert generator._round_km(ctx, apart[::-1]) == pytest.approx(generator._round_km(ctx, apart))
 
 
 async def test_a_quest_is_not_paid_on_the_phones_word_alone(explorer_client):
