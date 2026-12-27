@@ -4,8 +4,10 @@ import uuid
 
 from fastapi import APIRouter, Query, status
 
-from app.core.deps import CurrentUser, DBDep
-from app.social.schemas import FriendSummary
+from app.core.deps import CurrentUser, DBDep, SettingsDep
+from app.core.limits import spend
+from app.social import service as social
+from app.social.schemas import FriendSummary, ReportIn
 from app.users import service
 from app.users.schemas import PublicProfile, UserOut, UserUpdate
 
@@ -39,6 +41,13 @@ async def search(
     """People by name, for adding as friends. The app used to ask for a user id,
     which nobody knows — their own included."""
     return await service.search_users(db, user, q, limit)
+
+
+@router.post("/{user_id}/report", status_code=status.HTTP_204_NO_CONTENT)
+async def report(user_id: uuid.UUID, payload: ReportIn, user: CurrentUser, db: DBDep, settings: SettingsDep) -> None:
+    """Tells us about another rider. They are never told."""
+    await spend(settings, user, "report")
+    await social.report(db, user, user_id, payload.reason, payload.note)
 
 
 @router.get("/{user_id}", response_model=PublicProfile)

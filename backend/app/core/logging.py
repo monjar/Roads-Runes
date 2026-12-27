@@ -8,8 +8,25 @@ import sys
 import structlog
 
 
+class NoQueryStrings(logging.Filter):
+    """The access log says which address was asked for, not with what: the query is where
+    the rider is standing."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) == 5:  # uvicorn's access line
+            client, method, path, http, status = record.args
+            record.args = (client, method, str(path).split("?", 1)[0], http, status)
+        return True
+
+
 def configure_logging(level: str = "INFO", json_output: bool = True) -> None:
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level.upper())
+    # httpx logs every address it asks for at INFO: coordinates, and what a rider typed.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, NoQueryStrings) for f in access.filters):
+        access.addFilter(NoQueryStrings())
     renderer = structlog.processors.JSONRenderer() if json_output else structlog.dev.ConsoleRenderer()
     structlog.configure(
         processors=[

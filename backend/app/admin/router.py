@@ -61,6 +61,7 @@ async def page(request: Request, db: DBDep, settings: SettingsDep, days: Days = 
     daily = numbers["daily"]
     labels = [d["date"] for d in daily]
     context = {
+        "reports": await stats.reports(db),
         "days": days,
         "windows": WINDOWS,
         "s": numbers,

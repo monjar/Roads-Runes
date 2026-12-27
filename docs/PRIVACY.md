@@ -5,11 +5,13 @@ Location privacy is a first-class system.
 ## Identity
 
 Sign in with Apple only. The backend stores the Apple subject and an internal
-UUID; email is optional and never a primary key.
+UUID; email is optional and never a primary key. Of the name Apple offers, the first name
+is kept for the rider's own screens and the surname is not (0.16.0). Other riders only ever
+see the character's name.
 
 ## What is public
 
-`GET /users/{id}` exposes display name, avatar, class, level, title, quest
+`GET /users/{id}` exposes the character's name, avatar, class, level, title, quest
 and discovery counts, favourite terrain and recent adventures (title,
 distance, new territory, XP). It never includes home location, ride start or
 end points, live location or private routes. Ride geometry and points are only
@@ -18,7 +20,8 @@ readable by the owner.
 ## Ride visibility
 
 `PRIVATE` (default) / `FRIENDS` / `PUBLIC`, set per ride and defaulted from
-the user's settings. Feed events carry no coordinates. Home-area masking of
+the user's settings. Feed events carry no coordinates, are made only from journeys that
+are shared, and go when the journey is made private or deleted. Home-area masking of
 the first/last kilometre of shared rides is planned before public rides ship.
 
 ## Live location
@@ -38,7 +41,20 @@ discoveries are `PENDING` moderation and visible only to their creator.
 Product events only (`docs/PRODUCT_SPEC.md` §79), written to the phone's own log and sent
 nowhere. No precise location in them.
 
+## Between riders
+
+Blocking someone hides the blocker from them entirely; only the blocker can lift it.
+Reports (`player_reports`) are read on `/admin` and go with either account.
+
+## Logs
+
+The access log has no query strings, because the query is where the rider is standing, and
+the addresses the server asks other services for are not logged (`app/core/logging.py`).
+
 ## Data retention
+
+A deleted journey loses its track, heart rate, notes and results at once; an empty row
+stays so that a late upload does not bring it back.
 
 Rides, points and cells persist for the account's life. `DELETE /users/me` (the app's
 Settings → Delete account, 0.11.1) removes the user's row and everything of theirs with

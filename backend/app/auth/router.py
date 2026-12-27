@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.auth import service
 from app.auth.schemas import AppleSignInRequest, DevSignInRequest, RefreshRequest, TokenResponse
 from app.core.deps import CurrentUser, DBDep, SettingsDep
+from app.core.limits import limit_address
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(limit_address)])
 
 
 @router.post("/apple", response_model=TokenResponse)

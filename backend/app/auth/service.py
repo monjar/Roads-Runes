@@ -51,8 +51,9 @@ async def _get_or_create_user(
 
 async def sign_in_with_apple(db: AsyncSession, settings: Settings, payload: AppleSignInRequest) -> TokenResponse:
     claims = await verify_identity_token(settings, payload.identityToken)
-    name_parts = [payload.fullName.givenName, payload.fullName.familyName] if payload.fullName else []
-    display = " ".join(p for p in name_parts if p).strip() or "Rider"
+    # The first name only, for the rider's own screens. Apple offers the surname as well;
+    # nothing here needs it, so it is not kept.
+    display = ((payload.fullName.givenName if payload.fullName else None) or "").strip() or "Rider"
     user, is_new = await _get_or_create_user(db, claims["sub"], display, claims.get("email"))
     return await _issue_tokens(db, settings, user, is_new)
 
@@ -71,6 +72,9 @@ async def refresh_tokens(db: AsyncSession, settings: Settings, refresh_token: st
     user = await db.get(User, row.user_id)
     if user is None or user.deleted_at is not None:
         raise Unauthenticated("We couldn't find your account. Please sign in again.")
+    # A developer sign-in ends with developer sign-in, not ninety days after it.
+    if user.apple_subject.startswith("dev:") and (settings.is_production or not settings.dev_auth_enabled):
+        raise Unauthenticated("Please sign in with Apple.")
     row.revoked_at = utcnow()  # rotation
     return await _issue_tokens(db, settings, user, False)
 

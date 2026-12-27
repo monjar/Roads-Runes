@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from app.characters.service import get_character
 from app.core.deps import CurrentUser, DBDep, SettingsDep, get_job_queue, get_llm, get_router_client
 from app.core.feature_flags import require_flag
+from app.core.limits import spend
 from app.core.pagination import Page, clamp_limit
 from app.core.schemas import Coordinate
 from app.quests import service, story
@@ -88,6 +89,7 @@ async def generate(
     llm: Annotated[object, Depends(get_llm)],
 ) -> Page[QuestOut]:
     character = await get_character(db, user)
+    await spend(settings, user, "quests")
     quests = await service.generate_quests(
         db,
         settings,
@@ -117,6 +119,7 @@ async def sealed(
     from app.quests import sealed as sealed_quests
 
     character = await get_character(db, user)
+    await spend(settings, user, "quests")
     quest = await sealed_quests.create(
         db,
         settings,

@@ -13,6 +13,7 @@ class RateLimiter:
         self.per_minute = per_minute
         self.redis = redis_client
         self._memory: dict[str, list[float]] = defaultdict(list)
+        self._swept = 0.0
 
     async def check(self, key: str) -> None:
         now = time.time()
@@ -25,8 +26,12 @@ class RateLimiter:
             if count > self.per_minute:
                 raise RateLimited("That was a lot at once. Wait a moment and try again.")
             return
-        hits = self._memory[key]
         cutoff = now - 60
+        if self._swept < cutoff:  # once a minute, forget everyone who has gone quiet
+            self._swept = now
+            for quiet in [k for k, seen in self._memory.items() if not seen or seen[-1] <= cutoff]:
+                del self._memory[quiet]
+        hits = self._memory[key]
         self._memory[key] = hits = [t for t in hits if t > cutoff]
         if len(hits) >= self.per_minute:
             raise RateLimited("That was a lot at once. Wait a moment and try again.")
