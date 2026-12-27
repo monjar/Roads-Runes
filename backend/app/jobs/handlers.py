@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.feature_flags import is_enabled
@@ -13,6 +16,36 @@ from app.db.session import get_session_factory
 log = get_logger(__name__)
 
 
+# A ride that would not count is tried again before it is called a failure: most of what
+# goes wrong is a database or a service that was busy for a moment.
+RETRY_WAITS_S = (1.0, 6.0)
+
+
+async def _give_up(db: AsyncSession, ride_id: uuid.UUID, exc: Exception) -> None:
+    """The ride is kept and pays nothing for now; `app.jobs.reprocess` counts it later."""
+    from app.rides.models import Ride
+
+    ride = await db.get(Ride, ride_id)
+    if ride is None:
+        return
+    ride.status = "FLAGGED"
+    ride.flags = list(ride.flags or []) + ["PROCESSING_ERROR"]
+    ride.processing_result = {
+        "error": str(exc)[:500],
+        "xpAwarded": 0,
+        "xpBreakdown": [],
+        "levelUps": [],
+        "abilitiesUnlocked": [],
+        "titlesUnlocked": [],
+        "newCells": 0,
+        "newTerritoryMeters": 0,
+        "newRoadsMeters": 0,
+        "discoveries": [],
+        "flags": ride.flags,
+    }
+    await db.commit()
+
+
 async def process_ride_job(payload: dict[str, Any]) -> None:
     from app.integrations.strava import upload_after_processing
     from app.rides.processing import process_ride
@@ -20,43 +53,35 @@ async def process_ride_job(payload: dict[str, Any]) -> None:
     settings = get_settings()
     from app.rides.models import Ride
 
-    async with get_session_factory()() as db:
-        # Locked, so a ride asked for twice (a stalled count, `rides.counting_stalled`)
-        # waits here and finds it done, rather than paying it twice or, worse, marking
-        # a counted ride as failed.
-        ride = await db.get(Ride, uuid.UUID(payload["rideId"]), with_for_update=True)
-        if ride is not None and ride.status not in ("UPLOADED", "PROCESSING"):
-            log.info("ride_already_counted", ride_id=payload["rideId"], status=ride.status)
-            return
-        try:
-            await process_ride(db, settings, uuid.UUID(payload["rideId"]))
-            await db.commit()
-            # After the ride is safely processed, not before: the XP is the point,
-            # Strava is a copy.
-            await upload_after_processing(db, settings, uuid.UUID(payload["rideId"]))
-            await db.commit()
-        except Exception as exc:
-            await db.rollback()
-            log.error(EVENT_RIDE_UPLOAD_FAILED, ride_id=payload.get("rideId"), error=str(exc))
-            ride = await db.get(Ride, uuid.UUID(payload["rideId"]))
-            if ride is not None:
-                ride.status = "FLAGGED"
-                ride.flags = list(ride.flags or []) + ["PROCESSING_ERROR"]
-                ride.processing_result = {
-                    "error": str(exc)[:500],
-                    "xpAwarded": 0,
-                    "xpBreakdown": [],
-                    "levelUps": [],
-                    "abilitiesUnlocked": [],
-                    "titlesUnlocked": [],
-                    "newCells": 0,
-                    "newTerritoryMeters": 0,
-                    "newRoadsMeters": 0,
-                    "discoveries": [],
-                    "flags": ride.flags,
-                }
+    ride_id = uuid.UUID(payload["rideId"])
+    for wait in (*RETRY_WAITS_S, None):
+        async with get_session_factory()() as db:
+            # Locked, so a ride asked for twice (a stalled count, `rides.counting_stalled`)
+            # waits here and finds it done, rather than paying it twice or, worse, marking
+            # a counted ride as failed.
+            ride = await db.get(Ride, ride_id, with_for_update=True)
+            if ride is not None and ride.status not in ("UPLOADED", "PROCESSING"):
+                log.info("ride_already_counted", ride_id=payload["rideId"], status=ride.status)
+                return
+            try:
+                await process_ride(db, settings, ride_id)
                 await db.commit()
-            raise
+                break
+            except Exception as exc:
+                await db.rollback()
+                log.error(EVENT_RIDE_UPLOAD_FAILED, ride_id=payload["rideId"], error=str(exc), again_in=wait)
+                if wait is None:
+                    await _give_up(db, ride_id, exc)
+                    raise
+        await asyncio.sleep(wait)  # with no connection held
+    # After the ride is safely counted, and never at its expense: the XP is the point,
+    # Strava is a copy.
+    try:
+        async with get_session_factory()() as db:
+            await upload_after_processing(db, settings, ride_id)
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001
+        log.error(EVENT_STRAVA_UPLOAD_FAILED, ride_id=payload["rideId"], error=str(exc)[:200])
     # The model-written entry, now the summary is committed: Journey's end never
     # waits for it, and a failure there is a ride with only its composed entry.
     if is_enabled(settings, "chronicle_llm"):

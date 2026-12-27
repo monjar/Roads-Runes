@@ -22,7 +22,9 @@ def make_engine(url: str, echo: bool = False) -> AsyncEngine:
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
     else:
-        kwargs["pool_pre_ping"] = True
+        # A request that waits on a router or a model holds its connection while it does, and
+        # five at once used to be every one there was. Waiting ten seconds for one is enough.
+        kwargs.update(pool_pre_ping=True, pool_size=15, max_overflow=15, pool_timeout=10)
     return create_async_engine(url, **kwargs)
 
 

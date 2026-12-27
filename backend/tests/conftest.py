@@ -56,6 +56,13 @@ def no_festival_today(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_waiting_to_try_again(monkeypatch):
+    from app.jobs import handlers
+
+    monkeypatch.setattr(handlers, "RETRY_WAITS_S", (0.0, 0.0))
+
+
+@pytest.fixture(autouse=True)
 def no_road_too_long(monkeypatch):
     """The test world draws about one board in seventy with a quest whose road is far
     too long, and a quest that leaves is not there to test. None is too long unless a

@@ -87,6 +87,12 @@ class QuestGenerationFailed(AppError):
     code = "QUEST_GENERATION_FAILED"
 
 
+def _told(exc: RequestValidationError) -> list[dict[str, Any]]:
+    """What was wrong and where, without repeating what was sent (or a NaN, which JSON has
+    no word for and which used to turn this answer into a 500)."""
+    return [{"loc": [str(p) for p in e["loc"]], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
@@ -100,7 +106,21 @@ def install_error_handlers(app: FastAPI) -> None:
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "Something in that request wasn't right. Check it and try again.",
-                    "details": {"errors": exc.errors()},
+                    "details": {"errors": _told(exc)},
+                }
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def _unexpected(_: Request, exc: Exception) -> JSONResponse:
+        # Starlette still logs it and raises it to the server; this is only what is said.
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": {
+                    "code": "INTERNAL",
+                    "message": "Something went wrong on our side. Try again in a moment.",
+                    "details": {},
                 }
             },
         )

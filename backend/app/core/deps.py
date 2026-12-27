@@ -18,7 +18,9 @@ from app.users.models import User
 bearer = HTTPBearer(auto_error=False)
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-DBDep = Annotated[AsyncSession, Depends(get_db)]
+# `scope="function"`: the session is committed before the answer goes out. FastAPI's own
+# default ends it afterwards, which told a phone its ride was saved when it was not.
+DBDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 async def get_current_user(

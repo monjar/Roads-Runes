@@ -12,9 +12,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import event as db_event
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from app.core.activity import SPEED_CAP_MPS, normalise
 from app.core.config import get_settings
@@ -527,7 +529,7 @@ async def _ensure_spawned(
     day = utcnow().date().isoformat()
     tile = tile_of(latitude, longitude)
     key = (str(user_id), tile, day)
-    if not force and key in _checked:
+    if not force and (key in _checked or key in db.info.get("looked_at", ())):
         return [o for o in live if haversine_m(latitude, longitude, o.latitude, o.longitude) <= radius_m]
     full = len(live) >= int(cfg["maxLiveInRadius"])
     had_places = False
@@ -649,10 +651,24 @@ async def _ensure_spawned(
     # here is still to be fetched: a tile looked at before its places arrived (a
     # journey into new ground) used to stay empty until midnight.
     if full or (had_places and not await import_due(db, settings, latitude, longitude)):
+        _remember_once_saved(db, key)
+    return [o for o in live if haversine_m(latitude, longitude, o.latitude, o.longitude) <= radius_m]
+
+
+def _remember_once_saved(db: AsyncSession, key: tuple[str, str, str]) -> None:
+    """Counts the tile as looked at when what was put there is saved, and not before: a
+    request that failed after this used to leave the ground empty until midnight. The
+    request itself remembers at once, or one that looks twice would fill it twice."""
+    db.info.setdefault("looked_at", set()).add(key)
+
+    def saved(session: Session) -> None:
+        if session.in_nested_transaction() or key in _checked:
+            return
         _checked[key] = True
         while len(_checked) > _CHECKED_LIMIT:
             _checked.popitem(last=False)
-    return [o for o in live if haversine_m(latitude, longitude, o.latitude, o.longitude) <= radius_m]
+
+    db_event.listen(db.sync_session, "after_commit", saved)
 
 
 def _tile_reach_m(key: str, latitude: float, longitude: float) -> float:

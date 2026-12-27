@@ -423,6 +423,7 @@ async def ensure_pois(
     longitude: float,
     *,
     wait: bool = True,
+    wait_s: float = FIRST_TILE_WAIT_SECONDS,
     fetch: Fetcher | None = None,
     places_fetch: Fetcher | None = None,
     lore_fetch: LoreFetcher | None = None,
@@ -430,8 +431,7 @@ async def ensure_pois(
 ) -> None:
     """Imports the places around a point if the area is new.
 
-    With `wait`, the tile under the point is awaited for up to
-    FIRST_TILE_WAIT_SECONDS (quest generation needs it); the eight neighbours
+    With `wait`, the tile under the point is awaited for up to `wait_s` (quest generation needs it); the eight neighbours
     follow in the background, one at a time. Tiles imported before 0.9.0 fetch
     only their districts, in the background (`places_fetch`; a test's `fetch`
     serves both).
@@ -460,7 +460,7 @@ async def ensure_pois(
         return
     if wait and first is not None:
         try:
-            await asyncio.wait_for(asyncio.shield(first), FIRST_TILE_WAIT_SECONDS)
+            await asyncio.wait_for(asyncio.shield(first), wait_s)
         except TimeoutError:
             log.info("poi_import_still_running", tile=keys[0])
 
