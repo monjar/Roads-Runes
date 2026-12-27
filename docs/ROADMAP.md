@@ -739,7 +739,7 @@ What a sweep of the whole app before launch found, put right. Migrations `0017` 
 - **Deleting a journey deletes its track, notes and results too**, and takes it off friends' pages.
 - **Daily limits** on what costs money: 300 plans, 30 new boards, 20 reports a player.
 - **An answer is only sent once it is saved.** A journey that fails to be reckoned is tried again before it is flagged.
-- **First quests are shorter**: a new rider is taken to be comfortable with 8 km until they say otherwise.
+- **First quests are shorter**: a new rider is taken to be comfortable with 8 km until they say otherwise, and nobody's first three ask for more than that.
 - **The fog is on for everyone.**
 - **The first look at a new area waits for its places**, so it is not an empty map.
 - **Miles in every sentence** for a rider who counts in miles, not only in the numbers.
