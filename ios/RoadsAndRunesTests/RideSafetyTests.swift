@@ -227,7 +227,7 @@ final class RideSafetyTests: XCTestCase {
         await recorder.finish()
         XCTAssertFalse(recorder.isActive)
         XCTAssertEqual(try container.activeRideStore.load()?.clientRideId, id, "still on the phone to be saved later")
-        XCTAssertEqual(container.session.lastError, RideRecorder.storageFullMessage)
+        XCTAssertTrue(recorder.lastRideUnsafe)
 
         container.persistence.failsToSave = false
         api.offline = false

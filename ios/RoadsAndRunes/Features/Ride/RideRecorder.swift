@@ -73,6 +73,8 @@ final class RideRecorder {
     private(set) var stillOutPrompt = false
     /// The phone has no room left: what is being ridden may not be kept (0.16.0).
     private(set) var storageFull = false
+    /// The journey just ended is neither sent nor kept for good: said on the main screen.
+    var lastRideUnsafe = false
 
     // Dependencies
     private let api: any RoadsAndRunesAPI
@@ -414,7 +416,7 @@ final class RideRecorder {
         // Journey's end reaches the Watch when the summary does (`SyncService.onSummary`).
         let sent = await sync.send(kept)
         guard !kept.isSafe else { return }
-        if !sent { session.lastError = Self.storageFullMessage }
+        if !sent { lastRideUnsafe = true }
     }
 
     static let storageFullMessage = "Your phone's storage is full, so this journey isn't saved yet. Make some room, then open the app again."
@@ -1279,7 +1281,8 @@ final class RideRecorder {
         let created = try? await api.createRide(serverRide())
         // The journey may have ended meanwhile, and another begun.
         guard journey == clientRideId, isActive, ride == nil else { return }
-        ride = created
+        // Deleted by its rider on the server: nothing to send batches to.
+        ride = created?.status == .discarded ? nil : created
         if let ride { persistence.upsertActiveRide(clientRideId: clientRideId, serverRideId: ride.id, questId: quest?.id, routeId: package?.route.id, bikeId: bikeId, startedAt: startedAt, state: state) }
     }
 

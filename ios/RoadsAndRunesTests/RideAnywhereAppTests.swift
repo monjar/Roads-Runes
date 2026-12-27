@@ -321,10 +321,10 @@ final class RideAnywhereAppTests: XCTestCase {
         let (container, coordinator) = await coordinator(api)
         XCTAssertFalse(container.session.isEnabled(FeatureFlag.rideAnywhere), "the World tab hides its button")
         let fromTheWatch = await coordinator.run(.roam(activity: .ride), autoStart: true)
-        XCTAssertEqual(fromTheWatch, .failed("Ride anywhere isn't switched on yet. Plan a ride instead."))
+        XCTAssertEqual(fromTheWatch, .failed("Ride anywhere isn't open today. Plan a ride instead."))
         XCTAssertFalse(container.rideRecorder.isActive)
         let fromALink = await coordinator.run(.roam(activity: .ride), autoStart: false)
-        XCTAssertEqual(fromALink, .failed("Ride anywhere isn't switched on yet. Plan a ride instead."))
+        XCTAssertEqual(fromALink, .failed("Ride anywhere isn't open today. Plan a ride instead."))
         XCTAssertTrue(coordinator.isPresented, "the planner, with the reason, to plan one instead")
         XCTAssertTrue(api.rideCreates.isEmpty)
     }

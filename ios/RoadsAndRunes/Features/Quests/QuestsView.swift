@@ -161,6 +161,7 @@ struct QuestDetailView: View {
     @State private var model: QuestDetailModel?
     @State private var showPlanner = false
     @State private var showsStory = false
+    @State private var confirmingAbandon = false
     let quest: Quest
 
     var body: some View {
@@ -262,7 +263,7 @@ struct QuestDetailView: View {
                         // One goal is the sentence itself: until it is under way only how to do it is news.
                         if quest.objectives.count > 1 || quest.status != .available {
                             goals(quest, model)
-                        } else if !SealedQuest.isSealed(quest), let how = quest.objectives.first?.how {
+                        } else if !SealedQuest.isSealed(quest), let how = quest.objectives.first?.how(container.session.units) {
                             Text(how).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("quest.how")
@@ -285,7 +286,7 @@ struct QuestDetailView: View {
                             PledgeButton(kind: .quest, targetId: quest.id, targetName: quest.title, mark: .quest)
                         }
                         if quest.status == .accepted || quest.status == .active {
-                            Button("Abandon quest") { Task { await model.abandon() } }
+                            Button("Abandon quest") { confirmingAbandon = true }
                                 .font(Theme.Typography.text(14, .semibold))
                                 .foregroundStyle(Theme.Colors.muted)
                                 .frame(maxWidth: .infinity)
@@ -293,6 +294,12 @@ struct QuestDetailView: View {
                                 .contentShape(Rectangle())
                                 .disabled(model.busy || container.rideRecorder.isActive)
                                 .accessibilityIdentifier("quest.abandon")
+                                .confirmationDialog("Abandon this quest?", isPresented: $confirmingAbandon, titleVisibility: .visible) {
+                                    Button("Abandon quest", role: .destructive) { Task { await model.abandon() } }
+                                    Button("Keep quest", role: .cancel) {}
+                                } message: {
+                                    Text("Its progress is lost. You can't take it up again.")
+                                }
                         }
                     }
                     .padding(.horizontal, 24)
