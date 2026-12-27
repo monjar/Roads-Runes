@@ -8,7 +8,7 @@ The build picked for the store page is still **0.12.0 (20261225.0923)**, from co
 
 ## 1. Merge what is built
 
-- [x] #20 to #42, merged from 25 to 27 December 2026. The live server runs 0.15.0, and so does the build on TestFlight. The 0.12.0 build works with it too.
+- [x] #20 to #53, merged from 25 to 27 December 2026. The live server runs 0.16.0. The builds on TestFlight work with it. The app's half of 0.16.0 is merged and not on TestFlight yet.
 - [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
