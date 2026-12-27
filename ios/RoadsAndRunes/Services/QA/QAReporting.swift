@@ -6,12 +6,14 @@ import Snitch
 /// seconds of video and a timeline of the last minutes, to the Roads & Runes project
 /// on the Snitch server. The settings are the `Snitch` dictionary in project.yml.
 /// Snitch decides at run time: on in Debug, ad hoc and TestFlight, inert on the App Store.
+/// A build made for the store has no key and never starts it (RR_TESTER_TOOLS=NO).
 enum QAReporting {
     static func start() {
         // Tests and previews drive the screens themselves; the tab and the one-time
         // "this is a test build" card would sit in their way.
         let env = ProcessInfo.processInfo.environment
-        guard env["RR_UI_TEST"] != "1",
+        guard Config.testerTools,
+              env["RR_UI_TEST"] != "1",
               env["XCTestConfigurationFilePath"] == nil,
               env["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
         Snitch.start()

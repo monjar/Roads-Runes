@@ -10,6 +10,14 @@ enum Config {
         return URL(string: raw.isEmpty ? "http://localhost:8000" : raw) ?? URL(string: "http://localhost:8000")!
     }
 
+    /// The App look switch and Snitch. A build for the store passes RR_TESTER_TOOLS=NO and has
+    /// neither, whoever opens it: App Review runs a store build with a TestFlight receipt.
+    static let testerTools = testerTools(in: info)
+
+    static func testerTools(in info: [String: Any]) -> Bool {
+        (info["RR_TESTER_TOOLS"] as? String)?.uppercased() != "NO"
+    }
+
     /// The pages anyone can read, served by the API's own host.
     static var privacyPolicyURL: URL { apiBaseURL.appendingPathComponent("privacy") }
     static var supportURL: URL { apiBaseURL.appendingPathComponent("support") }

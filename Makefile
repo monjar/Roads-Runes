@@ -10,7 +10,7 @@ BUILD ?= $(shell date -u +%Y%m%d.%H%M)
 ASC_KEY_ID ?=
 ASC_ISSUER_ID ?=
 
-.PHONY: up down logs migrate api worker seed test backend-test-pg lint format ios-generate osm routing ios-ui-test ios-testflight
+.PHONY: up down logs migrate api worker seed test backend-test-pg lint format ios-generate osm routing ios-ui-test ios-testflight ios-store
 
 up:            ## start db + redis
 	$(COMPOSE) up -d db redis
@@ -62,6 +62,12 @@ ios-testflight: ## archive, sign and upload a build to TestFlight (needs ASC_KEY
 	cd ios && xcodebuild archive -project RoadsAndRunes.xcodeproj -scheme RoadsAndRunes -configuration Release -destination 'generic/platform=iOS' -archivePath build/RoadsAndRunes.xcarchive -allowProvisioningUpdates -authenticationKeyPath $$HOME/private_keys/AuthKey_$(ASC_KEY_ID).p8 -authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID) CURRENT_PROJECT_VERSION=$(BUILD)
 	cd ios && xcodebuild -exportArchive -archivePath build/RoadsAndRunes.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath build/export -allowProvisioningUpdates -authenticationKeyPath $$HOME/private_keys/AuthKey_$(ASC_KEY_ID).p8 -authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID)
 	xcrun altool --upload-app -f ios/build/export/RoadsAndRunes.ipa -t ios --apiKey $(ASC_KEY_ID) --apiIssuer $(ASC_ISSUER_ID)
+
+ios-store:     ## archive a build for the App Store, without the testers' tools; uploads nothing
+	cd ios && xcodegen generate
+	cd ios && xcodebuild archive -project RoadsAndRunes.xcodeproj -scheme RoadsAndRunes -configuration Release -destination 'generic/platform=iOS' -archivePath build/RoadsAndRunes-store.xcarchive -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(BUILD) RR_TESTER_TOOLS=NO
+	@test "$$(/usr/libexec/PlistBuddy -c 'Print :RR_TESTER_TOOLS' ios/build/RoadsAndRunes-store.xcarchive/Products/Applications/RoadsAndRunes.app/Info.plist)" = NO || { echo "the testers' tools are still in this build"; exit 1; }
+	@test -z "$$(/usr/libexec/PlistBuddy -c 'Print :Snitch:IngestKey' ios/build/RoadsAndRunes-store.xcarchive/Products/Applications/RoadsAndRunes.app/Info.plist)" || { echo "the Snitch key is still in this build"; exit 1; }
 
 osm:
 	infra/scripts/download-osm.sh $(REGION)

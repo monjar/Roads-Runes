@@ -111,8 +111,9 @@ final class SkinStore {
     }
 
     /// Whether the switch is shown. For testers only: development and TestFlight builds,
-    /// never one bought from the App Store (docs/SKINS.md).
+    /// never one bought from the App Store, nor any build made with RR_TESTER_TOOLS=NO (docs/SKINS.md).
     static let isOffered: Bool = {
+        guard Config.testerTools else { return false }
         #if DEBUG
         return true
         #else

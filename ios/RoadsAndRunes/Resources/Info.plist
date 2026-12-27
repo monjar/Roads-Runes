@@ -59,11 +59,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Photograph discoveries for your journal.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Read heart rate during your rides, runs and walks to show it on your Watch and in your journal.</string>
+	<string>Your heart rate is read while you ride, run or walk. It is shown as you go and sent to the Roads &amp; Runes server with the journey, for your Journal and for fights won by effort.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Save your rides, runs and walks as workouts in Health.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connects to the Roads &amp; Runes development server on your network.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>During a ride, Roads &amp; Runes records your route in the background so the map clears and objectives complete even when your phone is locked.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
@@ -75,12 +73,12 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Roads &amp; Runes shows your position on the world map and the quests around you.</string>
-	<key>NSMotionUsageDescription</key>
-	<string>Motion data improves distance accuracy when GPS is weak.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Attach photos to discoveries and adventures.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>RR_TESTER_TOOLS</key>
+	<string>$(RR_TESTER_TOOLS)</string>
 	<key>Snitch</key>
 	<dict>
 		<key>CaptureMode</key>
@@ -100,7 +98,7 @@
 		<key>Gesture</key>
 		<string>edgeHandle</string>
 		<key>IngestKey</key>
-		<string>$(SNITCH_INGEST_KEY)</string>
+		<string>$(SNITCH_KEY_$(RR_TESTER_TOOLS))</string>
 		<key>MaskTextInputs</key>
 		<true/>
 		<key>ScreenshotPrompt</key>
