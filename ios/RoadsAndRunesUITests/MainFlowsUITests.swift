@@ -111,7 +111,7 @@ final class MainFlowsUITests: RiderUITestCase {
 
         // The cafés are on the map, and tapping one says which it is. A map annotation
         // reports its frame inside the map, so XCUI calls it unhittable: tap the map there.
-        let marker = app.buttons.matching(NSPredicate(format: "value == %@", "stop")).firstMatch
+        let marker = app.buttons.matching(NSPredicate(format: "value BEGINSWITH %@", "Stop on the way")).firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 10), "The stops are not on the map")
         let name = marker.label
         let map = app.descendants(matching: .any).matching(identifier: "planner.map").firstMatch

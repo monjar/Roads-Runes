@@ -22,8 +22,8 @@ enum TypingConsent: String {
 
 /// Who reads what is typed, and what they are sent.
 struct TypingNotice: View {
+    /// Closes the notice too. Closing it here first let go of the words that were waiting.
     let onAnswer: (TypingConsent) -> Void
-    @Environment(\.dismiss) private var dismiss
 
     static let words = "Claude, an AI made by Anthropic, reads what you type to the Pathfinder, with the names of the places in your plan. It isn't sent your name, your heart rate or your recorded routes."
 
@@ -35,15 +35,10 @@ struct TypingNotice: View {
             Link(destination: Config.privacyPolicyURL) { InfoRow(title: "Privacy policy", chevron: true) }
                 .accessibilityIdentifier("typing.privacy")
         } actions: {
-            Button("OK") { answer(.allowed) }.buttonStyle(.primary).accessibilityIdentifier("typing.ok")
-            Button("Keep typing off") { answer(.declined) }.buttonStyle(.quiet).accessibilityIdentifier("typing.no")
+            Button("OK") { onAnswer(.allowed) }.buttonStyle(.primary).accessibilityIdentifier("typing.ok")
+            Button("Keep typing off") { onAnswer(.declined) }.buttonStyle(.quiet).accessibilityIdentifier("typing.no")
         }
         // Tall enough that all of it is read before OK, on the smallest phone too.
         .presentationDetents([.height(540), .large])
-    }
-
-    private func answer(_ consent: TypingConsent) {
-        dismiss()
-        onAnswer(consent)
     }
 }
