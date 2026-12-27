@@ -65,6 +65,10 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     var storedDiscoveries: [UUID: Discovery]
     var userDiscoveries: [UUID: UserDiscovery] = [:]
     var storedFriends: [FriendSummary]
+    var storedBlocked: [FriendSummary] = []
+    var _reports: [(userId: UUID, report: PlayerReport)] = []
+    /// Every report made, in order.
+    public var reports: [(userId: UUID, report: PlayerReport)] { lock.withLock { _reports } }
     var storedRequests = FriendRequests()
     var storedParties: [UUID: Party]
     var strava = StravaStatus(connected: false, uploadMode: .never, enabled: true)

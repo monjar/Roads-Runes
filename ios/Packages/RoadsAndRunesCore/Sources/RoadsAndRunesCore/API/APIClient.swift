@@ -447,6 +447,9 @@ public actor APIClient: RoadsAndRunesAPI {
     public func declineFriendRequest(id: UUID) async throws -> FriendRequests { try await request(Endpoints.declineFriendRequest(id: id)) }
     public func removeFriend(userId: UUID) async throws { try await requestNoContent(Endpoints.removeFriend(userId: userId)) }
     public func blockUser(userId: UUID) async throws { try await requestNoContent(Endpoints.blockUser(userId: userId)) }
+    public func unblockUser(userId: UUID) async throws { try await requestNoContent(Endpoints.unblockUser(userId: userId)) }
+    public func blockedUsers() async throws -> [FriendSummary] { try await request(Endpoints.blockedUsers()) }
+    public func report(userId: UUID, _ report: PlayerReport) async throws { try await requestNoContent(try Endpoints.report(userId: userId, report)) }
     public func feed(limit: Int?, cursor: String?) async throws -> Page<FeedEvent> { try await request(Endpoints.feed(limit: limit, cursor: cursor)) }
 
     // MARK: Parties

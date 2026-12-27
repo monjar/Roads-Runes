@@ -237,7 +237,16 @@ extension MockAPI {
         try await run { self.storedRequests.incoming.removeAll { $0.id == id }; return self.storedRequests }
     }
     public func removeFriend(userId: UUID) async throws { try await run { self.storedFriends.removeAll { $0.id == userId } } }
-    public func blockUser(userId: UUID) async throws { try await run { self.storedFriends.removeAll { $0.id == userId } } }
+    public func blockUser(userId: UUID) async throws {
+        try await run {
+            let known = self.storedFriends.first { $0.id == userId } ?? FriendSummary(id: userId, displayName: "Rider \(userId.uuidString.prefix(4))")
+            self.storedFriends.removeAll { $0.id == userId }
+            if !self.storedBlocked.contains(where: { $0.id == userId }) { self.storedBlocked.append(known) }
+        }
+    }
+    public func unblockUser(userId: UUID) async throws { try await run { self.storedBlocked.removeAll { $0.id == userId } } }
+    public func blockedUsers() async throws -> [FriendSummary] { try await run { self.storedBlocked } }
+    public func report(userId: UUID, _ report: PlayerReport) async throws { try await run { self._reports.append((userId, report)) } }
     public func feed(limit: Int?, cursor: String?) async throws -> Page<FeedEvent> {
         try await run {
             Page(items: [FeedEvent(id: UUID(), eventType: .friendQuestCompleted, user: SampleData.sampleFriend,

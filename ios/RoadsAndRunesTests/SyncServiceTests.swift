@@ -152,6 +152,9 @@ final class FlakyAPI: RoadsAndRunesAPI, @unchecked Sendable {
     func declineFriendRequest(id: UUID) async throws -> FriendRequests { try await inner.declineFriendRequest(id: id) }
     func removeFriend(userId: UUID) async throws { try await inner.removeFriend(userId: userId) }
     func blockUser(userId: UUID) async throws { try await inner.blockUser(userId: userId) }
+    func unblockUser(userId: UUID) async throws { try await inner.unblockUser(userId: userId) }
+    func blockedUsers() async throws -> [FriendSummary] { try await inner.blockedUsers() }
+    func report(userId: UUID, _ report: PlayerReport) async throws { try await inner.report(userId: userId, report) }
     func feed(limit: Int?, cursor: String?) async throws -> Page<FeedEvent> { try await inner.feed(limit: limit, cursor: cursor) }
     func createParty(_ request: PartyCreate) async throws -> Party { try await inner.createParty(request) }
     func parties() async throws -> [Party] { try await inner.parties() }

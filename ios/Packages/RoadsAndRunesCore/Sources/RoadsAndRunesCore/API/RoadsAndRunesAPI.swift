@@ -194,6 +194,10 @@ public protocol RoadsAndRunesAPI: Sendable {
     func declineFriendRequest(id: UUID) async throws -> FriendRequests
     func removeFriend(userId: UUID) async throws
     func blockUser(userId: UUID) async throws
+    /// 0.16.0: takes a block back, the people blocked, and telling us about somebody.
+    func unblockUser(userId: UUID) async throws
+    func blockedUsers() async throws -> [FriendSummary]
+    func report(userId: UUID, _ report: PlayerReport) async throws
     func feed(limit: Int?, cursor: String?) async throws -> Page<FeedEvent>
 
     // MARK: Parties
