@@ -234,7 +234,9 @@ final class MainFlowsUITests: RiderUITestCase {
     func testDeletingTheAccountSignsOut() throws {
         signInAsNewRider(at: Self.rotherhithe)
         tapTab("Character")
-        tapOffCentre(waitFor(app.buttons["Settings"]), dx: 0.5)
+        // Under the tab bar on a small phone until the page is scrolled.
+        scrollTo(app.buttons["character.settings"])
+        app.buttons["character.settings"].tap()
         let delete = app.buttons["settings.deleteAccount"]
         for _ in 0..<8 where !(delete.exists && delete.isHittable) { app.swipeUp() }
         XCTAssertTrue(app.descendants(matching: .any)["settings.privacyPolicy"].exists, "No way to the privacy policy")

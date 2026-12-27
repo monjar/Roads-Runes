@@ -45,7 +45,8 @@ struct RideRecoverySheet: View {
         } message: {
             Text("\(formatter.distance(meters: state.stats.distanceMeters)) will be gone for good, and what it earned with it.")
         }
-        .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+        // Half of a small phone hid Save and Discard.
+        .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(480), .large])
         .presentationBackground { PageGround() }
         .interactiveDismissDisabled()
     }
