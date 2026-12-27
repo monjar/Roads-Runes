@@ -97,6 +97,18 @@ Fetcher = Callable[[BBox], Awaitable[list[dict[str, Any]]]]
 
 _running: dict[str, asyncio.Task[int]] = {}
 _background: set[asyncio.Task[None]] = set()
+_arrivals = 0
+
+
+def arrivals() -> int:
+    """Goes up whenever places are stored, so that whoever remembers an answer about places
+    (`discoveries.service.nearby`) knows when it is out of date."""
+    return _arrivals
+
+
+def _arrived() -> None:
+    global _arrivals
+    _arrivals += 1
 
 
 def tile_key(lat: float, lon: float) -> str:
@@ -331,6 +343,7 @@ async def store(db: AsyncSession, places: list[dict[str, Any]]) -> int:
         db.add(row)
         added += 1
     await db.flush()
+    _arrived()
     return added
 
 
@@ -584,6 +597,7 @@ async def _run_tile(
             return 0
         added = await import_tile(db, key, fetch, resolution, lore=lore)
         await db.commit()
+        _arrived()  # again: until now nobody else could see them
         return added
 
 

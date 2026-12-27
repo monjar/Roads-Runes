@@ -42,15 +42,18 @@ def min_distance_to_path_m(lat: float, lon: float, coords: Sequence[Point]) -> f
     if len(coords) == 1:
         return haversine_m(lat, lon, coords[0][0], coords[0][1])
     best = math.inf
-    for (lat1, lon1), (lat2, lon2) in zip(coords, coords[1:], strict=False):
-        # Cheap reject: both ends further than the best so far by more than the segment could close.
-        if (
-            min(haversine_m(lat, lon, lat1, lon1), haversine_m(lat, lon, lat2, lon2))
-            - haversine_m(lat1, lon1, lat2, lon2)
-            > best
-        ):
-            continue
-        best = min(best, point_to_segment_m(lat, lon, lat1, lon1, lat2, lon2))
+    # Cheap reject, in flat metres round the point: both ends further than the best so far by
+    # more than the segment could close, with 3% to spare for the world not being flat.
+    north = math.radians(1) * EARTH_RADIUS_M
+    east = north * math.cos(math.radians(lat))
+    (lat1, lon1), y1, x1 = coords[0], (coords[0][0] - lat) * north, (coords[0][1] - lon) * east
+    d1 = math.hypot(x1, y1)
+    for lat2, lon2 in coords[1:]:
+        y2, x2 = (lat2 - lat) * north, (lon2 - lon) * east
+        d2 = math.hypot(x2, y2)
+        if (d1 if d1 < d2 else d2) * 0.97 - math.hypot(x2 - x1, y2 - y1) <= best:
+            best = min(best, point_to_segment_m(lat, lon, lat1, lon1, lat2, lon2))
+        lat1, lon1, x1, y1, d1 = lat2, lon2, x2, y2, d2
     return best
 
 

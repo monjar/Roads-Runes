@@ -136,6 +136,13 @@ async def explorer_client(user_client: AsyncClient) -> AsyncClient:
     return user_client
 
 
+async def comfortable_with(client: AsyncClient, km: float) -> None:
+    """A rider who has said how far they usually go; a new one is taken for an 8 km rider."""
+    profile = (await client.get("/character/rider-profile")).json()
+    r = await client.put("/character/rider-profile", json={**profile, "comfortableDistanceKm": km})
+    assert r.status_code == 200, r.text
+
+
 # --- Reading a rider's sentence ------------------------------------------------
 #
 # There is no keyword parser any more: Claude reads the request (see

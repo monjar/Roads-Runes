@@ -73,7 +73,8 @@ class RiderProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "rider_profiles"
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
-    comfortable_distance_km: Mapped[float] = mapped_column(Float, default=25.0, nullable=False)
+    # Before a rider has said: a first quest anyone could do this afternoon.
+    comfortable_distance_km: Mapped[float] = mapped_column(Float, default=8.0, nullable=False)
     comfortable_elevation_gain: Mapped[float] = mapped_column(Float, default=300.0, nullable=False)
     max_preferred_gradient: Mapped[float] = mapped_column(Float, default=8.0, nullable=False)
     traffic_tolerance: Mapped[float] = mapped_column(Float, default=0.3, nullable=False)
