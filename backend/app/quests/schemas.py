@@ -8,6 +8,7 @@ from pydantic import Field
 
 from app.core.activity import Activity
 from app.core.schemas import APIModel, Coordinate
+from app.core.units import Told, ToldDict
 
 
 class ObjectiveProgress(APIModel):
@@ -18,7 +19,7 @@ class ObjectiveProgress(APIModel):
 class ObjectiveOut(APIModel):
     id: uuid.UUID
     objectiveType: str
-    title: str
+    title: Told
     latitude: float | None = None
     longitude: float | None = None
     radiusMeters: float | None = None
@@ -43,9 +44,9 @@ class QuestOut(APIModel):
     characterClass: str
     activity: str = "RIDE"
     templateId: str
-    title: str
-    description: str
-    narrative: dict[str, Any]
+    title: Told
+    description: Told
+    narrative: ToldDict
     difficulty: str
     recommendedDistanceKm: float
     estimatedDurationMinutes: int
@@ -71,19 +72,19 @@ class QuestOut(APIModel):
 class StoryStepOut(APIModel):
     slug: str
     sequence: int
-    title: str
-    description: str
+    title: Told
+    description: Told
     # COMPLETED (done) / OPEN (on the board now) / READY (next up) / WAITING (next
     # up, but it cannot be set where the player is: `waitingReason` says why) / LOCKED
     state: str
-    waitingReason: str | None = None
+    waitingReason: Told | None = None
     questId: uuid.UUID | None = None
 
 
 class StoryArcOut(APIModel):
     slug: str
-    title: str
-    description: str
+    title: Told
+    description: Told
     characterClass: str | None = None
     minLevel: int
     unlocked: bool
@@ -109,8 +110,8 @@ class WeekNoticeOut(APIModel):
 
     week: str
     kind: str
-    title: str
-    line: str
+    title: Told
+    line: Told
     postedBy: str
     target: int
     unit: str

@@ -91,7 +91,7 @@ async def test_a_new_riders_first_quests_are_short(explorer_client):
     await seed_discoveries()
     assert (await explorer_client.get("/character/rider-profile")).json()["comfortableDistanceKm"] == 8
     board = (await explorer_client.get("/quests", params={"latitude": HOME[0], "longitude": HOME[1]})).json()["items"]
-    assert board and all(q["recommendedDistanceKm"] <= 8 * 1.8 for q in board), [
+    assert board and all(q["recommendedDistanceKm"] <= 8 * 1.35 for q in board), [
         q["recommendedDistanceKm"] for q in board
     ]
 

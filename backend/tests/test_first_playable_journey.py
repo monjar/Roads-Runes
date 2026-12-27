@@ -257,7 +257,8 @@ async def test_first_playable_journey(explorer_client: AsyncClient):
     r = await c.get("/character")
     character = r.json()
     assert character["overallXP"] == summary["xpAwarded"]
-    assert character["overallLevel"] >= 2
+    if q["status"] == "COMPLETED":  # one place of three is a ride, not a quest finished
+        assert character["overallLevel"] >= 2
 
     # 24. Journal records the adventure.
     r = await c.get("/journal/adventures")

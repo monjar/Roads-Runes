@@ -22,6 +22,10 @@ _WORDS = (
 _ANYWHERE = "avttre avttn snttbg zbgureshpxre shpx crqbcuvyr cnrqbcuvyr".split()
 WORDS = frozenset(codecs.decode(w, "rot13") for w in _WORDS)
 ANYWHERE = tuple(codecs.decode(w, "rot13") for w in _ANYWHERE)
+# The whole name, so that nobody can write to a rider as if they ran the game.
+STAFF = frozenset(
+    "admin administrator moderator mod staff support helpdesk official system roadsandrunes roadsrunes".split()
+)
 LOOKS_LIKE = str.maketrans("01345$7@!", "oieasstai")
 
 
@@ -33,7 +37,7 @@ def _plain(name: str) -> str:
 def acceptable(name: str) -> bool:
     words = re.findall(r"[a-z]+", _plain(name))
     joined = "".join(words)
-    return joined not in WORDS and not WORDS.intersection(words) and not any(w in joined for w in ANYWHERE)
+    return joined not in WORDS | STAFF and not WORDS.intersection(words) and not any(w in joined for w in ANYWHERE)
 
 
 def clean(name: str) -> str:

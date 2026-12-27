@@ -10,7 +10,8 @@ DEST="$OUT/download.osm.pbf"
 URL="https://download.geofabrik.de/${REGION}-latest.osm.pbf"
 mkdir -p "$(dirname "$DEST")"
 echo "Downloading $URL -> $DEST"
-curl -fL --progress-bar "$URL" -o "$DEST"
+# Geofabrik turns away a busy moment's callers, so ask again.
+curl -fL --progress-bar --retry 6 --retry-all-errors --retry-delay 20 "$URL" -o "$DEST"
 # Geofabrik answers a moved or unknown region with a redirect to its HTML home
 # page, which curl happily saves. A real PBF starts with an "OSMHeader" blob.
 if ! head -c 64 "$DEST" | grep -aq OSMHeader; then

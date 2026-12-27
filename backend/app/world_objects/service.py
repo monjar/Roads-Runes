@@ -25,6 +25,7 @@ from app.core.feature_flags import is_enabled
 from app.core.geo import haversine_m
 from app.core.logging import get_logger
 from app.core.security import utcnow
+from app.core.units import told
 from app.db.spatial import bbox_filter
 from app.discoveries import osm_import
 from app.discoveries.sensitivity import is_sensitive
@@ -718,8 +719,8 @@ async def lamp_spot(db: AsyncSession, settings: Any, user_id: uuid.UUID, latitud
         return LampSpot(
             None,
             "NO_PLACE_NEAR",
-            f"A lamp needs a named place to shine on, like a park, a pub or a landmark. "
-            f"There isn't one within {LURE_REACH_M:.0f} m of here.",
+            "A lamp needs a named place to shine on, like a park, a pub or a landmark. "
+            + told(f"There isn't one within {LURE_REACH_M:.0f} m of here."),
         )
     spacing = float(load_config()["minSpacingMeters"])
     creatures = [
@@ -1622,7 +1623,7 @@ async def claim_by_tap(
     distance = haversine_m(latitude, longitude, obj.latitude, obj.longitude)
     if distance > radius * CLAIM_TOLERANCE + min(accuracy_m or 0.0, TAP_ACCURACY_ALLOWANCE_M):
         raise Conflict(
-            f"You're {round(distance)} m away. Get within {int(radius)} m and try again.",
+            told(f"You're {round(distance)} m away. Get within {int(radius)} m and try again."),
             code="OBJECT_OUT_OF_RANGE",
             details={"distanceMeters": round(distance, 1), "radiusMeters": radius},
         )

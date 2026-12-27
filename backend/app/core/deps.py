@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.errors import Unauthenticated
 from app.core.security import decode_access_token
+from app.core.units import miles
 from app.db.session import get_db
 from app.users.models import User
 
@@ -38,6 +39,7 @@ async def get_current_user(
     limiter = getattr(request.app.state, "rate_limiter", None)
     if limiter is not None:
         await limiter.check(str(user_id))
+    miles.set((user.settings or {}).get("units") == "IMPERIAL")
     return user
 
 

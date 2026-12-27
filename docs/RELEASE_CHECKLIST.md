@@ -31,7 +31,7 @@ It runs with development settings today: anyone with its address can make an acc
 - [x] **Credit in the Anthropic console.** Topped up on 25 December 2026, after it ran out. Without it the Pathfinder cannot read typed sentences.
 - [ ] **Auto-reload** in the Anthropic console, so that it does not run out again.
 - [ ] A **monthly spending limit** in the Anthropic console. Every message to the Pathfinder costs you a little, and strangers will send them.
-- [ ] Know the free services behind it: map searches and places come from public OpenStreetMap servers, and routes outside England from a public Valhalla. Their fair-use rules suit a small number of players. A big launch needs our own.
+- [ ] Know the free services behind it: map searches and places come from public OpenStreetMap servers, and routes outside the UK from a public Valhalla. Their fair-use rules suit a small number of players. A big launch needs our own.
 
 ## 4. The store build
 

@@ -77,7 +77,7 @@ it.**
 |---|---|---|
 | Anthropic | What is typed to the Pathfinder, with place names; a quest's facts | `app/core/llm.py`; asked from `app/pathfinder/talk.py`, `app/routing/preferences.py`, `app/quests/narrative.py` |
 | Overpass, Nominatim, Photon | A point or a place's name | `app/discoveries/`, `app/routing/geocode.py`, `app/pathfinder/places.py` |
-| Public Valhalla | A route's points, outside England | `app/routing/` |
+| Public Valhalla | A route's points, outside the UK or while our own router is asleep or down | `app/routing/` |
 | OpenFreeMap | The map tiles a phone is looking at | the app's map |
 | Apple | Sign-in; place searches | the app |
 | Strava | Journeys, only if connected | `app/integrations/` |

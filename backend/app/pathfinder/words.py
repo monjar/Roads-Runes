@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from contextvars import ContextVar
 from typing import Any
 
 from app.core.geo import bearing_deg, haversine_m
+from app.core.units import miles
 from app.discoveries.models import Discovery
 from app.pathfinder import goals
 from app.pathfinder.search import Found, on_road
@@ -45,8 +45,6 @@ SUPERLATIVES = {
     "gravel": "Most gravel",
     "offroad": "Most off-road",
 }
-# How the rider being answered counts distance; set once per request.
-miles: ContextVar[bool] = ContextVar("pathfinder_miles", default=False)
 COMPASS = ("North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west")
 
 
