@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Security fixes come on their own; everything else once a month, together.
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { backend: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { actions: { patterns: ["*"] } }

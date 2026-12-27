@@ -7,7 +7,7 @@ import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from jose import JWTError, jwt
+import jwt
 
 from app.core.config import Settings
 from app.core.errors import Unauthenticated
@@ -32,8 +32,10 @@ def create_access_token(settings: Settings, user_id: uuid.UUID) -> tuple[str, in
 
 def decode_access_token(settings: Settings, token: str) -> uuid.UUID:
     try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    except JWTError as exc:
+        payload = jwt.decode(
+            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm], options={"require": ["exp", "sub"]}
+        )
+    except jwt.PyJWTError as exc:
         raise Unauthenticated("Your sign-in has run out. Please sign in again.") from exc
     if payload.get("type") != "access":
         raise Unauthenticated("Your sign-in couldn't be used here. Please sign in again.")

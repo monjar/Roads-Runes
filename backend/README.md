@@ -8,7 +8,7 @@ rate limits, GraphHopper for routing. See `../docs/ARCHITECTURE.md`.
 ```bash
 cd backend
 python3.11 -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]"
+pip install --require-hashes -r requirements-dev.txt && pip install --no-deps -e .
 cp .env.example .env            # defaults point at the docker-compose services
 docker compose -f ../infra/docker-compose.yml up -d db redis
 alembic upgrade head
@@ -33,9 +33,9 @@ tops available quests up to `--count` from the templates. Safe to re-run.
 
 Routing works anywhere: GraphHopper (custom bike models) inside the extract it
 imported, Valhalla everywhere else (`ROUTING_ENGINE=auto`; see
-`../routing/README.md`). With neither reachable the API logs a warning and
-serves *synthetic* routes (geometrically plausible loops) so the rest of the
-loop is testable; production refuses to start in that state. Start GraphHopper
+`../routing/README.md`). With no network, `ROUTING_ENGINE=synthetic` draws
+geometrically plausible loops so the rest of the loop is testable; production
+refuses to start on it. Start GraphHopper
 with `docker compose --profile routing up graphhopper` after downloading an OSM
 extract (`../infra/scripts/download-osm.sh`); restart the API once it is healthy.
 
@@ -46,6 +46,17 @@ before quests are generated there (for up to 15 s), its eight neighbours follow
 in the background, and `poi_import_areas` records every tile so it is fetched
 once; a failed tile is retried after 15 minutes. `POI_IMPORT_ENABLED` and
 `OVERPASS_URLS` (tried in order) control it; the tests turn it off.
+
+## Dependencies
+
+`pyproject.toml` says what is needed; `requirements.txt` (the live image) and
+`requirements-dev.txt` (tests) say exactly which versions, with their hashes. After changing
+the first, or to take newer versions, write the other two again and run the tests:
+
+```bash
+uv pip compile pyproject.toml --universal --python-version 3.11 --generate-hashes -o requirements.txt
+uv pip compile pyproject.toml --extra dev -c requirements.txt --universal --python-version 3.11 --generate-hashes -o requirements-dev.txt
+```
 
 ## Tests
 

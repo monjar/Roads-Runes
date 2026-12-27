@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 import httpx
-from jose import JWTError, jwt
+import jwt
 
 from app.core.config import Settings
 from app.core.errors import Unauthenticated
@@ -40,7 +40,7 @@ async def verify_identity_token(settings: Settings, identity_token: str) -> dict
         _cache = AppleKeyCache(settings.apple_jwks_url)
     try:
         header = jwt.get_unverified_header(identity_token)
-    except JWTError as exc:
+    except jwt.PyJWTError as exc:
         raise Unauthenticated("Apple sign-in sent something we couldn't read. Please try again.") from exc
     keys = await _cache.keys()
     key = next((k for k in keys if k.get("kid") == header.get("kid")), None)
@@ -50,12 +50,13 @@ async def verify_identity_token(settings: Settings, identity_token: str) -> dict
     try:
         claims = jwt.decode(
             identity_token,
-            key,
-            algorithms=[header.get("alg", "RS256")],
+            jwt.PyJWK(key, algorithm="RS256").key,
+            algorithms=["RS256"],  # Apple's, and never the one the token asks for
             audience=settings.apple_client_id,
             issuer=settings.apple_issuer,
+            options={"require": ["exp", "iat", "aud", "iss", "sub"]},
         )
-    except JWTError as exc:
+    except jwt.PyJWTError as exc:
         raise Unauthenticated("Apple sign-in wasn't accepted. Please try again.") from exc
     if not claims.get("sub"):
         raise Unauthenticated("Apple sign-in didn't say who you are. Please try again.")

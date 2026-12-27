@@ -87,7 +87,7 @@ infra/     docker-compose, Fly apps, environment matrix, OSM download script
 ```bash
 make up                       # PostGIS + Redis
 cp backend/.env.example backend/.env
-cd backend && python3.11 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
+cd backend && python3.11 -m venv .venv && . .venv/bin/activate && pip install --require-hashes -r requirements-dev.txt && pip install --no-deps -e .
 alembic upgrade head && uvicorn app.main:app --reload
 ```
 
