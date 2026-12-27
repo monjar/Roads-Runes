@@ -29,7 +29,9 @@ primary_region = "lhr"
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = "stop"   # a development backend: sleeps when idle, wakes on request
+  # Asleep when idle, awake in about six seconds: enough while the only riders are testers.
+  # At launch, min_machines_running = 1 (docs/RELEASE_CHECKLIST.md).
+  auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
 
@@ -42,4 +44,4 @@ primary_region = "lhr"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "1gb"
