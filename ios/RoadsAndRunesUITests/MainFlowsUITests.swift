@@ -138,9 +138,9 @@ final class MainFlowsUITests: RiderUITestCase {
 
         tapOffCentre(waitFor(app.buttons["onboarding.activity.run"], 30), dx: 0.2)
         tapOffCentre(app.buttons["onboarding.activity.continue"], dx: 0.1)
-        XCTAssertTrue(app.buttons["Allow location"].waitForExistence(timeout: 20), "A runner was asked for a bike")
+        XCTAssertTrue(app.buttons["onboarding.location.continue"].waitForExistence(timeout: 20), "A runner was asked for a bike")
         XCTAssertFalse(app.textFields["Bike name"].exists)
-        tapOffCentre(app.buttons["Allow location"], dx: 0.1)
+        tapOffCentre(app.buttons["onboarding.location.continue"], dx: 0.1)
         allowSystemAlertIfShown()
         waitFor(app.buttons["Search places"], 30)
 

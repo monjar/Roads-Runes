@@ -37,9 +37,9 @@ class RiderUITestCase: XCTestCase {
 
         replaceText(in: waitFor(app.textFields["Bike name"], 30), with: bike)
         app.buttons["Gravel"].tap()
-        tapOffCentre(app.buttons["Continue"], dx: 0.1)
+        tapOffCentre(app.buttons["onboarding.bike.continue"], dx: 0.1)
 
-        tapOffCentre(waitFor(app.buttons["Allow location"], 20), dx: 0.1)
+        tapOffCentre(waitFor(app.buttons["onboarding.location.continue"], 20), dx: 0.1)
         allowSystemAlertIfShown()
         waitFor(app.buttons["Search places"], 30)
     }
@@ -52,7 +52,7 @@ class RiderUITestCase: XCTestCase {
         app.launch()
         replaceText(in: waitFor(app.textFields["Developer subject"]), with: subject)
         tapOffCentre(app.buttons["Developer sign in"], dx: 0.5)
-        if app.buttons["Allow location"].waitForExistence(timeout: 6) { app.buttons["Allow location"].tap() }
+        if app.buttons["onboarding.location.continue"].waitForExistence(timeout: 6) { app.buttons["onboarding.location.continue"].tap() }
         allowSystemAlertIfShown()
         waitFor(app.buttons["Search places"], 30)
     }
@@ -174,6 +174,9 @@ class RiderUITestCase: XCTestCase {
         writeIn(box)
         box.typeText(withReturn ? words + "\n" : words)
         if !withReturn { tapOffCentre(app.buttons["planner.send"], dx: 0.5) }
+        // Who reads what is typed is said once, before the first of it is sent.
+        let ok = app.buttons["typing.ok"]
+        if ok.waitForExistence(timeout: 2) { tapOffCentre(ok, dx: 0.3) }
     }
 
     /// Waits until the Pathfinder has finished and there is a ride to start. `find`: the

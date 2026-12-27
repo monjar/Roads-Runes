@@ -306,7 +306,7 @@ final class ScreenWalkUITests: RiderUITestCase {
         app.launch()
         replaceText(in: waitFor(app.textFields["Developer subject"]), with: subject)
         tapOffCentre(app.buttons["Developer sign in"], dx: 0.5)
-        if app.buttons["Allow location"].waitForExistence(timeout: 6) { app.buttons["Allow location"].tap() }
+        if app.buttons["onboarding.location.continue"].waitForExistence(timeout: 6) { app.buttons["onboarding.location.continue"].tap() }
         allowSystemAlertIfShown()
         waitFor(app.buttons["Search places"], 30)
         pause(8)

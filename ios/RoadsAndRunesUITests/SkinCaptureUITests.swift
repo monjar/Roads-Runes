@@ -169,8 +169,8 @@ final class SkinCaptureUITests: RiderUITestCase {
         waitFor(app.textFields["Bike name"], 30)
         pause(1)
         snap("bike")
-        tapOffCentre(app.buttons["Continue"], dx: 0.1)
-        waitFor(app.buttons["Allow location"], 20)
+        tapOffCentre(app.buttons["onboarding.bike.continue"], dx: 0.1)
+        waitFor(app.buttons["onboarding.location.continue"], 20)
         pause(1)
         snap("location")
     }
