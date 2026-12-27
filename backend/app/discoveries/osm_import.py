@@ -97,6 +97,18 @@ Fetcher = Callable[[BBox], Awaitable[list[dict[str, Any]]]]
 
 _running: dict[str, asyncio.Task[int]] = {}
 _background: set[asyncio.Task[None]] = set()
+_arrivals = 0
+
+
+def arrivals() -> int:
+    """Goes up whenever places are stored, so that whoever remembers an answer about places
+    (`discoveries.service.nearby`) knows when it is out of date."""
+    return _arrivals
+
+
+def _arrived() -> None:
+    global _arrivals
+    _arrivals += 1
 
 
 def tile_key(lat: float, lon: float) -> str:
@@ -331,6 +343,7 @@ async def store(db: AsyncSession, places: list[dict[str, Any]]) -> int:
         db.add(row)
         added += 1
     await db.flush()
+    _arrived()
     return added
 
 
@@ -423,6 +436,7 @@ async def ensure_pois(
     longitude: float,
     *,
     wait: bool = True,
+    wait_s: float = FIRST_TILE_WAIT_SECONDS,
     fetch: Fetcher | None = None,
     places_fetch: Fetcher | None = None,
     lore_fetch: LoreFetcher | None = None,
@@ -430,8 +444,7 @@ async def ensure_pois(
 ) -> None:
     """Imports the places around a point if the area is new.
 
-    With `wait`, the tile under the point is awaited for up to
-    FIRST_TILE_WAIT_SECONDS (quest generation needs it); the eight neighbours
+    With `wait`, the tile under the point is awaited for up to `wait_s` (quest generation needs it); the eight neighbours
     follow in the background, one at a time. Tiles imported before 0.9.0 fetch
     only their districts, in the background (`places_fetch`; a test's `fetch`
     serves both).
@@ -460,7 +473,7 @@ async def ensure_pois(
         return
     if wait and first is not None:
         try:
-            await asyncio.wait_for(asyncio.shield(first), FIRST_TILE_WAIT_SECONDS)
+            await asyncio.wait_for(asyncio.shield(first), wait_s)
         except TimeoutError:
             log.info("poi_import_still_running", tile=keys[0])
 
@@ -584,6 +597,7 @@ async def _run_tile(
             return 0
         added = await import_tile(db, key, fetch, resolution, lore=lore)
         await db.commit()
+        _arrived()  # again: until now nobody else could see them
         return added
 
 

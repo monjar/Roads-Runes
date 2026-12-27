@@ -1,0 +1,70 @@
+name: router map
+
+# Builds the map inside our own router (routing/README.md) and, when asked, ships it.
+# Here and not on a laptop: a country's graph wants 11 GB of memory for a quarter of an hour.
+# Run by hand: Actions > router map > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: "Geofabrik region"
+        default: europe/united-kingdom
+      deploy:
+        description: "Deploy it to Fly once it answers"
+        type: boolean
+        default: false
+
+concurrency:
+  group: router-map
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REGION: ${{ inputs.region }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1; free -g | head -2
+      - name: Build the graph
+        run: GRAPH_MEMORY=11g infra/fly/router/build.sh "$REGION"
+      - name: Try it in Cardiff, Edinburgh, Belfast and London
+        run: |
+          cd infra/fly/router
+          docker build -q -t router .
+          docker run -d --name router --memory 4g -p 8989:8989 router
+          for i in $(seq 60); do curl -fs -m 3 localhost:8989/health && break; sleep 2; done
+          curl -fsS localhost:8989/info | head -c 600; echo
+          for p in "51.4816,-3.1791 51.4935,-3.2520" "55.9486,-3.1999 55.9750,-3.1700" "54.5973,-5.9301 54.5800,-5.9900" "51.4906,-0.0316 51.5290,-0.0560"; do
+            set -- $p
+            curl -fsS -w ' %{time_total}s\n' "localhost:8989/route?point=$1&point=$2&profile=bike&instructions=false&calc_points=false" | head -c 400; echo
+          done
+          docker stats --no-stream router; du -sh graph-cache
+      - name: Deploy
+        if: ${{ inputs.deploy }}
+        working-directory: infra/fly/router
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          ~/.fly/bin/flyctl deploy --local-only --ha=false --no-public-ips
+          # It must never be reachable from outside.
+          ! ~/.fly/bin/flyctl ips list -a roadsandrunes-router | grep -i public
+      - name: Pack the graph
+        if: ${{ !inputs.deploy }}
+        run: tar -C infra/fly/router -cf - config.yml custom_models graph-cache | zstd -T0 -5 -o router-graph.tar.zst && ls -la router-graph.tar.zst
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !inputs.deploy }}
+        with:
+          name: router-graph
+          path: router-graph.tar.zst
+          compression-level: 0
+          retention-days: 3

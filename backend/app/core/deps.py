@@ -12,13 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.errors import Unauthenticated
 from app.core.security import decode_access_token
+from app.core.units import miles
 from app.db.session import get_db
 from app.users.models import User
 
 bearer = HTTPBearer(auto_error=False)
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-DBDep = Annotated[AsyncSession, Depends(get_db)]
+# `scope="function"`: the session is committed before the answer goes out. FastAPI's own
+# default ends it afterwards, which told a phone its ride was saved when it was not.
+DBDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 async def get_current_user(
@@ -36,6 +39,7 @@ async def get_current_user(
     limiter = getattr(request.app.state, "rate_limiter", None)
     if limiter is not None:
         await limiter.check(str(user_id))
+    miles.set((user.settings or {}).get("units") == "IMPERIAL")
     return user
 
 

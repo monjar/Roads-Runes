@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.core import fit
 from app.core.deps import CurrentUser, DBDep, SettingsDep, get_llm, get_router_client
+from app.core.limits import spend
 from app.routing import export as route_export
 from app.routing import service
 from app.routing.schemas import (
@@ -31,6 +32,7 @@ async def generate(
     engine: Annotated[object, Depends(get_router_client)],
     llm: Annotated[object, Depends(get_llm)],
 ) -> RouteGenerateResponse:
+    await spend(settings, user, "pathfinder")
     results, parsed = await service.generate(db, settings, engine, llm, user, payload)  # type: ignore[arg-type]
     return RouteGenerateResponse(
         alternatives=[service.route_out(r, c) for r, c in results],
@@ -51,6 +53,7 @@ async def rune_ride(
     """Up to three ways to cut a rune from here (409 `RUNE_NOT_A_SHAPE`, `RUNE_NOT_FOR_ACTIVITY`)."""
     from app.routing import rune_rides
 
+    await spend(settings, user, "pathfinder")
     results, form, hint = await rune_rides.plan(
         db,
         settings,

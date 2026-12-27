@@ -3,9 +3,10 @@ from __future__ import annotations
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.characters.models import Bike
 from app.characters.service import maybe_character
 from app.characters.sheet import CharacterSheet
 from app.core.activity import normalise
@@ -25,6 +26,8 @@ from app.rides.schemas import (
     RidePointIn,
 )
 from app.rides.validation import CleanPoint, as_raw, validate_points
+from app.routing.models import Route
+from app.social.service import unpublish
 from app.users.models import User
 
 
@@ -76,11 +79,21 @@ async def _sheet_now(db: AsyncSession, user_id: uuid.UUID) -> CharacterSheet:
     return await sheet_for(db, await maybe_character(db, user_id))
 
 
+async def _own(db: AsyncSession, model, row_id: uuid.UUID | None, user: User) -> uuid.UUID | None:
+    """The id, when it is one of this rider's own. A journey is worth keeping without its
+    bike or its route, so one that is gone, or someone else's, is left off."""
+    row = await db.get(model, row_id) if row_id else None
+    return row.id if row is not None and row.user_id == user.id else None
+
+
 async def create_ride(db: AsyncSession, user: User, payload: RideCreate) -> Ride:
     existing = await db.scalar(select(Ride).where(Ride.user_id == user.id, Ride.client_ride_id == payload.clientRideId))
     if existing is not None:
         return existing
     visibility = user.effective_settings().get("defaultRideVisibility", "PRIVATE")
+    quest = await db.get(QuestInstance, payload.questId) if payload.questId else None
+    if quest is not None and quest.user_id != user.id:
+        quest = None
     ride = Ride(
         user_id=user.id,
         client_ride_id=payload.clientRideId,
@@ -89,9 +102,9 @@ async def create_ride(db: AsyncSession, user: User, payload: RideCreate) -> Ride
         title=(payload.title or "").strip() or None,
         started_at=payload.startedAt,
         local_date=payload.localDate,
-        quest_id=payload.questId,
-        bike_id=payload.bikeId,
-        route_id=payload.routeId,
+        quest_id=quest.id if quest else None,
+        bike_id=await _own(db, Bike, payload.bikeId, user),
+        route_id=await _own(db, Route, payload.routeId, user),
         quarry_id=payload.quarryId,
         visibility=visibility,
         # What the character was as the ride began: the fight is judged against
@@ -100,13 +113,11 @@ async def create_ride(db: AsyncSession, user: User, payload: RideCreate) -> Ride
     )
     db.add(ride)
     await db.flush()
-    if payload.questId is not None:
-        quest = await db.get(QuestInstance, payload.questId)
-        if quest is not None and quest.user_id == user.id and quest.status in ("ACCEPTED", "ACTIVE"):
-            if quest.status == "ACCEPTED":
-                quest.status = "ACTIVE"
-                quest.started_at = utcnow()
-            quest.ride_id = ride.id
+    if quest is not None and quest.status in ("ACCEPTED", "ACTIVE"):
+        if quest.status == "ACCEPTED":
+            quest.status = "ACTIVE"
+            quest.started_at = utcnow()
+        quest.ride_id = ride.id
     return ride
 
 
@@ -308,6 +319,8 @@ async def kept_points(db: AsyncSession, ride: Ride) -> list[CleanPoint]:
 async def patch(db: AsyncSession, ride: Ride, payload: RidePatch) -> Ride:
     if payload.visibility is not None:
         ride.visibility = payload.visibility
+        if ride.visibility == "PRIVATE":
+            await unpublish(db, ride.id)
     if payload.title is not None:
         ride.title = payload.title
     if payload.notes is not None:
@@ -317,5 +330,16 @@ async def patch(db: AsyncSession, ride: Ride, payload: RidePatch) -> Ride:
 
 
 async def discard(db: AsyncSession, ride: Ride) -> None:
+    """Deleted means deleted: the track, its heart rate, the notes and what was worked out
+    from them all go. An empty row stays, so a phone that sends the journey again late is
+    told it is gone and does not bring it back. What it earned stays earned."""
+    await db.execute(delete(RidePoint).where(RidePoint.ride_id == ride.id))
+    await db.execute(delete(RideRoute).where(RideRoute.ride_id == ride.id))
+    await unpublish(db, ride.id)
     ride.status = "DISCARDED"
+    ride.title = ride.notes = ride.healthkit_workout_id = ride.strava_error = None
+    ride.active_calories = None
+    ride.point_count = 0
+    ride.client_cells, ride.objective_events, ride.encounter_events, ride.flags = [], [], [], []
+    ride.processing_result = ride.loadout_snapshot = None
     await db.flush()

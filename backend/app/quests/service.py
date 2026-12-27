@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.characters import catalog
@@ -435,6 +435,14 @@ def _persist(user: User, generated: GeneratedQuest, now: datetime) -> QuestInsta
     return quest
 
 
+async def _made_today(db: AsyncSession, user_id: uuid.UUID, now: datetime) -> int:
+    since = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    made = select(func.count(QuestInstance.id)).where(
+        QuestInstance.user_id == user_id, QuestInstance.created_at >= since
+    )
+    return int(await db.scalar(made) or 0)
+
+
 async def generate_quests(
     db: AsyncSession,
     settings: Settings,
@@ -490,7 +498,7 @@ async def generate_quests(
     generated = [g for g in generated if g.template_id not in off_board]
     now = utcnow()
     quests: list[QuestInstance] = []
-    if settings.flags.get("llm_narrative"):
+    if settings.flags.get("llm_narrative") and await _made_today(db, user.id, now) < settings.daily_told_quests:
         # All at once: three stories in the time of one.
         generated = list(await asyncio.gather(*(narrative.enrich(llm, g) for g in generated)))
     object_expiry = {o.id: o.expires_at for o in ctx.world_objects if o.expires_at is not None}

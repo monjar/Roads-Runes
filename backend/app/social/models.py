@@ -26,6 +26,19 @@ class Friendship(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     responded_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
 
 
+class PlayerReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One rider telling us about another. Read on /admin; the other rider is never told."""
+
+    __tablename__ = "player_reports"
+
+    reporter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    reported_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    reason: Mapped[str] = mapped_column(String(12), nullable=False)  # NAME/HARASSMENT/CHEATING/OTHER
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The name as it was: it may be changed by the time anyone reads this.
+    reported_name: Mapped[str] = mapped_column(String(80), nullable=False)
+
+
 class Party(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "parties"
 
@@ -60,6 +73,10 @@ class FeedEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (Index("ix_feed_events_user_created", "user_id", "created_at"),)
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # The journey it is news of, so the news goes when the journey is made private or deleted.
+    ride_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("rides.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     event_type: Mapped[str] = mapped_column(String(32), nullable=False)
     visibility: Mapped[str] = mapped_column(String(10), nullable=False, default="FRIENDS")
     payload: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)

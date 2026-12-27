@@ -379,7 +379,8 @@ no engine is reachable. Its legs bend the same way there and back, so "to the
 tower and back" on it rides one line twice, as a real engine does on a straight
 road; it honours points to avoid (bending the other way) and reports leg
 boundaries, so the tests can show the fix. Routes carry `engine`; production
-refuses to boot on the synthetic engine and clients should treat
+refuses to boot on the synthetic engine (which `auto` never falls back to since 0.16.0: a machine
+that starts while both routers are quiet finds them later) and clients should treat
 `engine == "synthetic"` as non-navigable.
 
 ### Pace and budget

@@ -167,6 +167,17 @@ class Settings(BaseSettings):
     support_email: str = ""
     job_queue: Literal["inline", "redis"] = "inline"
     rate_limit_per_minute: int = 240
+    # Sign-in and refresh, counted by address: many phones share one on a mobile network.
+    address_limit_per_minute: int = 60
+    # A 20,000-point ride finished without signal is about 5 MB (core/limits.py).
+    max_body_bytes: int = 8_000_000
+    # What one rider may ask for in a day of the things that cost money or a lot of work.
+    # Far above a keen day's planning; there to stop a script.
+    daily_pathfinder_limit: int = 300
+    daily_quests_limit: int = 30
+    daily_report_limit: int = 20
+    # After this many new quests in a day, the rest are told without the model.
+    daily_told_quests: int = 60
     # A letter is shown again only on a journey this many days after it was written
     # (0.7.3, between/letters.py): "a season or more later".
     letter_min_age_days: int = 90
@@ -206,6 +217,8 @@ class Settings(BaseSettings):
                 raise RuntimeError("DEV_AUTH_ENABLED must be false in production")
             if self.jwt_secret == "change-me-in-real-environments":
                 raise RuntimeError("JWT_SECRET must be set in production")
+            if len(self.jwt_secret) < 32:
+                raise RuntimeError("JWT_SECRET must be at least 32 characters (openssl rand -hex 32)")
         if self.admin_token and len(self.admin_token) < 24:
             raise RuntimeError("ADMIN_TOKEN must be at least 24 characters (openssl rand -hex 24)")
 

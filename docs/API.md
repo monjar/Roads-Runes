@@ -3,6 +3,8 @@
 Base path: `/api/v1`. All requests and responses are JSON. All IDs are UUIDs
 (string). All timestamps are ISO 8601 with timezone. All distances and
 elevations are **metres**; durations are **seconds**. Clients convert units.
+Sentences the server writes (quest titles and objectives, hints, item and title texts) are already in the
+rider's own: miles, feet and mph when `settings.units` is `IMPERIAL` (`app/core/units.py`).
 
 ## Conventions
 
@@ -28,6 +30,10 @@ HTTP status maps: 400 validation, 401 unauthenticated, 403 forbidden,
 404 not found, 409 invalid state transition / conflict, 422 semantic
 validation, 429 rate limited, 500 internal.
 
+A body over 8 MB is 413 `TOO_LARGE`. The calls that cost money or a lot of work are counted per rider
+per day (`app/core/limits.py`): planning 300, asking for new quests 30, reports 20; past that,
+429 `DAILY_LIMIT`. Sign-in is limited per address.
+
 Stable error codes used by the client:
 
 ```
@@ -43,6 +49,9 @@ ROUTE_GENERATION_FAILED
 QUEST_GENERATION_FAILED
 FEATURE_DISABLED
 RATE_LIMITED
+DAILY_LIMIT
+TOO_LARGE
+NAME_REFUSED
 OBJECT_OUT_OF_RANGE
 OBJECT_GONE
 OBJECT_NOT_CLAIMABLE
@@ -113,9 +122,13 @@ Only when `DEV_AUTH_ENABLED=true` (never in production). Body
 - `GET /users/me`
 - `PATCH /users/me` — any subset of `displayName`, `avatarUrl`, `settings`.
 - `DELETE /users/me` → 204 (0.11.1). The account and everything in it, at once and for good. Its tokens stop working.
-- `GET /users/search?q=<name>&limit=10` → `[FriendSummary]`. People by display name, for
+- `GET /users/search?q=<name>&limit=10` → `[FriendSummary]`. People by their character's name, for
   adding as friends; never the searcher, never anyone in a blocked relationship. The app
   used to ask for a user id, which nobody knows.
+- `POST /users/{id}/report` `{"reason": "NAME|HARASSMENT|CHEATING|OTHER", "note": "≤500, optional"}` → 204
+  (0.16.0). Read on `/admin`; the other rider is never told. 20 a day.
+- In everything about another rider (`PublicProfile`, `FriendSummary`, the feed, parties)
+  `displayName` is their character's name since 0.16.0. Someone who has blocked the caller is 404.
 - `GET /users/{id}` → `PublicProfile`:
 
 ```json
@@ -216,6 +229,8 @@ Roads (50); finishing an arc gives its own. New XP sources in 0.6.2: `PATHFINDER
   "trafficTolerance": 0.3, "gravelComfort": 0.6, "technicalTrailComfort": 0.2, "cyclewayPreference": 0.8
 }
 ```
+
+A new rider starts at 8 km (25 before 0.16.0), until they say how far they usually go.
 
 ---
 
@@ -1453,7 +1468,8 @@ What a ride pays:
 - `POST /friends/requests` `{"userId": "uuid"}`
 - `POST /friends/requests/{id}/accept`, `POST /friends/requests/{id}/decline`
 - `DELETE /friends/{userId}`
-- `POST /friends/{userId}/block`
+- `POST /friends/{userId}/block` → 204; `DELETE /friends/{userId}/block` → 204 takes it back (0.16.0), and only
+  one's own; `GET /friends/blocked` → `[FriendSummary]`, those the caller has blocked
 - `GET /feed` → paginated `[FeedEvent]` (`FRIEND_QUEST_COMPLETED | FRIEND_DISCOVERY | FRIEND_LEVEL_UP | FRIEND_NEW_REGION`)
 
 Parties:
@@ -1485,5 +1501,6 @@ Parties:
 
 ## Meta
 
-- `GET /health` → `{"status": "ok", "version": "..."}`
+- `GET /health` → `{"status": "ok", "version": "..."}`: the process is up.
+- `GET /ready` → the same once the database has answered too (0.16.0).
 - `GET /config` → `{"featureFlags": {...}, "h3Resolution": 9, "levels": {"max": 50, "maxClass": 50}, "environment": "development", "combat": {...}, "letterMinAgeDays": 90}`. 0.7.3 adds the flags `pledge` (on where `ENVIRONMENT=development`, off elsewhere) and `parchment_map` (off: the World tab's parchment map style), and `letterMinAgeDays`. `combat` (0.6.1) holds the fight's constants from `world_objects.json`; see `docs/COMBAT.md`. Flags added since 0.6.0: `codex` (on), `effort_combat` (off until ridden), `ink_fog` (0.7.0, off: the World tab's fog as one ink wash with a frontier chevron; the Journal's map card draws the wash regardless). 0.9.0 adds `place_lore` (off: Wikidata's line on a place). 0.9.2 adds `route_shapes` (on: Plan a ride's cards differ in shape and "to X and back" is a loop; see `docs/ROUTING.md`). An objective event may carry `note` (0.7.0): the note written for a `WRITE_NOTE` or an Ansuz `INSCRIBE_RUNE`, which the server judges by.

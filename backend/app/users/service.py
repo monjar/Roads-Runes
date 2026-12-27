@@ -6,13 +6,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.characters.models import Character
-from app.core.errors import NotFound
 from app.core.logging import get_logger
 from app.discoveries.models import Discovery, UserDiscovery
 from app.quests.models import QuestInstance
 from app.rides.models import Ride
 from app.social.schemas import FriendSummary
-from app.social.service import relationship_state
+from app.social.service import other_player, relationship_state, shown_name
 from app.users.models import User
 from app.users.schemas import (
     AdventureSummaryPublic,
@@ -50,9 +49,7 @@ async def update_user(db: AsyncSession, user: User, patch: UserUpdate) -> User:
 
 
 async def public_profile(db: AsyncSession, viewer: User, user_id: uuid.UUID) -> PublicProfile:
-    user = await db.get(User, user_id)
-    if user is None or user.deleted_at is not None:
-        raise NotFound("We couldn't find that player. They may have left the game.")
+    user = await other_player(db, viewer, user_id)
     character = await db.scalar(select(Character).where(Character.user_id == user.id))
     quests = await db.scalar(
         select(func.count(QuestInstance.id)).where(
@@ -98,7 +95,7 @@ async def public_profile(db: AsyncSession, viewer: User, user_id: uuid.UUID) -> 
     # Never expose start/end coordinates, home area or live position here.
     return PublicProfile(
         id=user.id,
-        displayName=user.display_name,
+        displayName=shown_name(character),
         avatarUrl=user.avatar_url,
         characterClass=character.character_class if character else None,
         overallLevel=character.overall_level if character else None,
@@ -112,7 +109,7 @@ async def public_profile(db: AsyncSession, viewer: User, user_id: uuid.UUID) -> 
 
 
 async def search_users(db: AsyncSession, me: User, query: str, limit: int) -> list[FriendSummary]:
-    """People by display name, nearest match first, never oneself and never
+    """People by their character's name, nearest match first, never oneself and never
     anyone who has blocked or been blocked by the searcher."""
     from app.social.service import summary
 
@@ -123,8 +120,13 @@ async def search_users(db: AsyncSession, me: User, query: str, limit: int) -> li
         (
             await db.execute(
                 select(User)
-                .where(func.lower(User.display_name).contains(needle), User.id != me.id)
-                .order_by(func.length(User.display_name), User.display_name)
+                .join(Character, Character.user_id == User.id)
+                .where(
+                    func.lower(Character.name).contains(needle, autoescape=True),
+                    User.id != me.id,
+                    User.deleted_at.is_(None),
+                )
+                .order_by(func.length(Character.name), Character.name)
                 .limit(limit * 2)
             )
         )

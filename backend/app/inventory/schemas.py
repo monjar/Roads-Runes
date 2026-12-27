@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.core.schemas import APIModel
+from app.core.units import Told
 
 Slot = Literal["BELL", "LANTERN", "BAG", "MAP_CASE", "KEEPSAKE"]
 
@@ -22,7 +23,7 @@ class GearItemOut(APIModel):
     slot: str
     rarity: str
     icon: str
-    text: str
+    text: Told
     # What selling it now would pay (more with a Tinker's Satchel worn).
     sellPrice: int
     equipped: bool
@@ -43,14 +44,14 @@ class ConsumableOut(APIModel):
     id: str
     name: str
     icon: str
-    text: str
+    text: Told
     count: int = 0
 
 
 class LevelRewardOut(APIModel):
     # SLOT, RUNE_SLOT, STALL, TITLE or CONSUMABLE.
     kind: str
-    text: str
+    text: Told
     icon: str
     consumable: str | None = None
     count: int | None = None
@@ -89,7 +90,7 @@ class CosmeticOut(APIModel):
     name: str
     # An ink's colour on the maps ("#7A8A5E").
     color: str | None = None
-    text: str | None = None
+    text: Told | None = None
     # DEFAULT (everyone has it), STALL (bought) or DEED (a deed tier reached).
     source: str
 
@@ -154,7 +155,7 @@ class ConsumableUseOut(APIModel):
     itemFound: ItemFoundOut | None = None
     # A treasure map (0.8.0): the clue, and the buried treasure it leads to (never
     # where that is).
-    clue: str | None = None
+    clue: Told | None = None
     treasureId: uuid.UUID | None = None
     inventory: InventoryOut
 
@@ -164,7 +165,7 @@ class TreasureClueOut(APIModel):
     read, which the clue's "of here" means. Never where the treasure is."""
 
     treasureId: uuid.UUID
-    clue: str
+    clue: Told
     buriedAt: datetime
     fromLatitude: float | None = None
     fromLongitude: float | None = None
@@ -181,7 +182,7 @@ class StallOfferOut(APIModel):
     rarity: str | None = None
     icon: str
     slot: str | None = None
-    text: str
+    text: Told
     price: int
     bought: bool = False
     cosmeticKind: str | None = None

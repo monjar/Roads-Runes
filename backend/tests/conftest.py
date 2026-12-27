@@ -17,7 +17,7 @@ from sqlalchemy.pool import NullPool
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("DEV_AUTH_ENABLED", "true")
 os.environ.setdefault("JOB_QUEUE", "inline")
-os.environ.setdefault("JWT_SECRET", "test-secret")
+os.environ.setdefault("JWT_SECRET", "a-secret-for-the-tests-and-nothing-else")
 os.environ.setdefault("LLM_PROVIDER", "none")
 os.environ.setdefault("POI_IMPORT_ENABLED", "false")  # tests opt in with a fake fetcher
 os.environ.setdefault("GEOCODING_ENABLED", "false")  # tests opt in with a mock transport
@@ -53,6 +53,13 @@ def no_festival_today(monkeypatch):
         return None
 
     monkeypatch.setattr(story, "_festival_now", none)
+
+
+@pytest.fixture(autouse=True)
+def no_waiting_to_try_again(monkeypatch):
+    from app.jobs import handlers
+
+    monkeypatch.setattr(handlers, "RETRY_WAITS_S", (0.0, 0.0))
 
 
 @pytest.fixture(autouse=True)
@@ -127,6 +134,13 @@ async def explorer_client(user_client: AsyncClient) -> AsyncClient:
     r = await user_client.post("/character/bikes", json={"name": "Boardman ADV 8.8", "bikeType": "GRAVEL"})
     assert r.status_code == 201, r.text
     return user_client
+
+
+async def comfortable_with(client: AsyncClient, km: float) -> None:
+    """A rider who has said how far they usually go; a new one is taken for an 8 km rider."""
+    profile = (await client.get("/character/rider-profile")).json()
+    r = await client.put("/character/rider-profile", json={**profile, "comfortableDistanceKm": km})
+    assert r.status_code == 200, r.text
 
 
 # --- Reading a rider's sentence ------------------------------------------------

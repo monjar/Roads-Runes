@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from app.characters.service import get_character
 from app.core.deps import CurrentUser, DBDep, SettingsDep, get_job_queue, get_llm, get_router_client
 from app.core.feature_flags import require_flag
+from app.core.limits import spend
 from app.core.pagination import Page, clamp_limit
 from app.core.schemas import Coordinate
 from app.quests import service, story
@@ -88,6 +89,7 @@ async def generate(
     llm: Annotated[object, Depends(get_llm)],
 ) -> Page[QuestOut]:
     character = await get_character(db, user)
+    await spend(settings, user, "quests")
     quests = await service.generate_quests(
         db,
         settings,
@@ -117,6 +119,7 @@ async def sealed(
     from app.quests import sealed as sealed_quests
 
     character = await get_character(db, user)
+    await spend(settings, user, "quests")
     quest = await sealed_quests.create(
         db,
         settings,
@@ -233,6 +236,8 @@ async def complete(
     from app.rides.processing import complete_quest_with_ride, complete_quest_without_ride
 
     quest = await service.get_quest(db, user, quest_id)
+    # Two taps are one completion: the second waits here and finds it done.
+    await db.refresh(quest, ["status"], with_for_update=True)
     ride_id = payload.rideId if payload else None
     if ride_id is not None:
         result = await complete_quest_with_ride(db, settings, user, quest, ride_id)

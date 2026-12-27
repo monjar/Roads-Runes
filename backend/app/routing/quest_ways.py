@@ -36,12 +36,13 @@ from app.core.geo import haversine_m
 from app.core.llm import LLMClient
 from app.core.logging import get_logger
 from app.core.schemas import Coordinate
+from app.core.units import told
 from app.quests.models import QuestInstance
 from app.quests.sealed import TEMPLATE_ID as SEALED
 from app.rides.models import Ride
 from app.routing import budget, shapes
 from app.routing import service as routing
-from app.routing.engine import RoutingEngine, RoutingUnavailable
+from app.routing.engine import RoutingEngine, RoutingUnavailable, ours
 from app.routing.models import Route
 from app.routing.schemas import RouteGenerateRequest
 from app.users.models import User
@@ -78,7 +79,7 @@ def _name(kind: str) -> str:
 
 def _bonus(kind: str) -> dict[str, Any] | None:
     found = config()["bonus"].get(kind)
-    return {"xp": found["xp"], "ac": found["ac"], "condition": found["condition"]} if found else None
+    return {"xp": found["xp"], "ac": found["ac"], "condition": told(found["condition"])} if found else None
 
 
 def _summary(kind: str, quest: QuestInstance) -> str:
@@ -178,7 +179,7 @@ async def _plan(
         loop=loop,
         activity=quest.activity,  # type: ignore[arg-type]
     )
-    shared_engine = settings.routing_engine == "valhalla"
+    shared_engine = not await ours(engine, quest.latitude, quest.longitude)
     try:
         with budget.background():
             results, _ = await routing.generate(

@@ -7,12 +7,13 @@ from typing import Any
 from pydantic import Field
 
 from app.core.schemas import APIModel
+from app.core.units import Told
 
 
 class KillMethodOut(APIModel):
     method: str
     params: dict[str, Any] = {}
-    hint: str
+    hint: Told
 
 
 class MonsterOut(APIModel):

@@ -32,6 +32,9 @@ around_router = APIRouter(prefix="/world", tags=["world"])
 log = get_logger(__name__)
 
 
+FIRST_LOOK_WAIT_S = 10.0
+
+
 class LureIn(APIModel):
     latitude: float
     longitude: float
@@ -55,10 +58,11 @@ async def objects(
             await lairs.ensure_offered(db, settings, character, near=(latitude, longitude))
     except Exception as exc:  # noqa: BLE001
         log.error("lair_offer_failed", error=str(exc)[:200])
-    # The places round here are fetched the first time the area is looked at (0.9.2),
-    # not only when a quest or a route is planned there; the world spawns on them on a
-    # later look (the tile is not counted as checked while they are on their way).
-    await _import_places(settings, latitude, longitude)
+    # The places round here are fetched the first time anyone looks at the area (0.9.2), and
+    # that first look waits for them: a new rider's first map used to be an empty one. If
+    # they take longer, the world spawns on them on a later look (the tile is not counted
+    # as checked while they are on their way).
+    await _import_places(settings, latitude, longitude, wait_s=FIRST_LOOK_WAIT_S)
     live = await service.ensure_spawned(
         db,
         settings,
@@ -183,9 +187,9 @@ async def claim(
     )
 
 
-async def _import_places(settings: Any, latitude: float, longitude: float) -> None:
+async def _import_places(settings: Any, latitude: float, longitude: float, *, wait_s: float = 0.0) -> None:
     try:
-        await osm_import.ensure_pois(settings, latitude, longitude, wait=False)
+        await osm_import.ensure_pois(settings, latitude, longitude, wait=wait_s > 0, wait_s=wait_s)
     except Exception as exc:  # noqa: BLE001 - a map without new places, never no map
         log.error("poi_import_start_failed", error=str(exc)[:200])
 

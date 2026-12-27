@@ -13,12 +13,14 @@ from app.admin.router import router as admin_router
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
+from app.core.limits import BodyLimitMiddleware
 from app.core.llm import build_llm
 from app.core.logging import configure_logging, get_logger
 from app.core.rate_limit import RateLimiter
 from app.discoveries import osm_import
 from app.jobs.handlers import HANDLERS
 from app.jobs.queue import InlineJobQueue, RedisJobQueue
+from app.legends import service as legends
 from app.routing.engine import SyntheticRouter, build_engine
 from app.web.router import router as web_router
 
@@ -39,12 +41,14 @@ async def build_state(app: FastAPI, settings: Settings) -> None:
     else:
         app.state.jobs = InlineJobQueue(HANDLERS)
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute, redis_client)
+    app.state.address_limiter = RateLimiter(settings.address_limit_per_minute, redis_client)
     if settings.environment == "test":
         app.state.router = SyntheticRouter()
     else:
         app.state.router = await build_engine(settings)
         if settings.is_production and app.state.router.name == "synthetic":
             raise RuntimeError("No routing engine is reachable; refusing to serve synthetic routes in production")
+        legends.use_engine(app.state.router)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -70,10 +74,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=settings.app_name,
         version=__version__,
         lifespan=lifespan,
-        docs_url="/docs" if not settings.is_production else None,
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
     )
     install_error_handlers(app)
     app.add_middleware(flag_overrides.RefreshFlagsMiddleware)
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(admin_router)
     app.include_router(web_router)

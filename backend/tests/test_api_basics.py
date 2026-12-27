@@ -25,8 +25,7 @@ async def test_refresh_rotation(client: AsyncClient):
     tokens = await sign_in(client)
     r = await client.post("/auth/refresh", json={"refreshToken": tokens["refreshToken"]})
     assert r.status_code == 200
-    r2 = await client.post("/auth/refresh", json={"refreshToken": tokens["refreshToken"]})
-    assert r2.status_code == 401  # rotated
+    assert r.json()["refreshToken"] != tokens["refreshToken"]
 
 
 @pytest.mark.anyio

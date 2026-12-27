@@ -52,6 +52,13 @@ STOP_RADIUS_M = 40.0
 _engine: RoutingEngine | None = None
 
 
+def use_engine(engine: RoutingEngine) -> None:
+    """The one the API has already: a second would not know when our router is asleep, and
+    would keep its own pace with the public one."""
+    global _engine
+    _engine = engine
+
+
 async def engine_for(settings: Any) -> RoutingEngine:
     """The routing engine a journey's processing tests reach with (it has no request
     to carry one): synthetic in tests, else built once per process."""

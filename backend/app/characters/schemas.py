@@ -8,6 +8,7 @@ from pydantic import Field
 
 from app.core.activity import Activity
 from app.core.schemas import APIModel
+from app.core.units import Told
 
 CharacterClass = Literal["EXPLORER", "WIZARD", "WARRIOR", "SCRIBE"]
 BikeType = Literal["ROAD", "GRAVEL", "MOUNTAIN", "HYBRID", "FOLDING", "OTHER"]
@@ -17,7 +18,7 @@ class AbilityOut(APIModel):
     id: str
     characterClass: str
     name: str
-    description: str
+    description: Told
     requiredClassLevel: int
     maxRank: int
     effects: list[dict[str, Any]] = []
@@ -87,7 +88,7 @@ class TitleOut(APIModel):
     slug: str
     name: str
     source: str
-    how: str
+    how: Told
     earned: bool
     earnedAt: datetime | None = None
     worn: bool = False

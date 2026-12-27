@@ -4,11 +4,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN useradd --create-home --uid 1000 app
 WORKDIR /srv/app
 
-COPY pyproject.toml ./
+# The exact versions the tests ran on, checked against their hashes (backend/README.md).
+COPY requirements.txt pyproject.toml ./
+RUN pip install --require-hashes -r requirements.txt
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
-RUN pip install --upgrade pip && pip install .
+RUN pip install --no-deps .
 
 USER app
 EXPOSE 8000

@@ -36,6 +36,8 @@ REGION_RADIUS_M = 250.0  # radius around a cell centre that counts as "entered"
 # The most a quest asks for, as a share of what the player calls comfortable: a hard
 # day, never a 55 km quest for someone who rides 25 (docs/BUGS.md, Q10).
 STRETCH = 1.5
+# Nobody's first quests are a hard day. The road then taken is up to a fifth longer.
+FIRST_QUESTS = 3
 # A climb past what the player calls comfortable counts for this much more distance.
 STEEP_EXTRA = 0.3
 # Three or four places on all sides make a ride this much longer than the furthest alone.
@@ -115,7 +117,8 @@ class GenerationContext:
     @property
     def furthest_km(self) -> float:
         """The longest outing a quest may ask for here."""
-        return max(self.requested_distance_km or 0.0, self.comfortable_distance_km * STRETCH)
+        stretch = STRETCH if len(self.completed_template_ids) >= FIRST_QUESTS else 1.0
+        return max(self.requested_distance_km or 0.0, self.comfortable_distance_km * stretch)
 
 
 @dataclass

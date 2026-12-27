@@ -73,7 +73,7 @@ GraphHopper cannot:
 
 ```bash
 make osm                                          # Greater London
-make osm REGION=europe/united-kingdom/england     # or all of England
+make osm REGION=europe/united-kingdom             # or all of it, given 11 GB (.github/workflows/router-map.yml)
 make routing
 ```
 

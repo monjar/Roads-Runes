@@ -3,7 +3,9 @@ a journey, and the year in numbers and firsts. Read from what is already kept.""
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from collections import OrderedDict
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -11,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.geo import encode_polyline
+from app.core.units import told
 from app.rides.models import Ride, RidePoint, RideRoute
 
 MAX_TRACES = 1000
@@ -49,6 +52,10 @@ def simplify(points: list[tuple[float, float]], max_points: int = MAX_POINTS) ->
     loosened until it fits; every nth point if it never does)."""
     if len(points) <= max_points:
         return list(points)
+    # Four times what is kept is plenty to choose from, and a long ride has thirty times.
+    if len(points) > 4 * max_points:
+        every = len(points) / (4 * max_points)
+        points = [points[int(i * every)] for i in range(4 * max_points)] + [points[-1]]
     epsilon = 1e-5
     for _ in range(24):
         out = _rdp(points, epsilon)
@@ -57,6 +64,25 @@ def simplify(points: list[tuple[float, float]], max_points: int = MAX_POINTS) ->
         epsilon *= 2
     step = len(points) / (max_points - 1)
     return [points[int(i * step)] for i in range(max_points - 1)] + [points[-1]]
+
+
+# Lines already drawn, by the route they are of and when it last changed. About a kilobyte each.
+_drawn: OrderedDict[tuple[uuid.UUID, datetime], str] = OrderedDict()
+_DRAWN_LIMIT = 5000
+
+
+def _lines(routes: list[tuple[uuid.UUID, datetime, list[Any] | None]]) -> dict[uuid.UUID, str]:
+    out = {}
+    for ride_id, changed, coordinates in routes:
+        line = _drawn.get((ride_id, changed))
+        if line is None:
+            coords = [(float(c[1]), float(c[0])) for c in coordinates or []]
+            line = encode_polyline(simplify(coords)) if len(coords) >= 2 else ""
+            _drawn[(ride_id, changed)] = line
+            if len(_drawn) > _DRAWN_LIMIT:
+                _drawn.popitem(last=False)
+        out[ride_id] = line
+    return out
 
 
 def _day(ride: Ride) -> date:
@@ -90,20 +116,18 @@ async def atlas(db: AsyncSession, user_id: uuid.UUID, year: int) -> dict[str, An
     for i in range(0, len(ids), 500):
         for route in (await db.execute(select(RideRoute).where(RideRoute.ride_id.in_(ids[i : i + 500])))).scalars():
             routes[route.ride_id] = route
-    traces = []
-    for ride in shown:
-        route = routes.get(ride.id)
-        coords = [(float(c[1]), float(c[0])) for c in (route.coordinates if route else None) or []]
-        if len(coords) < 2:
-            continue
-        traces.append(
-            {
-                "rideId": str(ride.id),
-                "activity": ride.activity,
-                "date": _day(ride).isoformat(),
-                "polyline": encode_polyline(simplify(coords)),
-            }
-        )
+    # Off to the side: a year of rides takes a while to draw, and others are waiting.
+    lines = await asyncio.to_thread(_lines, [(r.ride_id, r.updated_at, r.coordinates) for r in routes.values()])
+    traces = [
+        {
+            "rideId": str(ride.id),
+            "activity": ride.activity,
+            "date": _day(ride).isoformat(),
+            "polyline": lines[ride.id],
+        }
+        for ride in shown
+        if lines.get(ride.id)
+    ]
     days: dict[date, dict[str, Any]] = {}
     for ride in rides:
         entry = days.setdefault(_day(ride), {"date": _day(ride).isoformat(), "journeys": 0, "distanceMeters": 0.0})
@@ -196,7 +220,7 @@ async def atlas(db: AsyncSession, user_id: uuid.UUID, year: int) -> dict[str, An
     if rides:
         longest = max(rides, key=lambda r: float(r.distance_meters or 0))
         if longest.distance_meters:
-            first("LONGEST_JOURNEY", _day(longest), f"Longest journey: {longest.distance_meters / 1000:.1f} km.")
+            first("LONGEST_JOURNEY", _day(longest), told(f"Longest journey: {longest.distance_meters / 1000:.1f} km."))
     highest = (
         await db.execute(
             select(RidePoint.altitude_meters, Ride.started_at, Ride.local_date)
@@ -213,7 +237,7 @@ async def atlas(db: AsyncSession, user_id: uuid.UUID, year: int) -> dict[str, An
         )
     ).first()
     if highest is not None:
-        first("HIGHEST_POINT", highest.local_date or highest.started_at, f"Highest point: {round(highest[0])} m.")
+        first("HIGHEST_POINT", highest.local_date or highest.started_at, told(f"Highest point: {round(highest[0])} m."))
     from app.districts.models import Region
 
     complete = (

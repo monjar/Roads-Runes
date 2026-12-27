@@ -13,6 +13,7 @@ navigable in production.
 
 from __future__ import annotations
 
+import asyncio
 import math
 import ssl
 import time
@@ -612,6 +613,7 @@ class RegionalRouter:
         self.fallback = fallback
         self._resting_until = 0.0
         self._heard_at = time.monotonic()
+        self._asking: asyncio.Future[bool] | None = None
 
     async def healthy(self) -> bool:
         return await self.local.healthy() or await self.fallback.healthy()
@@ -642,19 +644,35 @@ class RegionalRouter:
                 log.warning("local_routing_failed_using_fallback", engine=self.local.name, error=str(exc)[:300])
         return await self.fallback.route(request)
 
+    @property
+    def up(self) -> bool:
+        """Heard from, and not found down since. `awake` finds out; this only remembers."""
+        return self.bbox is not None and time.monotonic() >= self._resting_until
+
     async def awake(self) -> bool:
         """Whether GraphHopper is there to be asked. Asking is also what wakes it."""
+        if self._asking is not None:
+            # Opening the app asks for a board, a map and a route at once. They wait for the
+            # one answer, where all but the first used to go to the public server.
+            return await asyncio.shield(self._asking)
         now = time.monotonic()
         if now < self._resting_until:
             return False
         if self.bbox is None or now - self._heard_at > self.QUIET_S:
-            # Set first, so that plans arriving together do not all go and ask.
-            self._resting_until = now + self.REST_S
-            box = await self.local.bbox()
-            if box is None:
-                return False
-            self.bbox, self._resting_until, self._heard_at = box, 0.0, time.monotonic()
-            log.info("local_routing_found", engine=self.local.name, bbox=box)
+            self._asking = asyncio.ensure_future(self._ask())
+            try:
+                return await asyncio.shield(self._asking)
+            finally:
+                self._asking = None
+        return True
+
+    async def _ask(self) -> bool:
+        self._resting_until = time.monotonic() + self.REST_S
+        box = await self.local.bbox()
+        if box is None:
+            return False
+        self.bbox, self._resting_until, self._heard_at = box, 0.0, time.monotonic()
+        log.info("local_routing_found", engine=self.local.name, bbox=box)
         return True
 
     async def details(self, route: EngineRoute, request: EngineRequest) -> EngineRoute:
@@ -662,13 +680,23 @@ class RegionalRouter:
         return await engine.details(route, request)
 
 
+async def ours(engine: RoutingEngine, latitude: float, longitude: float) -> bool:
+    """Whether a ride from here is drawn on a router of our own, now: nobody else waits for
+    it, so it may be asked more and in more detail. Asking also wakes it."""
+    if isinstance(engine, RegionalRouter):
+        here = (latitude, longitude)
+        return await engine.awake() and engine.covers(EngineRequest([here, here], "bike"))
+    return engine.name in ("graphhopper", "synthetic")
+
+
 async def build_engine(settings: Settings) -> RoutingEngine:
     """The engine for ROUTING_ENGINE (routing/README.md).
 
-    auto: GraphHopper inside its graph and Valhalla elsewhere; Valhalla alone
-    when GraphHopper is down; the synthetic router only when neither answers
-    (development; production refuses to start on it). valhalla: Valhalla, whether
-    or not it answered at boot.
+    auto: GraphHopper inside its graph and Valhalla elsewhere, and Valhalla alone while
+    GraphHopper is down. valhalla: Valhalla. Neither has to answer at boot: a machine that
+    starts in a bad minute finds them later, and never swaps itself onto made-up straight
+    lines. The synthetic router has to be asked for, or a GraphHopper asked for alone be down
+    (production refuses to start on it).
     """
     from app.routing.valhalla import ValhallaClient  # valhalla.py imports this module
 
@@ -685,12 +713,8 @@ async def build_engine(settings: Settings) -> RoutingEngine:
     if mode == "graphhopper" and await gh.healthy():
         return gh
     if mode == "auto":
-        bbox = await gh.bbox()
-        if bbox or await valhalla.healthy():
-            return RegionalRouter(gh, bbox, valhalla)
+        return RegionalRouter(gh, await gh.bbox(), valhalla)
     if mode == "valhalla":
-        # Asked for by name: one slow /status at boot must not swap a machine onto
-        # made-up straight lines for as long as it lives. Requests retry on their own.
         if not await valhalla.healthy():
             log.warning("valhalla_unhealthy_at_boot", valhalla=settings.valhalla_url)
         return valhalla

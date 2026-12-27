@@ -50,7 +50,7 @@ The app does not run on iPad, so there is no iPad slot to fill. The folder is no
 Tell the Pathfinder what you fancy, like "a 20 km loop with two nice cafes", and ride it. Then argue with it until the route is exactly how you want it.
 ```
 
-**Description** (2,066 / 4,000)
+**Description** (2,049 / 4,000)
 
 ```
 Roads & Runes turns the streets and lanes around you into a fantasy map. Ride, run or walk through the real world to explore new ground, finish quests, open chests and defeat creatures.
@@ -77,7 +77,7 @@ PRIVATE BY DEFAULT
 Your journeys are yours alone unless you choose to share one, and even then nobody sees the route. No ads, no tracking, nothing sold. You can delete your account and everything in it from Settings.
 
 GOOD TO KNOW
-Roads & Runes needs an internet connection to plan rides and find quests. Quests and routes depend on what is mapped where you live; detailed cycling routes are at their best in England for now.
+Roads & Runes needs an internet connection to plan rides and find quests. Quests and routes depend on what is mapped where you live, and are at their best in the United Kingdom.
 
 Continued use of GPS running in the background can dramatically decrease battery life. Check that a route is safe and open to you, follow the rules of the road, and look at the screen only when you have stopped.
 ```
@@ -196,7 +196,7 @@ Not ticked, and why: photographs stay on the phone; usage events are written onl
 | Section | What to do |
 |---|---|
 | Price Schedule | **Free** (set) |
-| App Availability | **United Kingdom only** at first (set). Our own router covers England; elsewhere rides are planned by a public server that can be slow |
+| App Availability | **United Kingdom only** at first (set). Our own router covers all of it; elsewhere rides are planned by a public server that can be slow |
 | Pre-orders | Leave off |
 
 **EU trader question:** only matters if you sell in the EU. App Store Connect home → **Business** → **Compliance** → Digital Services Act. A trader's address, phone and email are shown on the EU store page.

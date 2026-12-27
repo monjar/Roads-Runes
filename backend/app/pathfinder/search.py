@@ -211,7 +211,7 @@ class Roads:
         self.around = [(*a.around.point, a.radiusMeters or 900.0) for a in state.avoid if a.around]
         probe = EngineRequest([here, here], "bike", activity=rider.activity)
         self.ours = engine.name in ("graphhopper", "synthetic") or (
-            isinstance(engine, RegionalRouter) and engine.bbox is not None and engine.covers(probe)
+            isinstance(engine, RegionalRouter) and engine.up and engine.covers(probe)
         )
         self.cap = 72 if self.ours else budget.PLAN_CALLS
         self.asked = 0

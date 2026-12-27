@@ -770,19 +770,16 @@ async def process_ride(db: AsyncSession, settings: Settings, ride_id: uuid.UUID)
                 )
         coins["walletBalance"] = await economy.balance(db, ride.user_id)
 
+    news: list[tuple[str, dict[str, Any]]] = []
     if quest_completed and quest is not None:
-        await publish(
-            db,
-            ride.user_id,
-            "FRIEND_QUEST_COMPLETED",
-            {"questTitle": quest.title, "difficulty": quest.difficulty},
-        )
-    for lu in reward.get("levelUps", []):
-        await publish(db, ride.user_id, "FRIEND_LEVEL_UP", lu)
-    for d in discoveries[:3]:
-        await publish(db, ride.user_id, "FRIEND_DISCOVERY", {"name": d.name, "category": d.category})
+        news.append(("FRIEND_QUEST_COMPLETED", {"questTitle": quest.title, "difficulty": quest.difficulty}))
+    news += [("FRIEND_LEVEL_UP", lu) for lu in reward.get("levelUps", [])]
+    news += [("FRIEND_DISCOVERY", {"name": d.name, "category": d.category}) for d in discoveries[:3]]
     if len(exploration.new_cells) >= 10:
-        await publish(db, ride.user_id, "FRIEND_NEW_REGION", {"newCells": len(exploration.new_cells)})
+        news.append(("FRIEND_NEW_REGION", {"newCells": len(exploration.new_cells)}))
+    if ride.visibility != "PRIVATE":  # a private journey is nobody else's news, places least of all
+        for event, payload in news:
+            await publish(db, ride.user_id, event, payload, visibility=ride.visibility, ride_id=ride.id)
 
     summary = {
         "questTitle": quest.title if quest else None,
@@ -1338,6 +1335,16 @@ def merge_arc(reward: dict[str, Any], arc: dict[str, Any] | None) -> tuple[dict[
     return reward, int(paid.get("ac") or 0)
 
 
+def _refuse_unchecked(quest: QuestInstance) -> None:
+    """The phone's word for an objective is kept (`provisional`) until a journey's track
+    bears it out. A quest is not paid for on the word alone, whichever journey is named."""
+    if not all_required_complete(quest) or any(o.provisional for o in quest.objectives if o.required):
+        raise InvalidTransition(
+            "Some objectives haven't been checked yet. Wait until your journey has been counted.",
+            code="QUEST_OBJECTIVES_INCOMPLETE",
+        )
+
+
 async def complete_quest_with_ride(
     db: AsyncSession, settings: Settings, user: User, quest: QuestInstance, ride_id: uuid.UUID
 ) -> dict[str, Any]:
@@ -1360,6 +1367,7 @@ async def complete_quest_with_ride(
             code="QUEST_OBJECTIVES_INCOMPLETE",
             details={"pending": [str(o.id) for o in quest.objectives if o.required and o.status != "COMPLETED"]},
         )
+    _refuse_unchecked(quest)
     quest.status = "COMPLETED"
     quest.completed_at = utcnow()
     quest.ride_id = ride.id
@@ -1389,11 +1397,7 @@ async def complete_quest_without_ride(
 ) -> dict[str, Any]:
     """Allowed only when every required objective was validated by a processed ride."""
     assert_transition(quest.status, "COMPLETED")
-    if not all_required_complete(quest) or any(o.provisional for o in quest.objectives if o.required):
-        raise InvalidTransition(
-            "Some objectives haven't been checked yet. Wait until your journey has been counted.",
-            code="QUEST_OBJECTIVES_INCOMPLETE",
-        )
+    _refuse_unchecked(quest)
     quest.status = "COMPLETED"
     quest.completed_at = utcnow()
     character = await db.scalar(select(Character).where(Character.user_id == user.id))

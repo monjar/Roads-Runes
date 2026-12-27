@@ -73,6 +73,7 @@ POINT_KEYS = PLACE_KEYS | {
 FILLER = {"the", "a", "an", "of", "at", "in", "on", "to", "st", "saint"}
 
 _cache: dict[str, tuple[float, Area | None]] = {}
+CACHE_LIMIT = 5000  # the oldest go first
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,8 @@ async def resolve(
             if area is not None:
                 break
     _cache[key] = (time.time(), area)
+    while len(_cache) > CACHE_LIMIT:
+        del _cache[next(iter(_cache))]
     return area
 
 
