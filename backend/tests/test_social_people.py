@@ -11,7 +11,9 @@ from tests.conftest import sign_in
 async def another(app, subject: str, name: str) -> AsyncClient:
     """A second signed-in person. `client` and `explorer_client` are one object."""
     other = AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1")
-    await sign_in(other, subject=subject, name=name)
+    await sign_in(other, subject=subject, name="Someone Real")
+    # Riders are found by their character's name; the person's own is nobody's business.
+    await other.post("/character", json={"name": name, "characterClass": "EXPLORER"})
     return other
 
 
@@ -64,4 +66,4 @@ async def test_someone_blocked_sees_none_of_the_journeys(app, explorer_client):
     tamsin = (await client.get("/users/me")).json()["id"]
     assert len((await client.get(f"/users/{explorer}")).json()["recentAdventures"]) == 1
     assert (await explorer_client.post(f"/friends/{tamsin}/block")).status_code == 204
-    assert (await client.get(f"/users/{explorer}")).json()["recentAdventures"] == []
+    assert (await client.get(f"/users/{explorer}")).status_code == 404

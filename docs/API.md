@@ -28,6 +28,10 @@ HTTP status maps: 400 validation, 401 unauthenticated, 403 forbidden,
 404 not found, 409 invalid state transition / conflict, 422 semantic
 validation, 429 rate limited, 500 internal.
 
+A body over 8 MB is 413 `TOO_LARGE`. The calls that cost money or a lot of work are counted per rider
+per day (`app/core/limits.py`): planning 300, asking for new quests 30, reports 20; past that,
+429 `DAILY_LIMIT`. Sign-in is limited per address.
+
 Stable error codes used by the client:
 
 ```
@@ -43,6 +47,9 @@ ROUTE_GENERATION_FAILED
 QUEST_GENERATION_FAILED
 FEATURE_DISABLED
 RATE_LIMITED
+DAILY_LIMIT
+TOO_LARGE
+NAME_REFUSED
 OBJECT_OUT_OF_RANGE
 OBJECT_GONE
 OBJECT_NOT_CLAIMABLE
@@ -113,9 +120,13 @@ Only when `DEV_AUTH_ENABLED=true` (never in production). Body
 - `GET /users/me`
 - `PATCH /users/me` — any subset of `displayName`, `avatarUrl`, `settings`.
 - `DELETE /users/me` → 204 (0.11.1). The account and everything in it, at once and for good. Its tokens stop working.
-- `GET /users/search?q=<name>&limit=10` → `[FriendSummary]`. People by display name, for
+- `GET /users/search?q=<name>&limit=10` → `[FriendSummary]`. People by their character's name, for
   adding as friends; never the searcher, never anyone in a blocked relationship. The app
   used to ask for a user id, which nobody knows.
+- `POST /users/{id}/report` `{"reason": "NAME|HARASSMENT|CHEATING|OTHER", "note": "≤500, optional"}` → 204
+  (0.16.0). Read on `/admin`; the other rider is never told. 20 a day.
+- In everything about another rider (`PublicProfile`, `FriendSummary`, the feed, parties)
+  `displayName` is their character's name since 0.16.0. Someone who has blocked the caller is 404.
 - `GET /users/{id}` → `PublicProfile`:
 
 ```json
@@ -1453,7 +1464,8 @@ What a ride pays:
 - `POST /friends/requests` `{"userId": "uuid"}`
 - `POST /friends/requests/{id}/accept`, `POST /friends/requests/{id}/decline`
 - `DELETE /friends/{userId}`
-- `POST /friends/{userId}/block`
+- `POST /friends/{userId}/block` → 204; `DELETE /friends/{userId}/block` → 204 takes it back (0.16.0), and only
+  one's own; `GET /friends/blocked` → `[FriendSummary]`, those the caller has blocked
 - `GET /feed` → paginated `[FeedEvent]` (`FRIEND_QUEST_COMPLETED | FRIEND_DISCOVERY | FRIEND_LEVEL_UP | FRIEND_NEW_REGION`)
 
 Parties:

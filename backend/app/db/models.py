@@ -36,8 +36,8 @@ from app.quests.models import (  # noqa: F401
 )
 from app.rides.models import Ride, RidePoint, RideRoute  # noqa: F401
 from app.routing.models import Route  # noqa: F401
-from app.social.models import FeedEvent, Friendship, Party, PartyMember  # noqa: F401
-from app.users.models import User  # noqa: F401
+from app.social.models import FeedEvent, Friendship, Party, PartyMember, PlayerReport  # noqa: F401
+from app.users.models import DailyUsage, User  # noqa: F401
 from app.world_objects.models import WorldObject  # noqa: F401
 
 __all__ = ["Base"]

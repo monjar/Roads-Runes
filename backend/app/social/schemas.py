@@ -4,6 +4,8 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
+from pydantic import Field
+
 from app.core.schemas import APIModel
 
 Friendship = Literal["NONE", "REQUEST_SENT", "REQUEST_RECEIVED", "FRIENDS", "BLOCKED"]
@@ -18,6 +20,11 @@ class FriendSummary(APIModel):
     overallLevel: int | None = None
     title: str | None = None
     since: datetime | None = None
+
+
+class ReportIn(APIModel):
+    reason: Literal["NAME", "HARASSMENT", "CHEATING", "OTHER"]
+    note: str | None = Field(default=None, max_length=500)
 
 
 class FriendRequestOut(APIModel):

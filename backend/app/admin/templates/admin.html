@@ -251,6 +251,18 @@ code { font-size: 12px; }
   </div>
 </div>
 
+<h2 id="reports">Reports from players</h2>
+<div class="card scroll">
+  {% if reports %}
+  <table>
+    <thead><tr><th>When (UTC)</th><th>Name then</th><th>Reason</th><th>What they said</th><th class="num">Reports in all</th><th>Player</th></tr></thead>
+    <tbody>
+      {% for r in reports %}<tr><td>{{ r.when }}</td><td>{{ r.name }}</td><td>{{ r.reason|capitalize }}</td><td>{{ r.note or "–" }}</td><td class="num">{{ r.total }}</td><td><code>{{ r.player }}</code></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<span class="muted">None.</span>{% endif %}
+</div>
+
 <h2 id="flags">Feature flags</h2>
 <p class="muted small">The code's default, then <code>FEATURE_FLAGS</code>{% if feature_flags_env %} (<code>{{ feature_flags_env }}</code>){% endif %}, then an override saved here. An override reaches this process at once and every other within {{ refresh_seconds }} s; the app reads flags from <code>/api/v1/config</code> when it starts. Clear an override to fall back.</p>
 <div class="card">

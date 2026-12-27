@@ -24,6 +24,7 @@ from app.exploration.models import UserExplorationCell
 from app.integrations.models import StravaConnection
 from app.quests.models import QuestInstance
 from app.rides.models import Ride
+from app.social.models import PlayerReport
 from app.users.models import User
 from app.world_objects.models import WorldObject
 
@@ -223,3 +224,30 @@ async def collect(db: AsyncSession, days: int, now: datetime | None = None) -> d
         ],
         "daily": daily,
     }
+
+
+async def reports(db: AsyncSession, limit: int = 50) -> list[dict]:
+    """The latest reports, and how many different riders have reported the same player."""
+    rows = (
+        (await db.execute(select(PlayerReport).order_by(PlayerReport.created_at.desc()).limit(limit))).scalars().all()
+    )
+    totals = dict(
+        (
+            await db.execute(
+                select(PlayerReport.reported_id, func.count(func.distinct(PlayerReport.reporter_id)))
+                .where(PlayerReport.reported_id.in_({r.reported_id for r in rows}))
+                .group_by(PlayerReport.reported_id)
+            )
+        ).all()
+    )
+    return [
+        {
+            "when": f"{r.created_at:%Y-%m-%d %H:%M}",
+            "name": r.reported_name,
+            "reason": r.reason,
+            "note": r.note,
+            "total": totals.get(r.reported_id, 1),
+            "player": str(r.reported_id),
+        }
+        for r in rows
+    ]

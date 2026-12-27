@@ -770,19 +770,16 @@ async def process_ride(db: AsyncSession, settings: Settings, ride_id: uuid.UUID)
                 )
         coins["walletBalance"] = await economy.balance(db, ride.user_id)
 
+    news: list[tuple[str, dict[str, Any]]] = []
     if quest_completed and quest is not None:
-        await publish(
-            db,
-            ride.user_id,
-            "FRIEND_QUEST_COMPLETED",
-            {"questTitle": quest.title, "difficulty": quest.difficulty},
-        )
-    for lu in reward.get("levelUps", []):
-        await publish(db, ride.user_id, "FRIEND_LEVEL_UP", lu)
-    for d in discoveries[:3]:
-        await publish(db, ride.user_id, "FRIEND_DISCOVERY", {"name": d.name, "category": d.category})
+        news.append(("FRIEND_QUEST_COMPLETED", {"questTitle": quest.title, "difficulty": quest.difficulty}))
+    news += [("FRIEND_LEVEL_UP", lu) for lu in reward.get("levelUps", [])]
+    news += [("FRIEND_DISCOVERY", {"name": d.name, "category": d.category}) for d in discoveries[:3]]
     if len(exploration.new_cells) >= 10:
-        await publish(db, ride.user_id, "FRIEND_NEW_REGION", {"newCells": len(exploration.new_cells)})
+        news.append(("FRIEND_NEW_REGION", {"newCells": len(exploration.new_cells)}))
+    if ride.visibility != "PRIVATE":  # a private journey is nobody else's news, places least of all
+        for event, payload in news:
+            await publish(db, ride.user_id, event, payload, visibility=ride.visibility, ride_id=ride.id)
 
     summary = {
         "questTitle": quest.title if quest else None,

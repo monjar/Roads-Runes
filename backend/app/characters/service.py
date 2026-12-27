@@ -23,6 +23,7 @@ from app.characters.schemas import (
     TitleOut,
 )
 from app.characters.sheet import build_sheet
+from app.core import names
 from app.core.activity import normalise
 from app.core.config import Settings
 from app.core.errors import Conflict, FeatureDisabled, NotFound
@@ -250,7 +251,7 @@ async def create_character(db: AsyncSession, settings: Settings, user: User, pay
         raise FeatureDisabled(not_open_yet(payload.characterClass))
     character = Character(
         user_id=user.id,
-        name=payload.name.strip(),
+        name=names.clean(payload.name),
         character_class=payload.characterClass,
     )
     db.add(character)

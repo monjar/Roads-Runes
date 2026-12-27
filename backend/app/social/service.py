@@ -4,16 +4,17 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.characters.models import Character
 from app.core.config import Settings
 from app.core.errors import Conflict, Forbidden, NotFound
 from app.core.feature_flags import require_flag
+from app.core.logging import get_logger
 from app.core.security import utcnow
 from app.quests.models import QuestInstance, QuestObjective
-from app.social.models import FeedEvent, Friendship, Party, PartyMember
+from app.social.models import FeedEvent, Friendship, Party, PartyMember, PlayerReport
 from app.social.schemas import (
     FeedEventOut,
     FriendRequestOut,
@@ -23,6 +24,33 @@ from app.social.schemas import (
     PartyOut,
 )
 from app.users.models import User
+
+log = get_logger(__name__)
+
+NO_PLAYER = "We couldn't find that player. They may have left the game."
+
+
+def shown_name(character: Character | None) -> str:
+    """What other riders call someone: the character's name, never the person's."""
+    return character.name if character else "A new rider"
+
+
+async def is_blocked_by(db: AsyncSession, me: uuid.UUID, other: uuid.UUID) -> bool:
+    """Has `other` blocked me? To me they are then simply not there."""
+    row = await db.scalar(
+        select(Friendship.id).where(
+            Friendship.requester_id == other, Friendship.addressee_id == me, Friendship.status == "BLOCKED"
+        )
+    )
+    return row is not None
+
+
+async def other_player(db: AsyncSession, me: User, other_id: uuid.UUID) -> User:
+    """Someone else in the game, or 404: gone, or has blocked me, told no differently."""
+    other = await db.get(User, other_id)
+    if other is None or other.deleted_at is not None or await is_blocked_by(db, me.id, other_id):
+        raise NotFound(NO_PLAYER)
+    return other
 
 
 async def relationship_state(db: AsyncSession, me: uuid.UUID, other: uuid.UUID) -> str:
@@ -78,7 +106,7 @@ async def summary(db: AsyncSession, user: User, since: datetime | None = None) -
     character = await db.scalar(select(Character).where(Character.user_id == user.id))
     return FriendSummary(
         id=user.id,
-        displayName=user.display_name,
+        displayName=shown_name(character),
         avatarUrl=user.avatar_url,
         characterClass=character.character_class if character else None,
         overallLevel=character.overall_level if character else None,
@@ -138,9 +166,7 @@ async def list_requests(db: AsyncSession, me: User) -> FriendRequests:
 async def send_request(db: AsyncSession, me: User, other_id: uuid.UUID) -> Friendship:
     if other_id == me.id:
         raise Conflict("You can't add yourself as a friend. Pick someone else.")
-    other = await db.get(User, other_id)
-    if other is None or other.deleted_at is not None:
-        raise NotFound("We couldn't find that player. They may have left the game.")
+    await other_player(db, me, other_id)
     state = await relationship_state(db, me.id, other_id)
     if state == "BLOCKED":
         raise Forbidden("You can't send this player a friend request.")
@@ -210,6 +236,10 @@ async def remove_friend(db: AsyncSession, me: User, other_id: uuid.UUID) -> None
 
 
 async def block(db: AsyncSession, me: User, other_id: uuid.UUID) -> None:
+    if other_id == me.id:
+        raise Conflict("You can't block yourself.")
+    if await db.get(User, other_id) is None:
+        raise NotFound(NO_PLAYER)
     await remove_friend(db, me, other_id)
     existing = await db.scalar(
         select(Friendship).where(Friendship.requester_id == me.id, Friendship.addressee_id == other_id)
@@ -221,6 +251,48 @@ async def block(db: AsyncSession, me: User, other_id: uuid.UUID) -> None:
     await db.flush()
 
 
+async def unblock(db: AsyncSession, me: User, other_id: uuid.UUID) -> None:
+    """Takes back my own block, and only mine. They come back as a stranger, not a friend."""
+    await db.execute(
+        delete(Friendship).where(
+            Friendship.requester_id == me.id, Friendship.addressee_id == other_id, Friendship.status == "BLOCKED"
+        )
+    )
+
+
+async def list_blocked(db: AsyncSession, me: User) -> list[FriendSummary]:
+    rows = (
+        await db.execute(
+            select(User)
+            .join(Friendship, Friendship.addressee_id == User.id)
+            .where(Friendship.requester_id == me.id, Friendship.status == "BLOCKED")
+            .order_by(Friendship.updated_at.desc())
+        )
+    ).scalars()
+    return [await summary(db, other) for other in rows]
+
+
+async def report(db: AsyncSession, me: User, other_id: uuid.UUID, reason: str, note: str | None) -> None:
+    """Kept for /admin. Works on someone who has since blocked the one reporting them."""
+    if other_id == me.id:
+        raise Conflict("You can't report yourself.")
+    other = await db.get(User, other_id)
+    if other is None:
+        raise NotFound(NO_PLAYER)
+    character = await db.scalar(select(Character).where(Character.user_id == other_id))
+    db.add(
+        PlayerReport(
+            reporter_id=me.id,
+            reported_id=other_id,
+            reason=reason,
+            note=(note or "").strip() or None,
+            reported_name=shown_name(character),
+        )
+    )
+    await db.flush()
+    log.warning("player_reported", reason=reason)
+
+
 # Feed -----------------------------------------------------------------------
 
 
@@ -230,8 +302,14 @@ async def publish(
     event_type: str,
     payload: dict[str, Any],
     visibility: str = "FRIENDS",
+    ride_id: uuid.UUID | None = None,
 ) -> None:
-    db.add(FeedEvent(user_id=user_id, event_type=event_type, visibility=visibility, payload=payload))
+    db.add(FeedEvent(user_id=user_id, event_type=event_type, visibility=visibility, payload=payload, ride_id=ride_id))
+
+
+async def unpublish(db: AsyncSession, ride_id: uuid.UUID) -> None:
+    """Takes a journey's news back: it was made private, or deleted."""
+    await db.execute(delete(FeedEvent).where(FeedEvent.ride_id == ride_id))
 
 
 async def feed(db: AsyncSession, me: User, limit: int) -> list[FeedEventOut]:

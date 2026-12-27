@@ -32,6 +32,11 @@ async def requests(user: CurrentUser, db: DBDep) -> FriendRequests:
     return await service.list_requests(db, user)
 
 
+@friends_router.get("/blocked", response_model=list[FriendSummary])
+async def blocked(user: CurrentUser, db: DBDep) -> list[FriendSummary]:
+    return await service.list_blocked(db, user)
+
+
 @friends_router.post("/requests", status_code=status.HTTP_201_CREATED)
 async def send_request(payload: FriendRequestCreate, user: CurrentUser, db: DBDep) -> dict:
     row = await service.send_request(db, user, payload.userId)
@@ -58,6 +63,11 @@ async def remove(user_id: uuid.UUID, user: CurrentUser, db: DBDep) -> None:
 @friends_router.post("/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
 async def block(user_id: uuid.UUID, user: CurrentUser, db: DBDep) -> None:
     await service.block(db, user, user_id)
+
+
+@friends_router.delete("/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
+async def unblock(user_id: uuid.UUID, user: CurrentUser, db: DBDep) -> None:
+    await service.unblock(db, user, user_id)
 
 
 @feed_router.get("", response_model=Page[FeedEventOut])

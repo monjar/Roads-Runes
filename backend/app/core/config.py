@@ -167,6 +167,17 @@ class Settings(BaseSettings):
     support_email: str = ""
     job_queue: Literal["inline", "redis"] = "inline"
     rate_limit_per_minute: int = 240
+    # Sign-in and refresh, counted by address: many phones share one on a mobile network.
+    address_limit_per_minute: int = 60
+    # A 20,000-point ride finished without signal is about 5 MB (core/limits.py).
+    max_body_bytes: int = 8_000_000
+    # What one rider may ask for in a day of the things that cost money or a lot of work.
+    # Far above a keen day's planning; there to stop a script.
+    daily_pathfinder_limit: int = 300
+    daily_quests_limit: int = 30
+    daily_report_limit: int = 20
+    # After this many new quests in a day, the rest are told without the model.
+    daily_told_quests: int = 60
     # A letter is shown again only on a journey this many days after it was written
     # (0.7.3, between/letters.py): "a season or more later".
     letter_min_age_days: int = 90
