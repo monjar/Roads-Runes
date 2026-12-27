@@ -123,6 +123,9 @@ struct FriendsView: View {
                 }
                 .tint(Theme.Colors.sageDeep)
                 .card()
+                NavigationLink { BlockedPeopleView() } label: { InfoRow(title: "Blocked people", chevron: true) }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("friends.blocked")
             } else {
                 ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
@@ -283,6 +286,10 @@ struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     let userId: UUID
     @State private var profile: PublicProfile?
+    @State private var loadingFailed = false
+    /// They are gone, or have blocked this player: the server says the same for both.
+    @State private var isGone = false
+    @State private var reporting = false
     @State private var busy = false
     @State private var error: String?
     @State private var confirmingBlock = false
@@ -304,22 +311,29 @@ struct ProfileView: View {
                     .rowGroup()
                 }
                 if let error { ErrorLine(text: error) }
-                if profile.friendship != .blocked {
-                    HStack(spacing: 28) {
-                        Button("Block") { confirmingBlock = true }.accessibilityIdentifier("profile.block")
-                        Link("Report", destination: Config.supportURL).accessibilityIdentifier("profile.report")
+                HStack(spacing: 28) {
+                    if profile.friendship != .blocked {
+                        Button { confirmingBlock = true } label: { Text("Block").frame(minWidth: 44, minHeight: 44) }
+                            .accessibilityIdentifier("profile.block")
                     }
-                    .font(Theme.Typography.text(14, .semibold))
-                    .foregroundStyle(Theme.Colors.muted)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    Button { reporting = true } label: { Text("Report").frame(minWidth: 44, minHeight: 44) }
+                        .accessibilityIdentifier("profile.report")
                 }
+                .font(Theme.Typography.text(14, .semibold))
+                .foregroundStyle(Theme.Colors.muted)
+                .frame(maxWidth: .infinity)
+            } else if isGone {
+                Text("This player can't be found.").font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
+            } else if loadingFailed {
+                LoadFailed(what: "This page didn't load.") { await load() }
             } else {
                 ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)
             }
         } actions: {
             if let profile { actionButton(profile) }
         }
-        .task { profile = try? await container.api.profile(userId: userId) }
+        .task { await load() }
+        .sheet(isPresented: $reporting) { ReportSheet(userId: userId, name: profile?.displayName ?? "this player") }
         .sheet(isPresented: $showInvite) { PartyInviteSheet(userId: userId) }
         .confirmationDialog("Block \(profile?.displayName ?? "this player")?", isPresented: $confirmingBlock, titleVisibility: .visible) {
             Button("Block", role: .destructive) {
@@ -349,6 +363,15 @@ struct ProfileView: View {
         }
     }
 
+    private func load() async {
+        loadingFailed = false
+        do { profile = try await container.api.profile(userId: userId) } catch {
+            isGone = (error as? APIError)?.isNotFound == true
+            if isGone { profile = nil }
+            loadingFailed = profile == nil
+        }
+    }
+
     /// Wizard. “Stone Reader”
     private func line(_ profile: PublicProfile) -> String {
         let name = profile.characterClass.map(ClassStyle.name) ?? "Adventurer"
@@ -374,7 +397,7 @@ struct ProfileView: View {
             Button(busy ? "Sending…" : "Send a friend request") {
                 busy = true
                 Task {
-                    do { _ = try await container.api.sendFriendRequest(userId: userId); self.profile = try? await container.api.profile(userId: userId) } catch { self.error = error.localizedDescription }
+                    do { _ = try await container.api.sendFriendRequest(userId: userId); await load() } catch { self.error = error.localizedDescription }
                     busy = false
                 }
             }
@@ -383,13 +406,31 @@ struct ProfileView: View {
         case .requestReceived:
             Button("Accept friend request") {
                 Task {
-                    if let request = (try? await container.api.friendRequests())?.incoming.first(where: { $0.user.id == userId }) {
-                        _ = try? await container.api.acceptFriendRequest(id: request.id)
-                        self.profile = try? await container.api.profile(userId: userId)
-                    }
+                    error = nil
+                    do {
+                        if let request = try await container.api.friendRequests().incoming.first(where: { $0.user.id == userId }) {
+                            _ = try await container.api.acceptFriendRequest(id: request.id)
+                        }
+                    } catch { self.error = error.localizedDescription }
+                    await load()
                 }
             }
             .buttonStyle(.primary)
+        case .blocked:
+            Button(busy ? "Unblocking…" : "Unblock") {
+                busy = true
+                error = nil
+                Task {
+                    do {
+                        try await container.api.unblockUser(userId: userId)
+                        await load()
+                    } catch { self.error = error.localizedDescription }
+                    busy = false
+                }
+            }
+            .buttonStyle(.secondaryWide)
+            .disabled(busy)
+            .accessibilityIdentifier("profile.unblock")
         default:
             EmptyView()
         }

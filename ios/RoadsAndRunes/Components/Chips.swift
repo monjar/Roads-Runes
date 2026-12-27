@@ -84,6 +84,8 @@ struct SegmentedPill<Option: Hashable>: View {
                 }
             }
         }
+        // Five names share one line: they grow as far as they fit.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(skin == .lanternlight ? 0 : skin == .clear ? 3 : 5)
         .background {
             switch skin {
@@ -143,5 +145,31 @@ struct ErrorLine: View {
 
     var body: some View {
         Text(text).font(Theme.Typography.caption).foregroundStyle(Theme.Colors.terracottaDeep)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A page, or part of one, that could not be fetched: what happened, and the way to ask again.
+struct LoadFailed: View {
+    let what: String
+    let retry: () async -> Void
+    @State private var trying = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("\(what) Check your signal, then try again.")
+                .font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(trying ? "Trying…" : "Try again") {
+                trying = true
+                Task { await retry(); trying = false }
+            }
+            .buttonStyle(.surfacePill)
+            .disabled(trying)
+            .accessibilityIdentifier("load.retry")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
     }
 }
