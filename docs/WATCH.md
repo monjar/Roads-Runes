@@ -64,6 +64,9 @@ Watch ──► iPhone: pause / resume / end commands, heart-rate samples, and
          a kind it does not know, and the Watch's "Couldn't plan" follows
        – The Controls page no longer says "Auto-pauses when you stop" (it never
          did): it says "Pause here when you stop"
+   • 0.15.0: `look`, the name of the look the phone wears, as a plain word in
+       the application context, and sent alone when it changes. Never with a
+       queued message, which could put an old look back (`docs/SKINS.md`)
 ```
 
 Every tap the Watch gives is named in Core (`WristTap`). Turns own `click`,

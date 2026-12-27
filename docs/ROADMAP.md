@@ -719,7 +719,12 @@ More of the same trial. No migration, and no change to the server but its versio
 - **Tabletop's World map is a board of thick hex tiles.** Explored ground stands tall with the map on top and wooden sides; the rest is lower and blue. It turns and zooms with the map, and two fingers tilt it (`docs/SKINS.md`).
 - **The route is in the look's own colour.** Outside Today it was drawn in Today's terracotta.
 
-**Nothing on the Watch**, nor in the widgets, as in 0.14.0.
+**On the Watch**, added in a second build:
+
+- **It wears the look picked on the phone**, on black: its colours, route, buttons and marks.
+- **A raised wrist shows the ride.** The phone opens the Watch app when a journey starts (`docs/WATCH.md`).
+
+The widgets keep Today's look, as in 0.14.0.
 
 **It worked if** testers agree on one of the four.
 

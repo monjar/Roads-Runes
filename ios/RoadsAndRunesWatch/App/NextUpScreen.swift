@@ -113,13 +113,13 @@ struct NextUpScreen: View {
     private func section(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(WatchTheme.sageLight)
+            .foregroundStyle(WatchTheme.heading)
             .padding(.top, 4)
     }
 
     private func row(mark: Mark, title: String, detail: String?, size: CGFloat = 24) -> some View {
         HStack(spacing: 8) {
-            MarkView(mark, palette: .watch)
+            MarkView(mark, palette: WatchTheme.marks)
                 .frame(width: size, height: size)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
@@ -157,7 +157,7 @@ struct PlanningScreen: View {
                 ProgressView()
                 Text("Planning…")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(WatchTheme.cream)
+                    .foregroundStyle(WatchTheme.words)
                     .accessibilityIdentifier("watch.planning")
             }
         }
@@ -166,7 +166,7 @@ struct PlanningScreen: View {
     }
 }
 
-/// A full-width pill: sage for the main thing, quiet for the rest.
+/// A full-width pill: bright for the main thing, quiet for the rest.
 struct WatchPill: View {
     enum Style { case main, quiet }
 
@@ -186,8 +186,8 @@ struct WatchPill: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .background(style == .main ? WatchTheme.sage : WatchTheme.surface, in: Capsule())
-        .foregroundStyle(style == .main ? .white : WatchTheme.cream)
+        .background(style == .main ? WatchTheme.main : WatchTheme.surface, in: Capsule())
+        .foregroundStyle(style == .main ? WatchTheme.onMain : WatchTheme.words)
         .accessibilityIdentifier(identifier)
     }
 }
@@ -213,11 +213,11 @@ struct ReadyScreen: View {
             }
             .font(.system(size: 11, weight: .semibold))
             .labelStyle(.titleAndIcon)
-            .foregroundStyle(store.phoneReachable ? WatchTheme.sageLight : WatchTheme.tertiary)
+            .foregroundStyle(store.phoneReachable ? WatchTheme.heading : WatchTheme.tertiary)
             .padding(.top, 8)
             Spacer()
             IconShape(.cycling)
-                .foregroundStyle(WatchTheme.sage)
+                .foregroundStyle(WatchTheme.main)
                 .frame(width: 34, height: 34)
                 .frame(maxWidth: .infinity)
         }

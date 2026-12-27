@@ -37,12 +37,17 @@ enum WristMarks {
 
     /// How big a thing is drawn on the map: a legend largest, then what the journey is for.
     static func size(_ mark: WatchWorldMark) -> Double {
-        if mark.isLegend { return 30 }
-        if mark.isQuarry { return 24 }
+        if mark.isLegend { return onMap(30) }
+        if mark.isQuarry { return onMap(24) }
         switch mark.kind {
-        case WatchWorldMark.objective, WatchWorldMark.lair: return 20
-        default: return 16
+        case WatchWorldMark.objective, WatchWorldMark.lair: return onMap(20)
+        default: return onMap(16)
         }
+    }
+
+    /// Tabletop's pieces have no disc and stand on a base, so they are drawn larger to be as easy to see.
+    static func onMap(_ size: Double) -> Double {
+        WatchTheme.marks.finish == .piece ? size * 1.35 : size
     }
 
     /// A stop as its place mark; nil from an older phone, which sends no kind.

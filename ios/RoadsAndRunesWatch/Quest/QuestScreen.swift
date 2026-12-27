@@ -2,7 +2,7 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// Quest page (design 16a): diamond and QUEST eyebrow in sage, the quest name,
+/// Quest page (design 16a): diamond and QUEST eyebrow, the quest name,
 /// the fight beside it (0.7.2), the current objective, the distance to it, progress.
 struct QuestScreen: View {
     @Environment(RideStore.self) private var store
@@ -13,13 +13,13 @@ struct QuestScreen: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(WatchTheme.sageLight)
+                            .fill(WatchTheme.heading)
                             .frame(width: 10, height: 10)
                             .rotationEffect(.degrees(45))
                         Text("QUEST")
                             .font(.system(size: 11, weight: .bold))
                             .tracking(1)
-                            .foregroundStyle(WatchTheme.sageLight)
+                            .foregroundStyle(WatchTheme.heading)
                     }
                     Text(store.questTitle ?? LoreCopy.free(store.activity))
                         .font(.system(size: 15, weight: .semibold))
@@ -104,8 +104,8 @@ struct FightRing: View {
 
     var body: some View {
         ZStack {
-            HoldRing(fraction: Self.fraction(tenths: fight.tenthsLeft), palette: .watch, lineWidth: 3)
-            MarkView(WristMarks.fight(fight), palette: .watch)
+            HoldRing(fraction: Self.fraction(tenths: fight.tenthsLeft), palette: WatchTheme.marks, lineWidth: 3)
+            MarkView(WristMarks.fight(fight), palette: WatchTheme.marks)
                 .padding(7)
                 .opacity(fight.defeated ? 0.45 : 1)
         }
@@ -127,8 +127,8 @@ struct PhaseRing: View {
 
     var body: some View {
         ZStack {
-            PhaseArcs(arcs: Self.arcs(for: fight), palette: .watch, lineWidth: 3)
-            MarkView(WristMarks.fight(fight), palette: .watch)
+            PhaseArcs(arcs: Self.arcs(for: fight), palette: WatchTheme.marks, lineWidth: 3)
+            MarkView(WristMarks.fight(fight), palette: WatchTheme.marks)
                 .padding(8)
                 .opacity(fight.defeated ? 0.45 : 1)
         }

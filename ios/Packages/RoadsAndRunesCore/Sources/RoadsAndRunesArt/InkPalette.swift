@@ -157,4 +157,26 @@ public struct InkPalette: Hashable, Sendable {
             .stone: InkColor(hex: 0x3A3632),
         ]
     )
+
+    /// Tabletop on the Watch: the same pieces, with white for what is drawn straight on the black.
+    public static let tabletopWatch = InkPalette(
+        paper: InkColor(hex: 0xFFFFFF), paperDeep: InkColor(hex: 0x1D4A90), ink: InkColor(hex: 0xEAF1FC),
+        inkSoft: InkColor(hex: 0xC9DBF7), hatch: InkColor(hex: 0x8AA6D3),
+        spots: [
+            .terracotta: InkColor(hex: 0xF0523D), .sage: InkColor(hex: 0xBFE07A), .wizard: InkColor(hex: 0xB79BF5),
+            .scribe: InkColor(hex: 0x4FC9D6), .gold: InkColor(hex: 0xFFC93C), .stone: InkColor(hex: 0xD5E1F5),
+        ],
+        finish: .piece
+    )
+
+    /// Clear on the Watch, inside out: a white disc with the drawing in black.
+    public static let clearWatch = InkPalette(
+        paper: InkColor(hex: 0x15181A), paperDeep: InkColor(hex: 0x2A2E30), ink: InkColor(hex: 0xFFFFFF),
+        inkSoft: InkColor(hex: 0xB4BCBF), hatch: InkColor(hex: 0x8B9498),
+        spots: [
+            .terracotta: InkColor(hex: 0xFF5C8F), .sage: InkColor(hex: 0xFFFFFF), .wizard: InkColor(hex: 0xE3E6E6),
+            .scribe: InkColor(hex: 0xB4BCBF), .gold: InkColor(hex: 0xFF5C8F), .stone: InkColor(hex: 0x5C6468),
+        ],
+        finish: .solid
+    )
 }

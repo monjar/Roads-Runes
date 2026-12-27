@@ -97,7 +97,16 @@ final class WatchSessionService: NSObject, WCSessionDelegate {
         let session = WCSession.default
         guard session.activationState == .activated,
               let context = try? WatchMessages.context(ride: rideContext, idle: idleInfo), !context.isEmpty else { return }
-        try? session.updateApplicationContext(context)
+        // The look worn goes with it every time (docs/SKINS.md), so the Watch has it before a ride.
+        try? session.updateApplicationContext(WatchMessages.look(Skin.current.rawValue, in: context))
+    }
+
+    /// Another look was picked: the Watch changes with the phone.
+    func lookChanged() {
+        pushContext()
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(WatchMessages.look(Skin.current.rawValue), replyHandler: nil, errorHandler: nil)
     }
 
     /// What came of a start request: sent now if the Watch is there, else queued

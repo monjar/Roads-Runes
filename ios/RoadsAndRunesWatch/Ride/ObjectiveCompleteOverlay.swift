@@ -3,7 +3,7 @@ import RoadsAndRunesCore
 import SwiftUI
 import WatchKit
 
-/// Objective complete (design 16a, "full sage"): takes over for ~4 s with the
+/// Objective complete (design 16a, the whole screen in one colour): takes over for ~4 s with the
 /// rising-triplet haptic, then returns to the arrow. No tap required.
 struct ObjectiveCompleteOverlay: View {
     let event: WatchObjectiveCompleted
@@ -17,7 +17,7 @@ struct ObjectiveCompleteOverlay: View {
         VStack(spacing: 6) {
             // What happened, as the phone draws it: the creature defeated, a chest
             // opened, a find; an item found ringed by its rarity.
-            MarkView(WristMarks.claim(event), palette: .watch)
+            MarkView(WristMarks.claim(event), palette: WatchTheme.marks)
                 .frame(width: 56, height: 56)
             // DEFEATED, OPENED, FOUND, DONE or PHASE BROKEN!; an older phone sends none.
             Text(label)
@@ -56,7 +56,7 @@ struct ObjectiveCompleteOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        .background(WatchTheme.sage)
+        .background(WatchTheme.done)
         .ignoresSafeArea()
         .task(id: token) {
             // One tap, from the game's set: a phase broken included.
