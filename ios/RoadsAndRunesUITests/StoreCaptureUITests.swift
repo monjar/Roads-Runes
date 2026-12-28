@@ -8,6 +8,12 @@ import XCTest
 /// The place is a public one, on purpose: these pictures are seen by everyone.
 final class StoreCaptureUITests: RiderUITestCase {
     private static let southBank = CLLocation(latitude: 51.5055, longitude: -0.1160)
+    /// As a phone bought in the United Kingdom, where the store page is: miles.
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        app.launchArguments += ["-AppleLocale", "en_GB", "-AppleLanguages", "(en-GB)"]
+    }
+
     private let subject = "store-\(UUID().uuidString.prefix(8).lowercased())"
     private let api = URL(string: "http://localhost:8000/api/v1")!
 
@@ -21,7 +27,9 @@ final class StoreCaptureUITests: RiderUITestCase {
         pause(2)
         snap("quests")
 
-        shortestQuest.tap()
+        // One that goes somewhere, if there is one.
+        let place = app.buttons.matching(identifier: "questRow").matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Ride to ", "Stop at ")).firstMatch
+        (place.exists ? place : shortestQuest).tap()
         waitFor(app.buttons["quest.start"], 60)
         pause(8)
         snap("quest")
@@ -31,7 +39,7 @@ final class StoreCaptureUITests: RiderUITestCase {
         tapTab("World")
         openPlanner()
         waitFor(app.buttons["planner.find"], 30)
-        say("20 km loop")
+        say("15 mile loop")
         ridesCome()
         say("Make it go through 2 nice cafes")
         ridesCome()
@@ -39,7 +47,7 @@ final class StoreCaptureUITests: RiderUITestCase {
         snap("pathfinder")
     }
 
-    /// The shortest quest on the board, ridden along its own route. About 15 minutes.
+    /// The shortest quest on the board, ridden along its own route at a rider's pace. About 20 minutes.
     @MainActor func testStoreRide() async throws {
         signInAsNewRider(at: Self.southBank, as: subject, bike: "Gravel bike")
         taken = 4
@@ -51,11 +59,10 @@ final class StoreCaptureUITests: RiderUITestCase {
         waitFor(app.buttons["ride.pause"], 60)
         let route = try await routeBeingRidden()
         let length = zip(route, route.dropFirst()).reduce(0) { $0 + $1.0.distance(from: $1.1) }
-        // A real pace until the picture is taken, then the rest without the wait.
         var ridden = 0.0
         var photographed = false
         while ridden < length {
-            ridden += photographed ? 20 : 6.5
+            ridden += 6.5
             #if targetEnvironment(simulator)
             XCUIDevice.shared.location = XCUILocation(location: place(ridden, along: route))
             #endif
@@ -77,6 +84,10 @@ final class StoreCaptureUITests: RiderUITestCase {
         snap("journey's end")
         pause(3)
         snap("journey's end, later")
+        // It scrolls as it tells the ride: back to its beginning.
+        for _ in 0..<4 { app.swipeDown() }
+        pause(2)
+        snap("journey's end, from the top")
 
         // The map once it has been ridden: what is out there now has something around it.
         app.buttons["summary.collect"].tap()
@@ -84,24 +95,40 @@ final class StoreCaptureUITests: RiderUITestCase {
         for _ in 0..<4 where app.buttons["Done"].exists { app.buttons["Done"].tap(); pause(2) }
         XCTAssertFalse(app.buttons["quest.start"].exists, "A finished quest is still offered")
         tapTab("World")
-        pause(12)
-        snap("world explored")
-        app.pinch(withScale: 0.5, velocity: -1)
-        pause(5)
-        snap("world explored, wider")
+        worldPictures()
         tapTab("Journal")
         pause(6)
         snap("journal")
     }
 
-    /// A quest worth a picture that does not take all day: the shortest from 6 km up.
+    /// The World again as a rider who has ridden: `TEST_RUNNER_RR_STORE_RIDER` names one.
+    func testStoreWorld() throws {
+        guard let rider = ProcessInfo.processInfo.environment["RR_STORE_RIDER"] else { throw XCTSkip("No rider named") }
+        signIn(as: rider, at: Self.southBank)
+        worldPictures()
+    }
+
+    /// The board with ridden ground in the middle of it: slid along the ride.
+    private func worldPictures() {
+        pause(12)
+        snap("world explored")
+        let map = app.windows.firstMatch
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { map.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        for (from, to) in [(at(0.75, 0.5), at(0.3, 0.45)), (at(0.6, 0.5), at(0.45, 0.42))] {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+            pause(6)
+            snap("world explored, along the ride")
+        }
+    }
+
+    /// A quest worth a picture that does not take all day: the shortest from 5 km up.
     private var shortestQuest: XCUIElement {
         let rows = app.buttons.matching(identifier: "questRow").allElementsBoundByIndex
         let lengths = rows.map { row -> Double in
             // The last one: "Ride 4.6 km of new roads" comes before how long the quest is.
-            row.label.matches(of: /([0-9.]+)\s*km/).last.flatMap { Double($0.1) } ?? .infinity
+            row.label.matches(of: /([0-9.]+)\s*(km|mi)/).last.flatMap { match in Double(match.1).map { match.2 == "mi" ? $0 * 1.609 : $0 } } ?? .infinity
         }
-        let best = lengths.indices.filter { lengths[$0] >= 6 }.min { lengths[$0] < lengths[$1] } ?? 0
+        let best = lengths.indices.filter { lengths[$0] >= 5 }.min { lengths[$0] < lengths[$1] } ?? 0
         return rows[best]
     }
 

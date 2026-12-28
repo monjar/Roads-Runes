@@ -3,7 +3,9 @@
 The app can wear four designs, so that people trying it can say which one they like.
 **This is a trial.** The switch shows only in builds made with the testers' tools
 (`RR_TESTER_TOOLS`, [QA.md](QA.md#the-testers-tools)), and never in an app from the App Store.
-Without it the app always wears Today, even on a phone where a test build was set to another.
+Without it the app always wears **Tabletop**, the look picked for the store on 28 December 2026, even on a
+phone where a test build was set to another. A test build starts in it too, until its tester picks. The name is in
+`Skin.house` and `WatchLook.house`.
 
 | Skin | What it is |
 |---|---|
@@ -87,7 +89,7 @@ font opens, and that each map is there.
 ## On the Watch
 
 The phone sends the look's name with everything it leaves for the Watch, and by itself the moment it
-changes (`WatchMessages.look`). The Watch keeps it. A name it does not know is worn as Today, and an
+changes (`WatchMessages.look`). The Watch keeps it. A name it does not know is worn as Tabletop, and an
 older phone, which sends none, changes nothing.
 
 - **`RoadsAndRunesWatch/App/WatchTheme.swift`** has the four sets of colours: the arrow, the route,

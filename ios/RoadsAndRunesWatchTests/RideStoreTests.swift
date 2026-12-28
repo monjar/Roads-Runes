@@ -4,6 +4,10 @@ import XCTest
 
 @MainActor
 final class RideStoreTests: XCTestCase {
+    /// Marks are measured in Today; Tabletop's pieces are drawn larger.
+    override func setUp() async throws { WatchLookStore.shared.wear(.today) }
+    override func tearDown() async throws { WatchLookStore.shared.wear(.house) }
+
     private func instruction(_ index: Int, sign: InstructionSign = .right, street: String = "Rotherhithe Street") -> Instruction {
         Instruction(index: index, text: "Turn right onto \(street)", streetName: street, sign: sign, distanceMeters: 180,
                     durationSeconds: 40, coordinateIndex: index * 10, latitude: 51.5, longitude: -0.04)
@@ -221,6 +225,9 @@ final class RideStoreTests: XCTestCase {
         XCTAssertEqual(WristMarks.size(quarry), 24)
         XCTAssertEqual(WristMarks.size(marks[1]), 16)
         XCTAssertEqual(WristMarks.size(marks[2]), 20)
+        WatchLookStore.shared.wear(.tabletop)
+        XCTAssertEqual(WristMarks.size(quarry), 32.4, accuracy: 0.01, "A playing piece, seen at a glance")
+        WatchLookStore.shared.wear(.today)
         XCTAssertEqual(WristMarks.icon("troll", species: "bog-wraith", otherwise: .dragonHead).rawValue, "troll")
         // A newer phone may name an icon this Watch has not got: the species, then the kind, stand in.
         XCTAssertEqual(WristMarks.icon("hedgeDragonOfTheFuture", species: "fen-troll", otherwise: .dragonHead).rawValue, "troll")

@@ -44,19 +44,19 @@ Turn bike rides into quests
 
 The app does not run on iPad, so there is no iPad slot to fill. The folder is not in git. To take the pictures again, see "Taking the pictures" below.
 
-**Promotional text** (152 / 170). Can be changed at any time without a review.
+**Promotional text** (154 / 170). Can be changed at any time without a review.
 
 ```
-Tell the Pathfinder what you fancy, like "a 20 km loop with two nice cafes", and ride it. Then argue with it until the route is exactly how you want it.
+Tell the Pathfinder what you fancy, like "a 15 mile loop with two nice cafes", and ride it. Then argue with it until the route is exactly how you want it.
 ```
 
-**Description** (2,049 / 4,000)
+**Description** (2,118 / 4,000)
 
 ```
-Roads & Runes turns the streets and lanes around you into a fantasy map. Ride, run or walk through the real world to explore new ground, finish quests, open chests and defeat creatures.
+Roads & Runes turns the streets and lanes around you into a board game. The map is covered in hexagon tiles. Ride, run or walk through the real world to uncover them, finish quests, open chests and defeat creatures.
 
 A QUEST AT YOUR FRONT DOOR
-Each quest is one plain sentence: where to go, how far it is and what it pays. Tap Start and follow the route. Your board is built from real places near you, and places you have used take a rest before they come back.
+Each quest is one plain sentence: where to go, how far it is and what it pays. Tap Start and follow the route, with a chime before each turn. Your board is built from real places near you, and places you have used take a rest before they come back.
 
 A PATHFINDER THAT LISTENS
 Ask for a ride in your own words, or set a distance, a loop, gravel, bike lanes and stops on the map. Everything is optional. You get up to four rides to choose from, each saying how close it came to what you asked. Then talk to it: "make it go through 2 nice cafes", "a bit shorter", "quieter roads".
@@ -65,7 +65,7 @@ YOUR EFFORT IS YOUR STRENGTH
 Creatures are defeated by distance, climbing, exploring and rune shapes ridden on real streets. Pick a class (Explorer, Wizard, Warrior or Scribe), learn skills, carry gear and find rune stones. You never earn more by going faster, so ride at your own pace.
 
 NO ROUTE? NO PROBLEM
-Tap Ride anywhere and go. Every chest, creature and new street on the way still counts.
+Tap Ride, choose Anywhere and go. Every chest, creature and new street on the way still counts.
 
 ON YOUR WRIST
 The Apple Watch app shows the next turn, the map, your quest and your heart rate, so your phone can stay in your pocket.
@@ -104,24 +104,24 @@ cycling,cycle,route,planner,rpg,gps,explore,map,fantasy,adventure,gravel,walk,ru
 | Sign-in required | **No**: the reviewer signs in with their own Apple Account, which makes a new player |
 | Contact | Your name, phone (with + and the country code) and email. Only Apple sees these |
 
-**Notes** (1,683 / 4,000)
+**Notes** (1,906 / 4,000)
 
 ```
 Roads & Runes is a game played by riding, running or walking outdoors.
 
 SIGNING IN. The only way in is Sign in with Apple, which makes a new player. There is no password and no demo account. Choose a name, a class, and an activity, then allow location.
 
-TRYING IT INDOORS. The World tab fills with quests, chests and creatures around your location. Quests: open one and tap Start to see turn-by-turn navigation. World > Plan a ride: type "20 km loop", then "make it go through 2 nice cafes". World > Ride anywhere starts recording without a route; pause and end it from the same screen. The first quest list for a new place can take several seconds, because it is made from real map data.
+TRYING IT INDOORS. The World tab fills with quests, chests and creatures around your location. Quests: open one and tap Start to see turn-by-turn navigation. The Ride button in the middle > Plan a ride: type "15 mile loop", then "make it go through 2 nice cafes". The Ride button > Anywhere starts recording without a route; pause and end it from the same screen. The first quest list for a new place can take several seconds, because it is made from real map data.
 
 BACKGROUND LOCATION is used only while a journey is recording, so the route, the distance and the quest keep working with the screen locked. It stops when the journey ends.
 
 HEALTH is optional. With permission the app reads heart rate during a journey and saves the journey as a workout. Health data is used only in the game and is never used for advertising or shared with other players.
 
-OTHER PLAYERS can see a player's name, class and level. Sharing a journey shows its title, day and distance, never the route or where it was. Notes are private. On a player's page there are Block and Report. There is no chat.
+OTHER PLAYERS can see a player's name, class and level. Sharing a journey shows its title, day and distance, never the route or where it was. Notes are private. On a player's page there are Block and Report; a report is sent to us, and Friends lists who is blocked. Names are checked for offensive words. There is no chat.
 
-WRITTEN BY AI. The Pathfinder uses Claude, by Anthropic, to understand a typed request, and some quest text is written by it. It is sent the request and place names, never the player's name, heart rate or recorded route. The privacy policy says so.
+WRITTEN BY AI. The Pathfinder uses Claude, by Anthropic, to understand a typed request, and some quest text is written by it. It is sent the request and place names, never the player's name, heart rate or recorded route. The app says so and asks before the first typed message; planning works without typing. The privacy policy says it too.
 
-DELETING THE ACCOUNT: Character > Settings > Delete account. It is immediate.
+DELETING THE ACCOUNT: Character > Settings > Delete my account. It is immediate.
 
 There are no purchases, no ads and no tracking.
 ```
@@ -130,11 +130,11 @@ There are no purchases, no ads and no tracking.
 
 ### What the pictures show, and taking them again
 
-iPhone: 1 the World map, 2 the Pathfinder after "Make it go through 2 nice cafes", 3 a quest, 4 riding it, 5 Journey's end, 6 the Quests list. Watch: 1 the next turn, 2 the map, 3 the quest, 4 the ride's numbers, 5 Journey's end.
+iPhone: 1 the World map after a ride, 2 the Pathfinder after "Make it go through 2 nice cafes", 3 a quest, 4 riding it, 5 Journey's end, 6 the Quests list. Watch: 1 the next turn, 2 the map, 3 the quest, 4 the ride's numbers, 5 Journey's end.
 
-The iPhone pictures come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose, never near anyone's home. The Watch pictures are the app's own screens showing an example ride on a real route there.
+The iPhone pictures come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose, never near anyone's home. It is built as the store build is (`RR_TESTER_TOOLS=NO`), so it wears Tabletop, in miles. The Watch pictures are the app's own screens showing an example ride on a real route there.
 
-To take the iPhone ones again, start the local API on Postgres and the tunnel to the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 1, 2, 3 and 6 (2 minutes), `testStoreRide` for 4 and 5 (about 15).
+To take the iPhone ones again, start the local API on Postgres and the tunnel to the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 2, 3 and 6 (2 minutes), `testStoreRide` for 1, 4 and 5 (about 15).
 
 ## 3. Age rating
 

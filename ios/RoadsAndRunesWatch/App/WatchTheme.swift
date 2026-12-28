@@ -15,7 +15,7 @@ final class WatchLookStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        look = defaults.string(forKey: Self.key).map(WatchLook.init(named:)) ?? .today
+        look = defaults.string(forKey: Self.key).map(WatchLook.init(named:)) ?? .house
     }
 
     func wear(_ new: WatchLook) {

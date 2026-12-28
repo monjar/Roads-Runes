@@ -25,6 +25,19 @@ final class UnitFormatterTests: XCTestCase {
         XCTAssertTrue(f.isImperial)
     }
 
+    /// The number beside a goal is the one in its sentence, which the server wrote.
+    func testAGoalInMilesIsRoundedUpAsTheServerSaysIt() {
+        let f = UnitFormatter(units: .imperial)
+        XCTAssertEqual(f.distanceGoal(meters: 3900), "2.5 mi")
+        XCTAssertEqual(f.distanceGoal(meters: 8000), "5 mi")
+        XCTAssertEqual(f.distanceGoal(meters: 60), "200 ft")
+        XCTAssertEqual(f.elevationGoal(meters: 20), "66 ft")
+        XCTAssertEqual(f.elevationGoal(meters: 100), "329 ft")
+        let metric = UnitFormatter(units: .metric)
+        XCTAssertEqual(metric.distanceGoal(meters: 3900), metric.distance(meters: 3900))
+        XCTAssertEqual(metric.elevationGoal(meters: 20), "20 m")
+    }
+
     func testDuration() {
         let f = UnitFormatter(units: .metric)
         XCTAssertEqual(f.duration(seconds: 7440), "2h 04m")

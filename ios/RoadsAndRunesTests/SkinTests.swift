@@ -22,20 +22,20 @@ final class SkinTests: XCTestCase {
         super.tearDown()
     }
 
-    func testTodayIsWornUntilAnotherIsPickedAndThenItIsRemembered() {
+    func testTheHouseLookIsWornUntilAnotherIsPickedAndThenItIsRemembered() {
         let store = SkinStore(defaults: defaults, arguments: [], offered: true)
-        XCTAssertEqual(store.skin, .today)
-        store.skin = .tabletop
+        XCTAssertEqual(store.skin, .house)
+        store.skin = .clear
         store.lanternHours = .day
         let next = SkinStore(defaults: defaults, arguments: [], offered: true)
-        XCTAssertEqual(next.skin, .tabletop)
+        XCTAssertEqual(next.skin, .clear)
         XCTAssertEqual(next.lanternHours, .day)
     }
 
     /// Picked in a test build, then updated from the App Store: there is no switch to undo it.
-    func testABuildWithoutTheSwitchWearsToday() {
+    func testABuildWithoutTheSwitchWearsTheHouseLook() {
         SkinStore(defaults: defaults, arguments: [], offered: true).skin = .lanternlight
-        XCTAssertEqual(SkinStore(defaults: defaults, arguments: ["-skin", "tabletop"], offered: false).skin, .today)
+        XCTAssertEqual(SkinStore(defaults: defaults, arguments: ["-skin", "today"], offered: false).skin, .house)
     }
 
     func testAnArgumentWinsOverWhatWasSavedAndNonsenseIsLeft() {
