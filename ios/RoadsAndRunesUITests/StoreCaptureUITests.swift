@@ -84,10 +84,6 @@ final class StoreCaptureUITests: RiderUITestCase {
         snap("journey's end")
         pause(3)
         snap("journey's end, later")
-        // It scrolls as it tells the ride: back to its beginning.
-        for _ in 0..<4 { app.swipeDown() }
-        pause(2)
-        snap("journey's end, from the top")
 
         // The map once it has been ridden: what is out there now has something around it.
         app.buttons["summary.collect"].tap()
