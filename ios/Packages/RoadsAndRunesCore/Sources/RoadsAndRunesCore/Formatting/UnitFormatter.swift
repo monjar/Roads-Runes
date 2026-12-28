@@ -41,6 +41,22 @@ public struct UnitFormatter: Hashable, Sendable {
         return "\(Int((max(0, meters) * Self.feetPerMeter / 10).rounded()) * 10) ft"
     }
 
+    /// How far a goal asks for, as the server's sentences say it (`units.py`): in miles it is
+    /// rounded up, so doing what it says is always enough. "2.5 mi", "5 mi", never "4.97".
+    public func distanceGoal(meters: Double) -> String {
+        guard isImperial else { return distance(meters: meters) }
+        let miles = max(0, meters) / Self.metersPerMile
+        guard miles >= 0.1 else { return about(meters: meters) }
+        let tenths = Int((miles * 10 - 0.05).rounded(.up))
+        return tenths % 10 == 0 || miles >= 100 ? "\(Int((Double(tenths) / 10).rounded())) mi" : "\(tenths / 10).\(tenths % 10) mi"
+    }
+
+    /// A climb asked for, rounded up in feet in the same way.
+    public func elevationGoal(meters: Double) -> String {
+        guard isImperial else { return elevation(meters: meters) }
+        return "\(Int((meters * Self.feetPerMeter - 1e-6).rounded(.up))) ft"
+    }
+
     /// What keeps a streak: "1 km" / "0.6 mi".
     public var streakGoal: String { isImperial ? "0.6 mi" : "1 km" }
 

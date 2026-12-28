@@ -168,9 +168,9 @@ struct ObjectiveRow: View {
         let f = UnitFormatter(units: units)
         switch objective.objectiveType {
         case .completeDistance, .exploreNewRoads, .exploreDistance:
-            return "\(f.distance(meters: objective.progress.current)) of \(f.distance(meters: objective.progress.target))"
+            return "\(f.distance(meters: objective.progress.current)) of \(f.distanceGoal(meters: objective.progress.target))"
         case .reachElevation, .completeClimb:
-            return "\(f.elevation(meters: objective.progress.current)) of \(f.elevation(meters: objective.progress.target))"
+            return "\(f.elevation(meters: objective.progress.current)) of \(f.elevationGoal(meters: objective.progress.target))"
         case .rideDuration:
             return "\(Int(objective.progress.current)) of \(Int(objective.progress.target)) min"
         case .sustainSpeed:
