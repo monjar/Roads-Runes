@@ -22,21 +22,21 @@ final class WatchLookTests: XCTestCase {
     func testTheWatchWearsWhatThePhoneSaysAndKeepsIt() throws {
         let store = RideStore(), looks = WatchLookStore(defaults: defaults)
         let phone = PhoneSessionService(store: store, looks: looks)
-        XCTAssertEqual(looks.look, .today)
+        XCTAssertEqual(looks.look, .house)
 
         let context = try WatchMessages.context(ride: nil, idle: WatchIdleInfo(streakDays: 4))
-        phone.apply(PhoneSessionService.read(WatchMessages.look("tabletop", in: context)))
-        XCTAssertEqual(looks.look, .tabletop)
+        phone.apply(PhoneSessionService.read(WatchMessages.look("clear", in: context)))
+        XCTAssertEqual(looks.look, .clear)
         XCTAssertEqual(store.idle?.streakDays, 4, "Next up still comes beside it")
-        XCTAssertEqual(WatchLookStore(defaults: defaults).look, .tabletop)
+        XCTAssertEqual(WatchLookStore(defaults: defaults).look, .clear)
 
         // An older phone says nothing of looks.
         phone.apply(PhoneSessionService.read(context))
-        XCTAssertEqual(looks.look, .tabletop)
+        XCTAssertEqual(looks.look, .clear)
 
         // A newer phone's look this Watch has not got.
         phone.apply(PhoneSessionService.read(WatchMessages.look("velvet")))
-        XCTAssertEqual(looks.look, .today)
+        XCTAssertEqual(looks.look, .house)
     }
 
     /// Changed in the middle of a ride: the word comes alone, and nothing else moves.

@@ -35,6 +35,9 @@ enum Skin: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What the App Store's app wears, and any other until a tester picks: chosen 28 December 2026.
+    static let house: Skin = .tabletop
+
     /// The skin being worn, for code outside a view's body (the map, a renderer).
     static var current: Skin { SkinStore.shared.skin }
 }
@@ -73,7 +76,7 @@ final class SkinStore {
         self.defaults = defaults
         // A skin picked in a test build must not stay on where there is no switch to undo it.
         guard offered else {
-            skin = .today
+            skin = .house
             lanternHours = .night
             return
         }
@@ -86,7 +89,7 @@ final class SkinStore {
         if let index = arguments.firstIndex(of: "-lanternHours"), arguments.indices.contains(index + 1) {
             hours = LanternHours(rawValue: arguments[index + 1])
         }
-        skin = forced ?? defaults.string(forKey: Self.skinKey).flatMap(Skin.init(rawValue:)) ?? .today
+        skin = forced ?? defaults.string(forKey: Self.skinKey).flatMap(Skin.init(rawValue:)) ?? .house
         lanternHours = hours ?? defaults.string(forKey: Self.hoursKey).flatMap(LanternHours.init(rawValue:)) ?? .night
     }
 

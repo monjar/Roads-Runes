@@ -8,6 +8,12 @@ import XCTest
 /// The place is a public one, on purpose: these pictures are seen by everyone.
 final class StoreCaptureUITests: RiderUITestCase {
     private static let southBank = CLLocation(latitude: 51.5055, longitude: -0.1160)
+    /// As a phone bought in the United Kingdom, where the store page is: miles.
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        app.launchArguments += ["-AppleLocale", "en_GB", "-AppleLanguages", "(en-GB)"]
+    }
+
     private let subject = "store-\(UUID().uuidString.prefix(8).lowercased())"
     private let api = URL(string: "http://localhost:8000/api/v1")!
 
@@ -31,7 +37,7 @@ final class StoreCaptureUITests: RiderUITestCase {
         tapTab("World")
         openPlanner()
         waitFor(app.buttons["planner.find"], 30)
-        say("20 km loop")
+        say("15 mile loop")
         ridesCome()
         say("Make it go through 2 nice cafes")
         ridesCome()
@@ -94,14 +100,14 @@ final class StoreCaptureUITests: RiderUITestCase {
         snap("journal")
     }
 
-    /// A quest worth a picture that does not take all day: the shortest from 6 km up.
+    /// A quest worth a picture that does not take all day: the shortest from 5 km up.
     private var shortestQuest: XCUIElement {
         let rows = app.buttons.matching(identifier: "questRow").allElementsBoundByIndex
         let lengths = rows.map { row -> Double in
             // The last one: "Ride 4.6 km of new roads" comes before how long the quest is.
-            row.label.matches(of: /([0-9.]+)\s*km/).last.flatMap { Double($0.1) } ?? .infinity
+            row.label.matches(of: /([0-9.]+)\s*(km|mi)/).last.flatMap { match in Double(match.1).map { match.2 == "mi" ? $0 * 1.609 : $0 } } ?? .infinity
         }
-        let best = lengths.indices.filter { lengths[$0] >= 6 }.min { lengths[$0] < lengths[$1] } ?? 0
+        let best = lengths.indices.filter { lengths[$0] >= 5 }.min { lengths[$0] < lengths[$1] } ?? 0
         return rows[best]
     }
 

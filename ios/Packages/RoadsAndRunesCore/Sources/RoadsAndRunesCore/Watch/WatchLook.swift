@@ -1,11 +1,14 @@
 import Foundation
 
 /// The look the phone wears, for the Watch to wear too (docs/SKINS.md). The names are the
-/// phone's own (`Skin`), sent as a word: one this Watch does not know is worn as Today.
+/// phone's own (`Skin`), sent as a word: one this Watch does not know is worn as `house`.
 public enum WatchLook: String, CaseIterable, Hashable, Sendable {
     case today, lanternlight, tabletop, clear
 
-    public init(named name: String) { self = WatchLook(rawValue: name) ?? .today }
+    /// Worn until the phone says another: the look the App Store's app has (`Skin.house`).
+    public static let house: WatchLook = .tabletop
+
+    public init(named name: String) { self = WatchLook(rawValue: name) ?? .house }
 }
 
 extension WatchMessages {

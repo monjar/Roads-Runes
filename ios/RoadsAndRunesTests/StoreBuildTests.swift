@@ -13,10 +13,11 @@ final class StoreBuildTests: XCTestCase {
     }
 
     @MainActor
-    func testABuildWithoutThemWearsTodayWhateverWasPicked() throws {
+    func testABuildWithoutThemWearsTabletopWhateverWasPicked() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "store-\(UUID().uuidString)"))
-        SkinStore(defaults: defaults, arguments: [], offered: true).skin = .tabletop
-        XCTAssertEqual(SkinStore(defaults: defaults, arguments: ["-skin", "clear"], offered: false).skin, .today)
+        SkinStore(defaults: defaults, arguments: [], offered: true).skin = .lanternlight
+        XCTAssertEqual(SkinStore(defaults: defaults, arguments: ["-skin", "clear"], offered: false).skin, .tabletop)
+        XCTAssertEqual(WatchLook.house.rawValue, Skin.house.rawValue, "The Watch starts in the phone's look")
     }
 
     func testTypingIsAskedAboutOnceAndForgottenWithTheRider() throws {

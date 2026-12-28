@@ -53,7 +53,7 @@ make ios-store
 ```
 
 That archives with `RR_TESTER_TOOLS=NO`, then stops if the setting or the Snitch key is still in the
-app. It uploads nothing. Such a build has no key, never starts Snitch, wears Today and has no switch,
+app. It uploads nothing. Such a build has no key, never starts Snitch, wears Tabletop and has no switch,
 however it is signed.
 
 ## When Snitch runs
