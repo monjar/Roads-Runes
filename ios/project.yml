@@ -30,7 +30,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # What only testers get: the App look switch and Snitch. A build for the store passes
-    # RR_TESTER_TOOLS=NO (make ios-store): the look is Today and Snitch has no key and is
+    # RR_TESTER_TOOLS=NO (make ios-store): the look is Tabletop and Snitch has no key and is
     # never started (docs/RELEASE_CHECKLIST.md).
     RR_TESTER_TOOLS: YES
     SNITCH_KEY_YES: $(SNITCH_INGEST_KEY)
