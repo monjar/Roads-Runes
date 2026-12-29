@@ -147,7 +147,7 @@ struct GearScreen: View {
     @State private var using: ConsumableStack?
 
     var body: some View {
-        InnerPage(title: "Gear") {
+        InnerPage(title: "Gear", hint: .gear) {
             if let model {
                 content(model)
             } else {
@@ -317,7 +317,7 @@ struct GearSlotScreen: View {
     private var current: GearSlot? { model.inventory?.slots.first { $0.slot == slot } }
 
     var body: some View {
-        InnerPage(title: current?.name ?? GearSlotId.name(slot), corner: .forSlot(slot)) {
+        InnerPage(title: current?.name ?? GearSlotId.name(slot), hint: .gearSlot, corner: .forSlot(slot)) {
             if let error = model.error { ErrorLine(text: error) }
             if let notice = model.notice { NoticeLine(text: notice) }
             if let worn = current?.item {
@@ -365,7 +365,7 @@ struct ItemPage: View {
 
     var body: some View {
         let shown = item ?? last
-        HeroPage(face: .icon(shown?.gameIcon ?? .tinBell), field: Theme.Colors.terracottaDeep) {
+        HeroPage(face: .icon(shown?.gameIcon ?? .tinBell), hint: .gearItem, field: Theme.Colors.terracottaDeep) {
             if let shown {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(shown.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
@@ -423,7 +423,7 @@ struct ConsumablePage: View {
 
     var body: some View {
         let shown = stack ?? first
-        HeroPage(face: .icon(shown.gameIcon), field: Theme.Colors.terracottaDeep) {
+        HeroPage(face: .icon(shown.gameIcon), hint: .consumable, field: Theme.Colors.terracottaDeep) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(shown.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .accessibilityAddTraits(.isHeader)

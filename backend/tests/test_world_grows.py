@@ -37,7 +37,7 @@ def test_twelve_new_creatures_each_with_its_mark():
     for sid, icon in NEW.items():
         entry = book[sid]
         assert entry["sigil"]["icon"] == icon
-        assert entry["page"].count(". ") + 1 <= 3, f"{sid}: two or three sentences"
+        assert entry["page"].count(". ") + 1 <= 4, f"{sid}: four short sentences at most"
         for text in [entry["flavour"], entry["page"], entry["hint"], entry["leaves"],
                      *(e["flavour"] for e in entry["elders"])]:  # fmt: skip
             assert not violations(text), (sid, text)

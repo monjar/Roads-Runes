@@ -764,13 +764,18 @@ struct PageTitle: View {
     var back = true
     var close = false
     var backId = "page.back"
+    var hint: PageHint?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if back {
-                IconCircleButton(symbol: close ? "xmark" : "chevron.left", size: 44) { dismiss() }
-                    .accessibilityLabel(close ? "Close" : "Back")
-                    .accessibilityIdentifier(backId)
+                HStack {
+                    IconCircleButton(symbol: close ? "xmark" : "chevron.left", size: 44) { dismiss() }
+                        .accessibilityLabel(close ? "Close" : "Back")
+                        .accessibilityIdentifier(backId)
+                    Spacer()
+                    if let hint { HintButton(hint) }
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink)
@@ -783,6 +788,20 @@ struct PageTitle: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The name at the top of a tab, with its "?".
+struct TabTitle: View {
+    let title: String
+    let hint: PageHint
+
+    var body: some View {
+        HStack {
+            Text(title).font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            HintButton(hint)
+        }
     }
 }
 

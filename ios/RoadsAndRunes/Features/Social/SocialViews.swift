@@ -92,7 +92,7 @@ struct FriendsView: View {
     @State private var finding = false
 
     var body: some View {
-        InnerPage(title: "Friends") {
+        InnerPage(title: "Friends", hint: .friends) {
             if let model {
                 if let error = model.error { ErrorLine(text: error) }
                 asked(model)
@@ -199,7 +199,7 @@ private struct FindFriendSheet: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        InnerPage(title: "Find a friend", detail: "Search by the name they go by here.", closes: true) {
+        InnerPage(title: "Find a friend", hint: .findFriend, detail: "Search by the name they go by here.", closes: true) {
             TextField("Their name", text: $query)
                 .textFieldStyle(CreamFieldStyle())
                 .textInputAutocapitalization(.words)
@@ -297,7 +297,7 @@ struct ProfileView: View {
     @State private var showInvite = false
 
     var body: some View {
-        InnerPage(title: profile?.displayName ?? "", detail: profile.map(line), corner: profile?.characterClass.map { .forClass($0.rawValue) }) {
+        InnerPage(title: profile?.displayName ?? "", hint: .player, detail: profile.map(line), corner: profile?.characterClass.map { .forClass($0.rawValue) }) {
             if let profile {
                 StatStrip([.init(profile.overallLevel.map { "\($0)" } ?? "?", "Level"), .init("\(profile.discoveriesFound)", "Places"), .init("\(profile.questsCompleted)", "Quests")])
                 if !profile.recentAdventures.isEmpty {
@@ -509,7 +509,7 @@ struct PartyDetailView: View {
     private var leading: Bool { party?.ownerId == me }
 
     var body: some View {
-        InnerPage(title: party?.othersLine(me: me) ?? "Your party", detail: party.map { statusWord($0.status) }) {
+        InnerPage(title: party?.othersLine(me: me) ?? "Your party", hint: .party, detail: party.map { statusWord($0.status) }) {
             if let error { ErrorLine(text: error) }
             if let party {
                 if let quest {
@@ -528,7 +528,7 @@ struct PartyDetailView: View {
                             value: waiting ? nil : member.status == "READY" || member.role == "OWNER" ? "Ready" : "Not ready yet", dim: waiting)
                         .accessibilityElement(children: .combine)
                 }
-                Text(party.completionRule == .group ? "Everyone finishes together: the quest completes when the last of you does." : "Each of you finishes on your own journey; the party is company.")
+                Text(party.completionRule == .group ? "Everyone finishes together: the quest completes when the last of you does." : "Each of you finishes on your own journey.")
                     .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
             } else if error == nil {
                 ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)

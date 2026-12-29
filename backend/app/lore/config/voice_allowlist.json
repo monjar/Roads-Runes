@@ -6,6 +6,12 @@
       "contains": "Not a race against anyone else",
       "until": "never offered",
       "why": "WARRIOR_STEADY_TEMPO is retired (never offered) but kept so quests already issued still resolve."
+    },
+    {
+      "file": "app/lore/config/runes.json",
+      "contains": "the Trade Six",
+      "until": "kept",
+      "why": "The name of a rune set, on players' shelves already."
     }
   ]
 }

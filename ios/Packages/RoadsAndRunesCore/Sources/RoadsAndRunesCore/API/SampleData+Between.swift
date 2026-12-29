@@ -38,7 +38,7 @@ extension SampleData {
         )
         return Quest(
             id: id, questType: "SEALED", characterClass: .explorer, templateId: "SEALED",
-            title: "Sealed quest (\(minutes) min)", description: "The board picked the way. Your goal opens halfway.",
+            title: "Surprise quest (\(minutes) min)", description: "You find out the goal halfway.",
             difficulty: minutes >= 90 ? .moderate : .easy, recommendedDistanceKm: km, estimatedDurationMinutes: minutes,
             baseXP: minutes >= 90 ? 250 : 150, status: .accepted, origin: origin, objectives: [objective],
             rewards: QuestRewards(xp: minutes >= 90 ? 250 : 150, ac: minutes >= 90 ? 80 : 40), acceptedAt: now, createdAt: now,

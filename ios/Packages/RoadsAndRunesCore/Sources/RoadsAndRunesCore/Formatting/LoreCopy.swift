@@ -91,7 +91,7 @@ public enum LoreCopy {
         "Still out? End \(journey(activity)) or keep going."
     }
 
-    public static let loading = "Unrolling the map…"
+    public static let loading = "Loading the map…"
     public static let journeysEnd = "Journey's end"
     public static let done = "Done"
     public static let changeClass = "Change class"
@@ -172,18 +172,6 @@ public extension LoreCopy {
     static func list(_ words: [String]) -> String {
         guard let last = words.last else { return "" }
         return words.count == 1 ? last : words.dropLast().joined(separator: ", ") + " and " + last
-    }
-
-    /// The five who write the board, by cast id (backend lore/config/cast.json).
-    static func castName(_ id: String?) -> String? {
-        switch id {
-        case "ada-pym": return "Ada Pym"
-        case "tam-hurdle": return "Tam Hurdle"
-        case "enid-sallow": return "Enid Sallow"
-        case "walter-garth": return "Walter Garth"
-        case "nell-foss": return "Nell Foss"
-        default: return nil
-        }
     }
 
     /// "I", "II", … for acts.

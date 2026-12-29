@@ -220,6 +220,34 @@ final class MainFlowsUITests: RiderUITestCase {
         )
     }
 
+    /// The "?" on each tab and on a page behind one opens a bubble, and a tap closes it.
+    func testEveryPageSaysWhatItIs() throws {
+        signIn(as: "rider-1", at: Self.rotherhithe)
+        for tab in ["World", "Quests", "Journal", "Character"] {
+            tapTab(tab)
+            try readHint(on: tab)
+        }
+        let runes = app.buttons["character.runes"]
+        XCTAssertTrue(runes.waitForExistence(timeout: 15))
+        runes.tap()
+        try readHint(on: "Runes")
+    }
+
+    private func readHint(on page: String) throws {
+        let hint = app.buttons.matching(identifier: "page.hint").allElementsBoundByIndex.first(where: \.isHittable)
+            ?? app.buttons["page.hint"].firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 20), "\(page) has no hint")
+        hint.tap()
+        let words = app.staticTexts["page.hint.text"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "\(page)'s hint did not open")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "hint \(page)"
+        picture.lifetime = .keepAlways
+        add(picture)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5), "\(page)'s hint did not close")
+    }
+
     func testTheSheetHasRunesAndDeeds() throws {
         signInAsNewRider(at: Self.rotherhithe)
         tapTab("Character")

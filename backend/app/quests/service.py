@@ -103,8 +103,9 @@ def quest_extra(q: QuestInstance) -> dict[str, Any]:
 
 def _told(q: QuestInstance) -> dict[str, Any]:
     """The quest's words, with the one plain sentence it is told in. A quest from before
-    0.11.0 has none, so it says its first objective."""
-    words = dict(q.narrative or {})
+    0.11.0 has none, so it says its first objective. Who posted it is kept for the
+    titles that count it (story.cast_titles) and never shown (docs/VOICE.md)."""
+    words = {k: v for k, v in (q.narrative or {}).items() if k not in ("poster", "told")}
     if not words.get("summary"):
         asked = [o for o in sorted(q.objectives, key=lambda o: o.order) if o.required] or list(q.objectives)
         words["summary"] = asked[0].title if asked else q.title
@@ -504,9 +505,9 @@ async def generate_quests(
     object_expiry = {o.id: o.expires_at for o in ctx.world_objects if o.expires_at is not None}
     for g in generated:
         g = narrative.with_story(g)
-        # Who put it up, and one of their lines: attached after the story is
-        # written, so neither the model nor the composed paragraph can drop it.
-        g.narrative = {**(g.narrative or {}), "poster": poster(g.character_class, f"{user.id}:{g.seed}:{now.date()}")}
+        # Whose it is, for the titles that count them: attached after the story is
+        # written, so neither the model nor the composed line can drop it.
+        g.narrative = {**(g.narrative or {}), "poster": poster(g.character_class)}
         quest = _persist(user, g, now)
         # A quest about something in the world is over when that thing is.
         for o in g.objectives:

@@ -169,6 +169,7 @@ riding, not building.
 | 0.14.0 Three looks to choose from | The same app in three designs, changed in Settings in test builds |
 | 0.15.0 A fourth look and a real board | Clear: white, black and one bright colour. Tabletop's map is made of thick hex tiles |
 | 0.16.0 Ready for the United Kingdom | What a sweep before launch found, put right: names, blocking, saving, speed, sign-in; our own router for all of the UK |
+| 0.17.0 Plain words | Everything the app says is short and plain, with a silly joke here and there; the characters are gone |
 | 1.0 The long way round | Next |
 
 TestFlight builds still leave out the widgets, the Live Activity and the

@@ -717,7 +717,7 @@ struct ObjectiveBanner: View {
     static func line(for objective: Objective, quest: Quest?, routeFraction: Double?, isStill: Bool) -> String {
         guard let quest, SealedQuest.isSealed(quest) else { return objective.title }
         guard SealedQuest.isOpen(quest, routeFraction: routeFraction) else { return SealedQuest.shutLine }
-        guard isStill else { return "Your goal is open. Stop to read it." }
+        guard isStill else { return "Stop to see your goal." }
         return SealedQuest.goal(of: quest)?.title ?? objective.title
     }
 

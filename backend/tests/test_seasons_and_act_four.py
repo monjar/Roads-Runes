@@ -1,4 +1,4 @@
-"""Seasons (the four festivals and their SEASON arcs) and Act IV, "The Parish" (0.9.0)."""
+"""Seasons (the four festivals and their SEASON arcs) and Act IV, "Know your districts" (0.9.0)."""
 
 from __future__ import annotations
 
@@ -128,11 +128,11 @@ async def test_a_festivals_arc_is_offered_in_its_window_and_comes_back_next_year
     assert harvest["slug"] == "harvest" and harvest["season"] == "HARVEST" and harvest["unlocked"]
     assert harvest["endsAt"].startswith(this_year.ends_at.date().isoformat())
     available = await board(explorer_client)
-    season_steps = [q for q in available if q["title"] == "Out in the Fields"]
+    season_steps = [q for q in available if q["title"] == "Out in the fields"]
     assert len(season_steps) == 1, [q["title"] for q in available]
     assert season_steps[0]["expiresAt"].startswith(this_year.ends_at.date().isoformat()), "it goes with the festival"
     # One live step on the track: the board does not deal a second.
-    assert len([q for q in await board(explorer_client) if q["title"] == "Out in the Fields"]) == 1
+    assert len([q for q in await board(explorer_client) if q["title"] == "Out in the fields"]) == 1
     async with get_session_factory()() as db:
         quest = await db.get(QuestInstance, uuid.UUID(season_steps[0]["id"]))
         quest.status = "COMPLETED"
@@ -197,7 +197,7 @@ def test_act_four_is_four_chapters_after_act_three_each_giving_a_trade_rune():
         "ANY_NEXT_DISTRICT",
         "ANY_GOING_QUIET",
     ]
-    assert story.acts()[3]["title"] == "The Parish"
+    assert story.acts()[3]["title"] == "Know your districts"
     assert all(a["reward"]["rune"] in runes.trade_six() for a in arcs)
     act_three = {a["slug"]: a["reward"].get("rune") for a in story.load_arcs() if a.get("act") == 3}
     assert act_three == {

@@ -16,7 +16,7 @@ struct ClassChangeSheet: View {
     private var character: Character? { container.session.character }
 
     var body: some View {
-        InnerPage(title: "Choose your new class", detail: terms, closes: true) {
+        InnerPage(title: "Choose your new class", hint: .changeClass, detail: terms, closes: true) {
             VStack(spacing: 10) {
                 ForEach(classes) { info in
                     let value = info.characterClass

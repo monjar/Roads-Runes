@@ -221,7 +221,7 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
                 questsCompleted: 12, discoveriesFound: 30, favouriteTerrain: "GRAVEL", friendship: isMe ? FriendshipState.none : FriendshipState.friends,
                 recentAdventures: [
                     AdventureSummaryPublic(
-                        rideId: SampleData.rideId, questTitle: "Beyond the Water", completedAt: SampleData.referenceDate,
+                        rideId: SampleData.rideId, questTitle: "Over the river", completedAt: SampleData.referenceDate,
                         distanceMeters: 32400, newTerritoryMeters: 12600, xpAwarded: 420
                     ),
                 ]
@@ -328,7 +328,7 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
         try await run {
             guard var object = self.storedObjects[id] else { throw self.notFound("World object") }
             guard let reach = object.reachMeters else {
-                throw APIError.server(code: APIErrorCode.objectNotClaimable, message: "A thing is seen off on the move, not from here", status: 409)
+                throw APIError.server(code: APIErrorCode.objectNotClaimable, message: "Creatures can't be tapped. Ride near one to fight it.", status: 409)
             }
             guard object.status == .spawned else {
                 throw APIError.server(code: APIErrorCode.objectGone, message: "It has already gone", status: 409)
@@ -488,7 +488,7 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
     }
     public func generateQuests(_ request: QuestGenerateRequest) async throws -> Page<Quest> {
         try await run {
-            let titles = ["Beyond the Water", "The Quiet Lanes", "Hill of the Old Beacon", "Towpath Circuit", "Lost Orchard", "Gravel Vespers"]
+            let titles = ["Over the river", "The Quiet Lanes", "Hill of the Old Beacon", "Towpath Circuit", "Lost Orchard", "Gravel Vespers"]
             var generated: [Quest] = []
             for index in 0..<max(1, min(request.count, 6)) {
                 var quest = SampleData.sampleQuest
@@ -673,7 +673,7 @@ public final class MockAPI: RoadsAndRunesAPI, @unchecked Sendable {
             let open: Set<QuestStatus> = [.available, .accepted, .active]
             if self.storedQuests.values.contains(where: { $0.suggestedRouteId == id && SealedQuest.isSealed($0) && open.contains($0.status) }) {
                 throw APIError.server(code: APIErrorCode.routeSealed,
-                                      message: "A sealed quest's route can't be sent until the quest is done.", status: 409)
+                                      message: "A surprise quest keeps its route secret, so it can't go to a Garmin.", status: 409)
             }
             return try ExportFile.write(Self.placeholderExport(format: format.rawValue, name: route.label, path: route.path),
                                         named: "\(route.label) route.\(format.rawValue)")

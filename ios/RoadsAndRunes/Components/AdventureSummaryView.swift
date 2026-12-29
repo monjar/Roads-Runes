@@ -288,8 +288,12 @@ struct AdventureSummaryView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(LoreCopy.journeysEnd).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text(LoreCopy.journeysEnd).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                HintButton(.journeysEnd, background: Theme.Colors.surface)
+            }
             Text(summary.quest?.title ?? summary.ride.title ?? LoreCopy.free(summary.ride.activity))
                 .font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -592,7 +596,7 @@ struct AdventureSummaryView: View {
                     .accessibilityIdentifier("summary.nearMiss")
             }
             if let notice = summary.weekNotice, notice.paid {
-                Label("This week's notice done: \(notice.title)", systemImage: "pin.fill")
+                Label("This week's quest done: \(notice.title)", systemImage: "pin.fill")
                     .font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.sageDeep)
                     .accessibilityIdentifier("summary.weekNotice")
             }
@@ -723,7 +727,7 @@ struct AdventureSummaryView: View {
         VStack(alignment: .leading, spacing: 12) {
             StatStrip([
                 .init("\(summary.discoveries.count)", summary.discoveries.count == 1 ? "New place" : "New places"),
-                .init(formatter.distance(meters: summary.newTerritoryMeters), "New ground"),
+                .init(formatter.distance(meters: summary.newTerritoryMeters), "New roads"),
                 .init(formatter.distance(meters: max(0, summary.ride.distanceMeters - summary.newRoadsMeters)), "Explored before"),
             ])
             if !summary.discoveries.isEmpty { chips(summary.discoveries.map(\.name), tint: Theme.Colors.surface, text: Theme.Colors.ink) }
@@ -882,7 +886,7 @@ struct RideHoldingView: View {
                 HStack(spacing: 8) {
                     FactTile(value: formatter.distance(meters: pending.distanceMeters), label: "Distance")
                     FactTile(value: formatter.duration(seconds: pending.elapsedSeconds), label: "Time")
-                    FactTile(value: formatter.distance(meters: pending.newTerritoryMeters), label: "New ground", valueColor: Theme.Colors.sageDeep)
+                    FactTile(value: formatter.distance(meters: pending.newTerritoryMeters), label: "New roads", valueColor: Theme.Colors.sageDeep)
                 }
                 if !pending.claimed.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {

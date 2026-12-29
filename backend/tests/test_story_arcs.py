@@ -129,7 +129,7 @@ async def test_an_arc_waiting_for_ground_it_can_use_does_not_block_the_others(ex
     assert arcs["first-light"]["track"] == "MAIN" and arcs["the-edge-of-the-map"]["track"] == "SIDE"
     stalled = next(q for q in arcs["first-light"]["quests"] if q["sequence"] == 3)
     assert stalled["state"] == "WAITING", "the waiting step is still the one that comes next"
-    assert stalled["waitingReason"] == "Waiting for high ground within reach."
+    assert stalled["waitingReason"] == "Waiting for a good view near you."
     # The trade's arc is on the other track, and open.
     opening = arcs["the-edge-of-the-map"]["quests"][0]
     assert arcs["the-edge-of-the-map"]["unlocked"] is True
@@ -281,7 +281,7 @@ async def test_the_last_step_ends_the_arc_with_a_title_and_a_purse(explorer_clie
         await db.commit()
 
     assert (await c.post(f"/quests/{step['id']}/accept")).status_code == 200
-    # Nine kilometres of road never ridden: more than "Out of the Door" asks for.
+    # Nine kilometres of road never ridden: more than "Try a new road" asks for.
     summary = await ride(c, line_trace(ORIGIN, destination_point(*ORIGIN, 80, 9000), 6.0, and_back=False), step["id"])
     assert summary["questCompletion"] is not None, summary["flags"]
     standing = summary["questCompletion"]["storyProgress"]
@@ -312,5 +312,5 @@ async def test_a_step_in_the_middle_says_what_comes_next(explorer_client):
         quest = await db.get(QuestInstance, uuid.UUID(step["id"]))
         standing = await story.standing(db, await db.get(User, me), quest)
     assert (standing["stepsDone"], standing["stepsTotal"], standing["arcCompleted"]) == (1, 3, False)
-    assert standing["stepTitle"] == "Out of the Door" and standing["nextTitle"] == "Something Green"
+    assert standing["stepTitle"] == "Try a new road" and standing["nextTitle"] == "Somewhere green"
     assert standing["reward"] is None

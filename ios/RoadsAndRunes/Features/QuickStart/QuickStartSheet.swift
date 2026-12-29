@@ -65,7 +65,7 @@ struct QuickStartSheet: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("quickStart.planning")
             if case .sealed = coordinator.request {
-                Text("The board picked the way. Your goal opens halfway.")
+                Text("You find out the goal halfway.")
                     .font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.muted)
             }
             Spacer()
@@ -181,6 +181,7 @@ struct QuickStartSheet: View {
                 .accessibilityIdentifier("quickStart.close")
             Spacer()
             Eyebrow(text: eyebrow, color: Theme.Colors.terracottaDeep)
+            HintButton(.quickStart, background: Theme.Colors.surface)
         }
     }
 
@@ -189,7 +190,7 @@ struct QuickStartSheet: View {
         switch coordinator.request {
         case .loop(let minutes, _): return "Quick loop · \(minutes) min"
         case .bounty: return "Today's bounty"
-        case .sealed(let minutes): return "Sealed quest · \(minutes) min"
+        case .sealed(let minutes): return "Surprise quest · \(minutes) min"
         case .quest: return "Quest"
         case .roam: return "No route"
         case nil: return "Quick start"
@@ -200,7 +201,7 @@ struct QuickStartSheet: View {
         switch coordinator.request {
         case .loop(let minutes, let activity): return "A \(minutes)-minute \(activity == .unknown ? "loop" : activity.noun)"
         case .bounty: return "Off to the bounty"
-        case .sealed: return "Sealed quest"
+        case .sealed: return "Surprise quest"
         case .roam(let activity): return LoreCopy.anywhere(activity.isUnknown ? coordinator.activity : activity)
         case .quest, nil: return "Your route"
         }
@@ -208,7 +209,7 @@ struct QuickStartSheet: View {
 
     private var badge: String? {
         switch coordinator.request {
-        case .sealed: return "Sealed quest"
+        case .sealed: return "Surprise quest"
         case .quest: return "Quest route"
         case .bounty: return "Bounty"
         case .loop, .roam, nil: return nil

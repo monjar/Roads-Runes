@@ -48,10 +48,12 @@ def test_the_same_outing_reads_the_same_and_thirty_do_not_read_alike():
 
 
 def test_an_entry_keeps_the_voice_and_names_only_what_it_was_given():
-    allowed = {"Walter", "Garth", "Journal", "The", "A", "Out", "It", "Nothing", "That", "Two", "Three"}
+    allowed = {"The", "A", "Out", "It", "Nothing", "That", "Two", "Three"}
     for facts, seed in varied(60):
         entry = compose(facts, seed)
         assert not violations(entry, glossary=True), entry
+        if facts.seen_off:
+            assert "No fights" not in entry, entry
         given = " ".join(facts.places + facts.seen_off + facts.loosened)
         for word in re.findall(r"\b[A-Z][a-z]+", entry):
             assert word in given or word in allowed or re.search(rf"(^|[.:] ){word}\b", entry), (word, entry)
@@ -67,9 +69,9 @@ def test_a_short_outing_has_no_entry_and_the_quarry_leads():
         "q",
     )  # fmt: skip
     first_event = entry.split(". ")[1] if ". " in entry else entry
-    assert "Grey Stag, which was the point" in entry and entry.index("Grey Stag") < entry.index("Fen Troll"), (
-        first_event
-    )
+    assert "You set out for the Grey Stag and defeated it." in entry and entry.index("Grey Stag") < entry.index(
+        "Fen Troll"
+    ), first_event
 
 
 def test_the_week_has_one_notice_with_a_fixed_target():

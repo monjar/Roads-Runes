@@ -160,8 +160,7 @@ struct JournalView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Journal").font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink)
-                        .accessibilityAddTraits(.isHeader)
+                    TabTitle(title: "Journal", hint: .journal)
                     SegmentedPill(options: JournalSection.allCases, title: { $0.title(codex: codexOn) }, selection: $section,
                                   identifier: { $0.identifier })
                     if let model {
@@ -374,7 +373,7 @@ struct StatsView: View {
             }
             VStack(spacing: 0) {
                 if Skin.current != .tabletop { RowRule() }
-                InfoRow(icon: .treasureMap, tone: .blue, title: "New ground", value: f.distance(meters: stats.newTerritoryKm * 1000))
+                InfoRow(icon: .treasureMap, tone: .blue, title: "New roads", value: f.distance(meters: stats.newTerritoryKm * 1000))
                 RowRule()
                 InfoRow(icon: .openBook, tone: .purple, title: "Story quests", value: "\(stats.storyQuestsCompleted)")
                 if let average = stats.averageSpeedMps {
@@ -580,6 +579,7 @@ struct AdventureDetailView: View {
                 .accessibilityIdentifier("page.back")
                 .padding(.horizontal, 18).padding(.top, 8)
         }
+        .overlay(alignment: .topTrailing) { HintButton(.journey).padding(.horizontal, 18).padding(.top, 8) }
         .pushedPage()
         .confirmationDialog("Delete this journey?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete journey", role: .destructive) {
@@ -655,7 +655,7 @@ struct DiscoveryDetailView: View {
     }
 
     var body: some View {
-        HeroPage(face: .icon(.forPlace(discovery?.category.rawValue ?? "")), field: Theme.Colors.sageDeep) {
+        HeroPage(face: .icon(.forPlace(discovery?.category.rawValue ?? "")), hint: .place, field: Theme.Colors.sageDeep) {
             if let discovery {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(discovery.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)

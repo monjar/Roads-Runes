@@ -28,7 +28,7 @@ struct TypingNotice: View {
     static let words = "Claude, an AI made by Anthropic, reads what you type to the Pathfinder, with the names of the places in your plan. It isn't sent your name, your heart rate or your recorded routes."
 
     var body: some View {
-        InnerPage(title: "An AI reads this", detail: Self.words, closes: true) {
+        InnerPage(title: "An AI reads this", hint: nil, detail: Self.words, closes: true) {
             Text("You can plan without typing: every button in the planner still works.")
                 .font(Theme.Typography.body).foregroundStyle(Theme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)

@@ -8,6 +8,8 @@ import SwiftUI
 struct HeroPage<Facts: View, Actions: View>: View {
     @Environment(\.dismiss) private var dismiss
     let face: GridTile.Face
+    /// What the page is for, behind the "?" in its corner.
+    let hint: PageHint
     var field: Color = Theme.Colors.scribe
     /// Not met, not found: the picture is dim.
     var dim = false
@@ -65,6 +67,7 @@ struct HeroPage<Facts: View, Actions: View>: View {
             .padding(.horizontal, 18)
             .padding(.top, 8)
         }
+        .overlay(alignment: .topTrailing) { HintButton(hint).padding(.horizontal, 18).padding(.top, 8) }
         .pushedPage()
     }
 
@@ -79,8 +82,8 @@ struct HeroPage<Facts: View, Actions: View>: View {
 }
 
 extension HeroPage where Actions == EmptyView {
-    init(face: GridTile.Face, field: Color = Theme.Colors.scribe, dim: Bool = false, @ViewBuilder facts: @escaping () -> Facts) {
-        self.init(face: face, field: field, dim: dim, facts: facts, actions: { EmptyView() })
+    init(face: GridTile.Face, hint: PageHint, field: Color = Theme.Colors.scribe, dim: Bool = false, @ViewBuilder facts: @escaping () -> Facts) {
+        self.init(face: face, hint: hint, field: field, dim: dim, facts: facts, actions: { EmptyView() })
     }
 }
 

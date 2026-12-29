@@ -32,12 +32,12 @@
       ],
       "narrative": [
         {
-          "title": "Uncharted Lanes",
-          "description": "The map beyond your usual roads is still blank. Fill in {newTerritoryKm} km of it."
+          "title": "New roads",
+          "description": "Find {newTerritoryKm} km of roads you've never been on. The dragon who drew your map got bored halfway."
         },
         {
-          "title": "Into the Unknown",
-          "description": "Every road you have never travelled is a line waiting to be drawn. Draw {newTerritoryKm} km today."
+          "title": "Fill in the map",
+          "description": "Go down {newTerritoryKm} km of new roads. A goblin was meant to map them, but he went for lunch."
         }
       ],
       "activities": [
@@ -45,7 +45,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "New roads, read and on the map. The edge moved while you were out."
+      "completion": "New roads on your map! The goblin is taking the credit."
     },
     {
       "id": "EXPLORER_THREE_REGIONS",
@@ -76,12 +76,12 @@
       ],
       "narrative": [
         {
-          "title": "Three Shadows on the Map",
-          "description": "Three patches of fog lie within reach. {activityVerb} into each and let the light in."
+          "title": "Three new places",
+          "description": "Visit three places you've never been to. A wizard lost his hat in one of them. He won't say which."
         },
         {
-          "title": "The Triad",
-          "description": "Three regions, three first visits. Connect them any way you like."
+          "title": "Pick three",
+          "description": "Go to three new places, in any order. The imps have bet on which one you'll pick first."
         }
       ],
       "activities": [
@@ -89,7 +89,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Three patches of fog, three first visits. The map has fewer holes in it."
+      "completion": "Three new places! The fog is sulking."
     },
     {
       "id": "EXPLORER_UNVISITED_PARK",
@@ -117,12 +117,12 @@
       ],
       "narrative": [
         {
-          "title": "Green Beyond the Fog",
-          "description": "{poiName} lies past the edge of what you know. Go and stand in it."
+          "title": "A new green place",
+          "description": "Go to {poiName}, somewhere green you've never been. The squirrels there have heard a lot about you."
         },
         {
-          "title": "A Quiet Place",
-          "description": "Somewhere beyond your explored roads is {poiName}. Find your own way there."
+          "title": "Meet the trees",
+          "description": "Visit {poiName} for the first time. Be polite to the trees. One of them might be a wizard."
         }
       ],
       "activities": [
@@ -130,7 +130,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "{poiName}, reached at last. It had been green all along."
+      "completion": "You found {poiName}! The squirrels approve."
     },
     {
       "id": "EXPLORER_NEW_LOOP",
@@ -167,8 +167,8 @@
       ],
       "narrative": [
         {
-          "title": "The Long Way Round",
-          "description": "Leave home, and make sure most of the way back is new."
+          "title": "The long way round",
+          "description": "Do a loop with at least half of it on new roads. Trolls only ever learn one way home."
         }
       ],
       "activities": [
@@ -176,7 +176,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "A loop, mostly new, and you came out where you went in."
+      "completion": "Loop done! The trolls are still lost."
     },
     {
       "id": "EXPLORER_LANDMARK",
@@ -204,8 +204,8 @@
       ],
       "narrative": [
         {
-          "title": "The Unseen Marker",
-          "description": "{poiName} has stood there longer than your map. Add it to yours."
+          "title": "Go and see it",
+          "description": "Visit {poiName}, a landmark you've never been to. It's been practising its pose."
         }
       ],
       "activities": [
@@ -213,7 +213,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "{poiName}, reached. It is on your map now, not only on everyone else's."
+      "completion": "You've seen {poiName}! It held that pose all day."
     },
     {
       "id": "EXPLORER_CONNECT_REGIONS",
@@ -250,8 +250,8 @@
       ],
       "narrative": [
         {
-          "title": "The Missing Link",
-          "description": "Two places you know, joined by roads you don't. Close the gap."
+          "title": "Join them up",
+          "description": "Link two places you know using new roads. The ogre who was meant to build one forgot."
         }
       ],
       "activities": [
@@ -259,7 +259,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Two places you knew, and the way between them you did not. Now you know that too."
+      "completion": "Joined up! The ogre says that was his plan."
     },
     {
       "id": "EXPLORER_OUT_AND_BACK",
@@ -300,8 +300,8 @@
       ],
       "narrative": [
         {
-          "title": "There and Back, Differently",
-          "description": "Go somewhere new. Then refuse to come home the same way."
+          "title": "A new way home",
+          "description": "Go somewhere new, then take different roads home. The goblins are watching the old ones."
         }
       ],
       "activities": [
@@ -309,7 +309,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Out one way, back another. Twice the map for one outing."
+      "completion": "Home by new roads! The goblins are still waiting."
     },
     {
       "id": "EXPLORER_VIEWPOINT",
@@ -345,8 +345,8 @@
       ],
       "narrative": [
         {
-          "title": "A Higher Vantage",
-          "description": "From {poiName} you can see where you have been. Earn the view."
+          "title": "A nice view",
+          "description": "Go up to {poiName} and enjoy the view. Dragons usually charge extra for this."
         }
       ],
       "activities": [
@@ -354,7 +354,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "{poiName}, and the height to get there. The view was paid for."
+      "completion": "Great view! The dragon will send you a bill."
     },
     {
       "id": "EXPLORER_TRAIL",
@@ -387,14 +387,14 @@
       ],
       "narrative": [
         {
-          "title": "Off the Tarmac",
-          "description": "{poiName} is not a road. That is the point."
+          "title": "Off the road",
+          "description": "Ride to the start of {poiName}, where the tarmac ends. Gnomes live there. They hate tarmac."
         }
       ],
       "activities": [
         "RIDE"
       ],
-      "completion": "Off the tarmac and along the trail. It went where it said it would."
+      "completion": "Trail found! The gnomes say wipe your wheels."
     },
     {
       "id": "EXPLORER_FAR_WANDER",
@@ -428,8 +428,8 @@
       ],
       "narrative": [
         {
-          "title": "Far Wanderer",
-          "description": "Somewhere past the edge of the known, a region waits for the first wheel."
+          "title": "Far, far away",
+          "description": "Go somewhere new, a long way off. Pack a snack. The trolls out there don't share."
         }
       ],
       "activities": [
@@ -437,7 +437,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Further than your map went. It goes further now."
+      "completion": "You made it! You can eat the snack now."
     },
     {
       "id": "EXPLORER_WATERSIDE",
@@ -477,12 +477,12 @@
       ],
       "narrative": [
         {
-          "title": "Beyond the Water",
-          "description": "Water marks the edge of your map. {poiName} is on the other side."
+          "title": "Down to the water",
+          "description": "Go to the water at {poiName}. There's a sea serpent, but he's shy, so he'll pretend to be a duck."
         },
         {
-          "title": "Beyond the River",
-          "description": "Cross to {poiName} and see what the far bank holds."
+          "title": "Water, please",
+          "description": "Visit {poiName}, by the water. The imps are having a swimming lesson. It isn't going well."
         }
       ],
       "activities": [
@@ -490,7 +490,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "To the water and back, with new roads on the way."
+      "completion": "You reached the water! The duck says hello."
     },
     {
       "id": "EXPLORER_CAFE_FRONTIER",
@@ -524,8 +524,8 @@
       ],
       "narrative": [
         {
-          "title": "Coffee at the Frontier",
-          "description": "There is a café in the fog. Go and drink there."
+          "title": "A new café",
+          "description": "Try {poiName}, a café you've never been to, then head home. Save some crumbs for the gnomes."
         }
       ],
       "activities": [
@@ -533,7 +533,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "A café at the edge of the map. The edge has moved; the café has not."
+      "completion": "Coffee done! The gnomes got the crumbs."
     },
     {
       "id": "EXPLORER_FRONTIER_PATROL",
@@ -560,8 +560,8 @@
       ],
       "narrative": [
         {
-          "title": "Walking the Edge",
-          "description": "Your map has an edge. {activityVerb} along it and push it outwards in four places."
+          "title": "Push back the fog",
+          "description": "Visit four places just past the edge of your map. The fog is ticklish, so it won't fight back."
         }
       ],
       "activities": [
@@ -569,7 +569,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Four places on the frontier, pushed. The fog has less to work with."
+      "completion": "Four new places! The fog is still giggling."
     },
     {
       "id": "EXPLORER_LONG_DISCOVERY",
@@ -602,8 +602,8 @@
       ],
       "narrative": [
         {
-          "title": "The Great Unknown",
-          "description": "A whole day of roads you have never seen."
+          "title": "The big one",
+          "description": "Go a long way, mostly on new roads. Bring sandwiches. Goblins can smell sandwiches, so bring extra."
         }
       ],
       "activities": [
@@ -611,7 +611,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "A long way, most of it unknown. Less of it is unknown now."
+      "completion": "What a day! The goblins ate the sandwiches."
     },
     {
       "id": "WIZARD_HIDDEN_LANDMARK",
@@ -638,8 +638,8 @@
       ],
       "narrative": [
         {
-          "title": "The Old Stones",
-          "description": "{poiName} remembers more than the maps admit."
+          "title": "Old stones",
+          "description": "Visit {poiName}, which is very old. A wizard parked his broom here once and still hasn't paid."
         }
       ],
       "activities": [
@@ -647,7 +647,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "{poiName}, found. Somebody meant something by it, and you were there."
+      "completion": "You found {poiName}! The parking fine is still growing."
     },
     {
       "id": "WARRIOR_SUMMIT",
@@ -680,14 +680,14 @@
       ],
       "narrative": [
         {
-          "title": "The Long Climb",
-          "description": "Height is earned one pedal stroke at a time."
+          "title": "Up we go",
+          "description": "Climb {elevationMeters} m on one ride. The giants had a lift put in, but it's broken."
         }
       ],
       "activities": [
         "RIDE"
       ],
-      "completion": "Climbed. The top was where it said it was."
+      "completion": "You climbed it all! The giants took the bus."
     },
     {
       "id": "SCRIBE_DOCUMENT_PLACE",
@@ -723,8 +723,8 @@
       ],
       "narrative": [
         {
-          "title": "For the Record",
-          "description": "Someone has to write these places down."
+          "title": "Say cheese",
+          "description": "Go to {poiName} and take a photo. Check for trolls first. They always blink."
         }
       ],
       "activities": [
@@ -732,8 +732,8 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Photographed and written down. One place, on the record.",
-      "waitingReason": "Waiting for a landmark within reach."
+      "completion": "Photo taken! The troll wants another go.",
+      "waitingReason": "Waiting for a landmark near you."
     },
     {
       "id": "WIZARD_RIDDLE_VIEWPOINT",
@@ -765,8 +765,8 @@
       ],
       "narrative": [
         {
-          "title": "The Watcher's Seat",
-          "description": "Somewhere above you there is a seat that watches the whole city. The map will not name it until you are standing there."
+          "title": "Secret viewpoint",
+          "description": "Follow the route to a viewpoint. You'll see its name when you get there. The griffin forgot to tell us."
         }
       ],
       "activities": [
@@ -774,7 +774,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The riddle had a place in it. You found the place."
+      "completion": "You found it! The griffin says it was obvious."
     },
     {
       "id": "WIZARD_WATER_CIPHER",
@@ -808,8 +808,8 @@
       ],
       "narrative": [
         {
-          "title": "What the Water Keeps",
-          "description": "Water remembers every route that crossed it. Find this one and it will tell you its name."
+          "title": "Secret water",
+          "description": "Follow the route to some water. You'll see its name when you arrive. The frogs promised not to tell."
         }
       ],
       "activities": [
@@ -817,7 +817,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The water the riddle meant. It kept whatever it was keeping."
+      "completion": "You found it! One of the frogs told."
     },
     {
       "id": "WIZARD_STRANGE_MARKER",
@@ -849,8 +849,8 @@
       ],
       "narrative": [
         {
-          "title": "A Curious Object",
-          "description": "{poiName} is stranger than it looks. {poiFact}"
+          "title": "What is that?",
+          "description": "Go and look at {poiName}. Nobody is sure what it's for. The goblins say it's art."
         }
       ],
       "activities": [
@@ -858,8 +858,8 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Stood at, looked at, written about. It still explains nothing.",
-      "waitingReason": "Waiting for a marker within reach."
+      "completion": "You've seen it! Still no idea. Probably art.",
+      "waitingReason": "Waiting for something odd near you."
     },
     {
       "id": "WIZARD_LEY_LINE",
@@ -887,8 +887,8 @@
       ],
       "narrative": [
         {
-          "title": "The Ley Line",
-          "description": "Three points, one straight idea. {activityVerb} them in any order; the line does not care."
+          "title": "Three in a row",
+          "description": "Visit three places that line up on the map. A wizard found them with a ruler. He's very proud."
         }
       ],
       "activities": [
@@ -896,7 +896,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Three points, one line. The line was there before you; it is yours as well now."
+      "completion": "All three! The wizard is hugging his ruler."
     },
     {
       "id": "WIZARD_OLD_GROUND",
@@ -933,8 +933,8 @@
       ],
       "narrative": [
         {
-          "title": "Older Than the Road",
-          "description": "The road is new. What it passes is not. {poiFact}"
+          "title": "A secret old place",
+          "description": "Follow the route to somewhere old. You'll see its name when you arrive. The gargoyles are tidying up first."
         }
       ],
       "activities": [
@@ -942,8 +942,8 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The old ground, reached by new roads. It did not seem to mind.",
-      "waitingReason": "Waiting for old ground within reach."
+      "completion": "You found it! The gargoyles missed a bit.",
+      "waitingReason": "Waiting for an old place near you."
     },
     {
       "id": "WARRIOR_LONG_HAUL",
@@ -977,8 +977,8 @@
       ],
       "narrative": [
         {
-          "title": "The Long Haul",
-          "description": "No hills to hide behind, no shortcuts. Just the distance and how you meet it."
+          "title": "Go long",
+          "description": "{activityVerb} {distanceKm} km, any way you like. Dragons do this before breakfast, but they cheat and fly."
         }
       ],
       "activities": [
@@ -986,7 +986,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The distance, covered. Nothing clever about it, which is the point."
+      "completion": "You did it! The dragon is having second breakfast."
     },
     {
       "id": "WARRIOR_STEADY_TEMPO",
@@ -1073,14 +1073,14 @@
       ],
       "narrative": [
         {
-          "title": "The Iron Hour",
-          "description": "Time on the bike is the whole test. Anything that keeps you moving counts."
+          "title": "Keep riding",
+          "description": "Ride for {durationMinutes} minutes. A dwarf is timing you, but he keeps falling asleep."
         }
       ],
       "activities": [
         "RIDE"
       ],
-      "completion": "The hours, kept. Out long enough to stop counting them."
+      "completion": "Time's up! Somebody wake the dwarf."
     },
     {
       "id": "WARRIOR_HILL_TOLL",
@@ -1118,8 +1118,8 @@
       ],
       "narrative": [
         {
-          "title": "The Hill Toll",
-          "description": "Every road out of here asks for height. Pay it all in one {activityNoun}."
+          "title": "Pay the hill troll",
+          "description": "Climb {elevationMeters} m in one go. The hill troll wants a toll, and he only takes sweat."
         }
       ],
       "activities": [
@@ -1127,7 +1127,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The toll is paid. The hill keeps no change."
+      "completion": "All climbed! The hill troll gave you a receipt."
     },
     {
       "id": "SCRIBE_THREE_ENTRIES",
@@ -1163,8 +1163,8 @@
       ],
       "narrative": [
         {
-          "title": "Two Kinds of Record",
-          "description": "A picture and a sentence hold different things. {poiName} deserves both. {poiFact}"
+          "title": "Photo and a note",
+          "description": "Go to {poiName}, take a photo and write a note. Spelling doesn't matter. Goblins can't spell either."
         }
       ],
       "activities": [
@@ -1172,7 +1172,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The photograph and what it missed. Two kinds of record, one place."
+      "completion": "All written down! The goblins copied your spelling."
     },
     {
       "id": "SCRIBE_WATERSIDE_RECORD",
@@ -1216,8 +1216,8 @@
       ],
       "narrative": [
         {
-          "title": "Waterside Record",
-          "description": "Rivers change faster than maps do. Put down what {poiName} looks like today."
+          "title": "Water photo",
+          "description": "Take a photo of the water at {poiName}. If something waves at you, wave back."
         }
       ],
       "activities": [
@@ -1225,7 +1225,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The water, photographed and listened to. The book has a sound in it now."
+      "completion": "Lovely photo! Something waved."
     },
     {
       "id": "SCRIBE_CAFE_LOG",
@@ -1262,8 +1262,8 @@
       ],
       "narrative": [
         {
-          "title": "The Café Log",
-          "description": "Every good {activityNoun} has a stop in it. This one goes in the book."
+          "title": "Café review",
+          "description": "Stop at {poiName} and write a note about it. The brownies read every review and cry at the bad ones."
         }
       ],
       "activities": [
@@ -1271,7 +1271,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "The stop is logged. Somebody will want to know what it cost."
+      "completion": "Review written! The brownies are very relieved."
     },
     {
       "id": "SCRIBE_ROUTE_SURVEY",
@@ -1309,8 +1309,8 @@
       ],
       "narrative": [
         {
-          "title": "The Survey",
-          "description": "Nobody has written these roads down. That is the job."
+          "title": "New roads, nice photo",
+          "description": "Find some new roads and take a photo of something you like. A dragon needs pictures for his calendar."
         }
       ],
       "activities": [
@@ -1318,7 +1318,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Surveyed. The road has a record now, and an opinion."
+      "completion": "Got it! The dragon picked yours for March."
     },
     {
       "id": "SCRIBE_THREE_CORNERS",
@@ -1353,8 +1353,8 @@
       ],
       "narrative": [
         {
-          "title": "Three Corners",
-          "description": "Three places nobody has described. Give each of them a minute, then write one down."
+          "title": "Best of three",
+          "description": "Visit three new places and write about your favourite. The other two will pretend not to mind."
         }
       ],
       "activities": [
@@ -1362,7 +1362,7 @@
         "RUN",
         "WALK"
       ],
-      "completion": "Three corners, recorded. The best one has a line to itself."
+      "completion": "We have a winner! The other two are fine. Honestly."
     },
     {
       "id": "ANY_FIRST_FIVE",
@@ -1401,15 +1401,15 @@
       ],
       "narrative": [
         {
-          "title": "Out the Door",
-          "description": "The hardest kilometre is the first one. {activityVerb} {distanceKm} km and the rest of the day is yours."
+          "title": "Out the door",
+          "description": "{activityVerb} {distanceKm} km, anywhere you like. Your sofa will miss you, but it'll cope."
         },
         {
-          "title": "A Good Stretch",
-          "description": "No target but the road. {distanceKm} km, any way you like, and it counts."
+          "title": "Any way you like",
+          "description": "{activityVerb} {distanceKm} km in any direction. If you meet an ogre, try another direction."
         }
       ],
-      "completion": "Out and back. The rest of the day is yours."
+      "completion": "Done! Your sofa is happy to see you."
     },
     {
       "id": "ANY_GREEN_HOUR",
@@ -1446,16 +1446,16 @@
       ],
       "narrative": [
         {
-          "title": "The Green Hour",
-          "description": "{poiName} is closer than it feels. {poiFact} Go and stand in it."
+          "title": "Somewhere green",
+          "description": "Go to {poiName} and come home a different way. The hedgehogs have tidied up for you."
         },
         {
-          "title": "Somewhere Leafy",
-          "description": "An hour with more trees than traffic. {poiName} will do."
+          "title": "Touch some grass",
+          "description": "Visit {poiName} and take a new way home. The grass has asked for you by name."
         }
       ],
-      "completion": "{poiName}, and home a different way. The green was there all along.",
-      "waitingReason": "Waiting for a green place within reach."
+      "completion": "Nice and green! The hedgehogs can relax now.",
+      "waitingReason": "Waiting for a green place near you."
     },
     {
       "id": "ANY_HIGH_GROUND",
@@ -1495,16 +1495,16 @@
       ],
       "narrative": [
         {
-          "title": "High Ground",
-          "description": "Every view is paid for in height. {poiName} asks {elevationMeters} m; the view is the change."
+          "title": "Up high",
+          "description": "Go up to the view at {poiName}. You can see all the way to the next troll."
         },
         {
-          "title": "The Long Look",
-          "description": "Somewhere above the rooftops there is a place to see it all. {poiName}, today."
+          "title": "Look down on things",
+          "description": "Climb to {poiName} and look at all the tiny people. Dragons get to do this every day."
         }
       ],
-      "completion": "{poiName}, reached. Everything below looks as if it was meant to.",
-      "waitingReason": "Waiting for high ground within reach."
+      "completion": "You're at the top! The troll waved.",
+      "waitingReason": "Waiting for a good view near you."
     },
     {
       "id": "ANY_NEW_GROUND",
@@ -1543,15 +1543,15 @@
       ],
       "narrative": [
         {
-          "title": "New Ground",
-          "description": "Turn where you usually do not. {newTerritoryKm} km of roads the map has never seen you on."
+          "title": "Somewhere different",
+          "description": "Go {newTerritoryKm} km on roads you've never used. Your usual road will get over it."
         },
         {
-          "title": "Off the Usual",
-          "description": "The usual way is the usual way. Find {newTerritoryKm} km that is not."
+          "title": "Off the usual",
+          "description": "Find {newTerritoryKm} km of new roads. The imps have moved the signs, so good luck."
         }
       ],
-      "completion": "New ground, read. It is yours to come back to."
+      "completion": "New roads found! The imps want their signs back."
     },
     {
       "id": "ANY_COFFEE_LOOP",
@@ -1587,15 +1587,15 @@
       ],
       "narrative": [
         {
-          "title": "The Coffee Loop",
-          "description": "Out, a cup at {poiName}, and home. The oldest quest there is."
+          "title": "Coffee loop",
+          "description": "Go to {poiName} for a coffee, then home. Even wizards need caffeine."
         },
         {
-          "title": "A Cup Away",
-          "description": "{poiName} is a {activityNoun} away. So is the way back."
+          "title": "Coffee and cake",
+          "description": "Stop at {poiName}, then head home. Cake is allowed. The ogres insist."
         }
       ],
-      "completion": "A stop at {poiName} and home again. A good outing has a middle."
+      "completion": "Coffee, then home! The wizard is on his fourth."
     },
     {
       "id": "ANY_UNLOCK_CHEST",
@@ -1625,16 +1625,16 @@
       ],
       "narrative": [
         {
-          "title": "Something Left Behind",
-          "description": "There is a {objectName} at {objectPlace}. Pass close enough and it is yours."
+          "title": "Open a chest",
+          "description": "There's a {objectName} at {objectPlace}. Get close and open it. The pirate who buried it forgot where he put it."
         },
         {
-          "title": "Finders Keepers",
-          "description": "Somebody hid a {objectName} at {objectPlace} and never came back. You could."
+          "title": "Finders keepers",
+          "description": "Someone left a {objectName} at {objectPlace}. Get close and it's yours. Goblins call this shopping."
         }
       ],
-      "completion": "Opened. Whatever it held is in the book.",
-      "waitingReason": "Waiting for a box to be buried near you."
+      "completion": "Chest open! The pirate would like a word.",
+      "waitingReason": "Waiting for a chest near you."
     },
     {
       "id": "ANY_SLAY_NEARBY",
@@ -1670,15 +1670,15 @@
       "narrative": [
         {
           "title": "The {objectName}",
-          "description": "A {objectName} has settled at {objectPlace}. It wants something done about it; the map will tell you what."
+          "description": "A {objectName} is at {objectPlace}. Go and defeat it. It told everyone you wouldn't come."
         },
         {
           "title": "Trouble at {objectPlace}",
-          "description": "Something is at {objectPlace} that should not be. Go and see it off."
+          "description": "A {objectName} is at {objectPlace} and won't turn the music down. Go and defeat it."
         }
       ],
-      "completion": "Seen off. {objectPlace} reads plainly again.",
-      "waitingReason": "Waiting for something to settle near you."
+      "completion": "Defeated! It's much quieter round here now.",
+      "waitingReason": "Waiting for a creature near you."
     },
     {
       "id": "ANY_GATHER_THREE",
@@ -1708,15 +1708,15 @@
       ],
       "narrative": [
         {
-          "title": "Three of a Kind",
-          "description": "Pieces of something are scattered near {objectPlace}. Pick up three in one go."
+          "title": "Three of a kind",
+          "description": "Pick up three pieces near {objectPlace} on one journey. An imp has a hole in his pocket."
         },
         {
-          "title": "Odds and Ends",
-          "description": "The map is littered with pieces. Three of them, one outing."
+          "title": "Odds and ends",
+          "description": "Pick up three pieces from the map on one journey. The magpies are already jealous."
         }
       ],
-      "completion": "Three pieces, one outing. They fit together better than expected."
+      "completion": "All three! The imp has bought new trousers."
     },
     {
       "id": "ANY_THREE_PATCHES",
@@ -1752,12 +1752,12 @@
       ],
       "narrative": [
         {
-          "title": "Three Patches",
-          "description": "Three patches of unread ground within reach. Go into each."
+          "title": "Three more places",
+          "description": "Go to three places you've never been. The fog there is new and a bit nervous."
         }
       ],
-      "completion": "Three patches read. Something had been settling in the middle one.",
-      "waitingReason": "Waiting for unread ground within reach."
+      "completion": "Three more on the map! The fog has gone home.",
+      "waitingReason": "Waiting for new places near you."
     },
     {
       "id": "ANY_OLD_STONE",
@@ -1793,12 +1793,12 @@
       ],
       "narrative": [
         {
-          "title": "Where Two Ways Met",
-          "description": "{poiName}. {poiFact} Go and stand at it."
+          "title": "An old place",
+          "description": "Visit {poiName}. It's very old. Even the trolls call it grandad."
         }
       ],
-      "completion": "You stood where they stood.",
-      "waitingReason": "Waiting for an old place within reach."
+      "completion": "Found it! It told you the same story twice.",
+      "waitingReason": "Waiting for an old place near you."
     },
     {
       "id": "ANY_WRITE_IT_DOWN",
@@ -1840,12 +1840,12 @@
       ],
       "narrative": [
         {
-          "title": "Write It Down",
-          "description": "Go to {poiName}, stop, and write down what is there in a few words."
+          "title": "Leave a note",
+          "description": "Go to {poiName}, stop and write a note. A few words will do. Goblins usually just draw a potato."
         }
       ],
-      "completion": "Written down. A copy has been asked for.",
-      "waitingReason": "Waiting for a place worth writing down within reach."
+      "completion": "Noted! The goblins drew another potato.",
+      "waitingReason": "Waiting for a good place for a note near you."
     },
     {
       "id": "ANY_THE_ELDER",
@@ -1884,12 +1884,12 @@
       ],
       "narrative": [
         {
-          "title": "The One at the Crossing",
-          "description": "The {objectName} has sat at {objectPlace} long enough to think it owns it."
+          "title": "The {objectName}",
+          "description": "The {objectName} thinks it owns {objectPlace}. Go and defeat it. It has no paperwork."
         }
       ],
-      "completion": "Seen off. The crossing reads plainly again.",
-      "waitingReason": "Waiting for somewhere for it to have settled."
+      "completion": "Defeated! It never did find the paperwork.",
+      "waitingReason": "Waiting for a good spot for this creature."
     },
     {
       "id": "ANY_FETCH",
@@ -1944,12 +1944,12 @@
       ],
       "narrative": [
         {
-          "title": "Fetch and Carry",
-          "description": "Something to be taken from {poiName} to {carryToName}. What it is does not matter; that it went from one to the other does."
+          "title": "Special delivery",
+          "description": "Go to {poiName}, then on to {carryToName}. You're delivering a potion. Try not to shake it."
         }
       ],
-      "completion": "Carried. It is where it was meant to be, which is more than most things.",
-      "waitingReason": "Waiting for two places a walk or a ride apart."
+      "completion": "Delivered! It only exploded a little.",
+      "waitingReason": "Waiting for two places close together."
     },
     {
       "id": "ANY_CUT_TRIANGLE",
@@ -1986,12 +1986,12 @@
       ],
       "narrative": [
         {
-          "title": "Cut Kenaz round {poiName}",
-          "description": "A triangle with your track, somewhere near {poiName}. Three corners, and back to the first."
+          "title": "Draw a triangle",
+          "description": "{activityVerb} a triangle near {poiName} for the Kenaz rune. Just three corners. A dragon ate the fourth."
         }
       ],
-      "completion": "Kenaz, cut. It shows what is there, which is not always welcome.",
-      "waitingReason": "Waiting for somewhere to cut a triangle near you."
+      "completion": "Triangle done! The dragon is still full.",
+      "waitingReason": "Waiting for room to make a triangle near you."
     },
     {
       "id": "ANY_CUT_NOTE",
@@ -2030,12 +2030,12 @@
       ],
       "narrative": [
         {
-          "title": "Write Ansuz at {poiName}",
-          "description": "Go to {poiName}, stop, and write down what it is in a few words. A place named is a place kept."
+          "title": "The Ansuz rune",
+          "description": "Stop at {poiName} and write a note. That's the Ansuz rune. Wizards like it because they can sit down."
         }
       ],
-      "completion": "Ansuz, written. The place is kept.",
-      "waitingReason": "Waiting for a place worth naming near you."
+      "completion": "Note written! The wizard is still sitting down.",
+      "waitingReason": "Waiting for a good place for a note near you."
     },
     {
       "id": "ANY_CUT_STOP",
@@ -2073,12 +2073,12 @@
       ],
       "narrative": [
         {
-          "title": "Stop at {poiName} for five minutes",
-          "description": "Stop at {poiName} for five minutes and do nothing in particular. Roads were also for going somewhere pleasant."
+          "title": "Do nothing",
+          "description": "Stop at {poiName} for five minutes. That's the Wunjo rune. Trolls have trained for this all their lives."
         }
       ],
-      "completion": "Wunjo, kept. Five minutes, and nothing came of it, which was the point.",
-      "waitingReason": "Waiting for somewhere pleasant to stop near you."
+      "completion": "Five minutes of nothing! The trolls are impressed.",
+      "waitingReason": "Waiting for somewhere nice to stop near you."
     },
     {
       "id": "ANY_CUT_ZIGZAG",
@@ -2115,12 +2115,12 @@
       ],
       "narrative": [
         {
-          "title": "Cut Sowilo near {poiName}",
-          "description": "Four legs near {poiName}, each turning back across the last. Easiest on foot, where a sharp turn is only a step."
+          "title": "Zig, then zag",
+          "description": "Make a zigzag near {poiName} for the Sowilo rune. It's easiest on foot. Pretend a goose is chasing you."
         }
       ],
-      "completion": "Sowilo, cut. The road goes somewhere; this was the somewhere.",
-      "waitingReason": "Waiting for room to cut a zigzag near you."
+      "completion": "Zigzag done! The goose gave up.",
+      "waitingReason": "Waiting for room to make a zigzag near you."
     },
     {
       "id": "ANY_CUT_SQUARE",
@@ -2157,12 +2157,12 @@
       ],
       "narrative": [
         {
-          "title": "Cut Dagaz round {poiName}",
-          "description": "A square with your track near {poiName}: four sides, four turns the same way, back where you began."
+          "title": "Draw a square",
+          "description": "{activityVerb} a square near {poiName} for the Dagaz rune, back to where you began. Ogres usually give up at three sides."
         }
       ],
-      "completion": "Dagaz, cut. The day has two sides; you have been round both.",
-      "waitingReason": "Waiting for somewhere to cut a square near you."
+      "completion": "A perfect square! The ogre wants to know how.",
+      "waitingReason": "Waiting for room to make a square near you."
     },
     {
       "id": "ANY_LAIR_VISIT",
@@ -2192,8 +2192,8 @@
       ],
       "narrative": [
         {
-          "title": "{objectName}",
-          "description": "There's a lair at {objectPlace}. Visit 5 of its 7 tiles before it ends and its great chest is yours."
+          "title": "Visit the lair",
+          "description": "There's a lair at {objectPlace}. Visit 5 of its 7 tiles in time and its great chest is yours. Wipe your feet."
         }
       ],
       "completion": "The lair is yours, and so is its great chest!",
@@ -2224,8 +2224,8 @@
       ],
       "narrative": [
         {
-          "title": "{legendName}",
-          "description": "{legendName} has settled in near you. Do {legendDamage} damage to it on one journey and show it who's in charge."
+          "title": "Take on a legend",
+          "description": "Do {legendDamage} damage to {legendName} on one journey. It's huge, but it's scared of wasps."
         }
       ],
       "completion": "That got its attention!",
@@ -2260,8 +2260,8 @@
       ],
       "narrative": [
         {
-          "title": "Double Pay",
-          "description": "Today's bounty is the {objectName} at {objectPlace}, and it pays double. Go and collect."
+          "title": "Double pay",
+          "description": "Today's bounty is the {objectName} at {objectPlace}. Defeat it for double coins. It's flattered, really."
         }
       ],
       "completion": "Bounty defeated, and paid twice over!",
@@ -2293,11 +2293,11 @@
       ],
       "narrative": [
         {
-          "title": "Home Ground",
-          "description": "{districtName} is where you ride the most. Explore {districtTiles} tiles of it you've never been on."
+          "title": "Close to home",
+          "description": "Explore {districtTiles} new tiles in {districtName}. You go there a lot, but the gnomes say you've missed a bit."
         }
       ],
-      "completion": "{districtName} knows you a little better now!",
+      "completion": "More of {districtName} on your map! The gnomes found another bit.",
       "waitingReason": "Waiting for your first district. Go on a journey to find one."
     },
     {
@@ -2325,11 +2325,11 @@
       ],
       "narrative": [
         {
-          "title": "Beating the Bounds",
-          "description": "Pick a district and go all the way round its edge in one loop, ending where you began."
+          "title": "Round the edge",
+          "description": "Go all the way round the edge of a district and end where you began. Don't step on the trolls."
         }
       ],
-      "completion": "All the way round! Now you know where it starts and stops."
+      "completion": "All the way round! No trolls were stepped on."
     },
     {
       "id": "ANY_NEXT_DISTRICT",
@@ -2357,11 +2357,11 @@
       ],
       "narrative": [
         {
-          "title": "The Next District",
-          "description": "Somewhere next door is a district you've never been to. Go and explore {districtPercent}% of it."
+          "title": "Next door",
+          "description": "Explore {districtPercent}% of a district you've never been to. The neighbours are ogres, but they bake."
         }
       ],
-      "completion": "A whole new district on your map!"
+      "completion": "A whole new district on your map! The ogres sent cake."
     },
     {
       "id": "ANY_GOING_QUIET",
@@ -2389,11 +2389,11 @@
       ],
       "narrative": [
         {
-          "title": "Going Quiet",
-          "description": "A rest day. Walk {walkKm} km, nice and slow, and look around."
+          "title": "Nice and slow",
+          "description": "Walk {walkKm} km and take it easy. The snails will be so pleased."
         }
       ],
-      "completion": "A good, slow walk. Rest days count too."
+      "completion": "A good, slow walk! The snail nearly kept up."
     }
   ]
 }

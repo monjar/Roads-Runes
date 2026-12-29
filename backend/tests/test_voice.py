@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from app.inventory import deeds
-from app.lore.voice import CELEBRATION_KEYS, LABELS, prose, violations
+from app.lore.voice import CELEBRATION_KEYS, LIMITS, over_long, prose, violations
 from app.quests import week
 
 APP = Path(__file__).parent.parent / "app"
@@ -22,9 +22,13 @@ def allowed(file: str, text: str) -> dict | None:
 
 
 def check(path: Path, key: str, text: str) -> list[str]:
-    """A line as the voice holds it: a menu label to the glossary too, a celebration may cheer."""
-    label = key in LABELS.get(str(path.relative_to(APP)), set())
-    return violations(text, glossary=label, celebration=key in CELEBRATION_KEYS)
+    """A line as the voice holds it: no banned or retired word, and no longer than its
+    kind may be. A celebration may cheer."""
+    reasons = violations(text, glossary=True, celebration=key in CELEBRATION_KEYS)
+    limit = LIMITS.get(str(path.relative_to(APP)), {}).get(key)
+    if limit and over_long(text, limit):
+        reasons.append(f"{len(text.split())} words, more than {limit}")
+    return reasons
 
 
 def test_every_line_in_the_config_keeps_the_voice():
@@ -38,11 +42,30 @@ def test_every_line_in_the_config_keeps_the_voice():
     assert not broken, "\n".join(broken)
 
 
-def test_the_labels_named_for_the_glossary_exist():
+def test_the_lines_named_for_a_length_exist():
     """A file or key that moved would quietly stop being checked."""
-    for file, keys in LABELS.items():
+    for file, limits in LIMITS.items():
         found = {key for _, key, _ in prose(json.loads((APP / file).read_text()))}
-        assert keys <= found, (file, keys - found)
+        assert set(limits) <= found, (file, set(limits) - found)
+
+
+def test_a_line_makes_one_joke_at_most_by_being_short():
+    """Four sentences is a paragraph, and nobody asked for one."""
+    long = []
+    for file in LIMITS:
+        for where, key, text in prose(json.loads((APP / file).read_text())):
+            sentences = len([s for s in text.replace("!", ".").split(". ") if s.strip()])
+            if key in LIMITS[file] and key not in ("body", "page") and sentences > 3:
+                long.append(f"{file} {where}: {text}")
+    assert not long, "\n".join(long)
+
+
+def test_the_journal_keeps_the_voice():
+    from app.chronicle import compose
+
+    for pool in (compose.OPEN_NEW, compose.OPEN_SOME, compose.OPEN_KNOWN, compose.CLIMB, compose.CLOSE):
+        for line in pool:
+            assert not violations(line, glossary=True), line
 
 
 def test_the_allowlist_only_names_lines_that_still_exist():
@@ -86,11 +109,11 @@ def test_an_exclamation_mark_is_for_a_celebration():
     assert not violations("Level up!", celebration=True)
 
 
-def test_the_retired_words_are_held_only_where_asked():
+def test_the_retired_words():
     for old in ["No knack to choose yet.", "Pick a trade.", "Things seen off", "It got away, loosened.",
-                "The reckoning", "Its hold is 400.", "Days kept: 3", "Unread ground nearby.", "Boxes pay more."]:  # fmt: skip
+                "The reckoning", "Its hold is 400.", "Days kept: 3", "Unread ground nearby.", "Boxes pay more.",
+                "Things settle here.", "Cut the rune.", "Three new notices.", "That was the thing, which was the point."]:  # fmt: skip
         assert violations(old, glossary=True), old
-        assert not violations(old), f"lore and quest prose are not held to the glossary: {old}"
     for new in ["Learn skill", "Creatures defeated", "Weak to distance", "Health 260 / 400", "Wizard level 3",
                 "Explore 40 new tiles this week.", "Chests pay 5% more coins, per rank."]:  # fmt: skip
         assert not violations(new, glossary=True), new

@@ -182,6 +182,7 @@ private struct PathfinderScreen: View {
                 .disabled(model.isWorking)
                 .accessibilityLabel("Start over").accessibilityIdentifier("planner.startOver")
             }
+            HintButton(.planner)
         }
         .padding(.horizontal, 16)
     }

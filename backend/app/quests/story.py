@@ -17,6 +17,7 @@ COMPLETED. There is no second source of truth to drift.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from dataclasses import replace
@@ -32,6 +33,7 @@ from app.characters.models import Character
 from app.core.config import Settings
 from app.core.llm import LLMClient
 from app.core.logging import get_logger
+from app.lore.catalog import articled
 from app.quests.models import QuestInstance, StoryArc, StoryQuest
 from app.quests.templates import ANY_CLASS, template_by_id
 from app.users.models import User
@@ -219,6 +221,9 @@ async def sync(db: AsyncSession) -> None:
             step.template_id = authored_step["templateId"]
             step.prerequisite_slug = authored_step["prerequisiteSlug"]
             step.definition = authored_step.get("definition") or {}
+            steps[step.slug] = step
+    await db.flush()
+    await _reword_open(db, {step.id: slug for slug, step in steps.items()})
     await db.flush()
     _synced = True
 
@@ -332,7 +337,7 @@ async def progress(db: AsyncSession, user: User, character: Character) -> list[d
                     "slug": step.slug,
                     "sequence": step.sequence,
                     "title": step.title,
-                    "description": step.description,
+                    "description": _shown(step, quest),
                     "state": state,
                     "waitingReason": reason,
                     "questId": quest.id if quest is not None and quest.status != COMPLETED else None,
@@ -593,9 +598,66 @@ def _authored(text: str, variables: dict[str, Any]) -> str:
     names nothing, or names something this template does not produce, is used as
     written rather than dropped."""
     try:
-        return text.format(**variables)
+        return articled(text.format(**variables), str(variables.get("objectName") or ""))
     except (KeyError, IndexError, ValueError):
         return text
+
+
+def _known(quest: QuestInstance) -> dict[str, Any]:
+    """What a stored quest still knows of the names it was made with, from its objectives."""
+    out: dict[str, Any] = {}
+    for o in sorted(quest.objectives, key=lambda o: o.order):
+        extra = o.extra or {}
+        for key in ("poiName", "objectName", "objectPlace", "legendName"):
+            if extra.get(key):
+                out.setdefault(key, extra[key])
+        if isinstance(extra.get("to"), dict) and extra["to"].get("name"):
+            out.setdefault("carryToName", extra["to"]["name"])
+    return out
+
+
+def _filled(slug: str, text: str, quest: QuestInstance | None) -> str:
+    """A step's words with its names in; with a name missing, the step's plain line
+    without any (`before`). Never a bare {placeholder}."""
+    text = _authored(text, _known(quest) if quest is not None else {})
+    return str(authored_step(slug).get("before") or "") if "{" in text else text
+
+
+def _shown(step: StoryQuest, quest: QuestInstance | None) -> str:
+    """What the Story page says of a step: the open quest's own words, or the step's."""
+    if quest is not None and quest.status in LIVE_STATES:
+        return quest.description
+    return _filled(step.slug, step.description, quest)
+
+
+async def _reword_open(db: AsyncSession, steps: dict[uuid.UUID, str]) -> None:
+    """An open story quest never expires, so it would keep the words it was offered
+    with for good. When the authored words change, it is told in the new ones."""
+    rows = (
+        await db.execute(
+            select(QuestInstance).where(
+                QuestInstance.story_quest_id.in_(list(steps)), QuestInstance.status.in_(LIVE_STATES)
+            )
+        )
+    ).scalars()
+    for quest in rows:
+        slug = steps[quest.story_quest_id]  # type: ignore[index]
+        words = dict(quest.narrative or {})
+        authored = authored_step(slug)
+        if words.get("told") == _told_in(authored):
+            continue
+        quest.title = _filled(slug, authored["title"], quest)[:120]
+        quest.description = _filled(slug, authored["description"], quest)
+        done = _authored(authored["completion"], _known(quest))
+        words.update(hook=quest.description, completion=None if "{" in done else done, told=_told_in(authored))
+        # Reassigned, not edited in place: the JSON column does not see edits.
+        quest.narrative = words
+
+
+def _told_in(authored: dict[str, Any]) -> str:
+    """Which wording a quest carries, so it is told again only when the wording changes."""
+    words = "|".join(str(authored.get(k) or "") for k in ("title", "description", "completion"))
+    return hashlib.sha256(words.encode()).hexdigest()[:12]
 
 
 async def offer(
@@ -706,8 +768,9 @@ async def offer(
             "hook": _authored(words, generated.variables),
             "completion": _authored(authored.get("completion") or "", generated.variables) or None,
             "source": "story",
-            # Who posted it, and one of their lines: attached last, so nothing drops it.
-            "poster": poster(None, f"{user.id}:{step.slug}", giver=arc_meta.get("giver")),
+            "told": _told_in(authored),
+            # Whose it is, for the titles that count them: attached last, so nothing drops it.
+            "poster": poster(None, giver=arc_meta.get("giver")),
         },
     )
     quest = _persist(user, generated, now)

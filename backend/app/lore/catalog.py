@@ -84,10 +84,7 @@ def cast() -> list[dict[str, Any]]:
     people = _load(CONFIG_DIR / "cast.json")["cast"]
     assert len({p["id"] for p in people}) == len(people), "cast ids must be unique"
     for p in people:
-        assert p["lines"], f"{p['id']} needs lines"
         assert p["posts"] in ("ANY", "BOUNTY", "EXPLORER", "WIZARD", "WARRIOR", "SCRIBE")
-    ids = {p["id"] for p in people}
-    assert all(p["pageBy"] in ids for p in people), "a page is written by somebody in the cast"
     return people
 
 
@@ -102,15 +99,11 @@ def poster_for(character_class: str | None) -> dict[str, Any]:
     return next((p for p in cast() if p["posts"] == wanted), cast_by_id()["ada-pym"])
 
 
-def poster(character_class: str | None, seed: str, giver: str | None = None) -> dict[str, Any]:
-    """The poster on a notice: who put it up and one of their lines, picked by
-    seed so the same notice always carries the same line (never by a model)."""
-    import hashlib
-
+def poster(character_class: str | None, giver: str | None = None) -> dict[str, Any]:
+    """Whose quest it is: kept on the quest for the titles that count them
+    (story.cast_titles). The characters themselves left the app in 0.17.0."""
     person = cast_by_id().get(giver or "") or poster_for(character_class)
-    lines = person["lines"]
-    line = lines[int(hashlib.sha256(seed.encode()).hexdigest()[:8], 16) % len(lines)]
-    return {"castId": person["id"], "name": person["name"], "line": line}
+    return {"castId": person["id"]}
 
 
 # --- codex pages -------------------------------------------------------------
@@ -122,13 +115,8 @@ def codex_book() -> dict[str, Any]:
     assert [c["id"] for c in book["chapters"]] == list(CHAPTERS)
     ids = [e["id"] for e in book["entries"]]
     assert len(ids) == len(set(ids)), "codex ids must be unique"
-    people = cast_by_id()
     for e in book["entries"]:
         assert e["chapter"] in CHAPTERS, f"{e['id']}: unknown chapter"
-        assert e["by"] in people, f"{e['id']}: written by somebody not in the cast"
-        if e["id"] != "the-old-roads":
-            sentences = sum(part.count(". ") + 1 for part in e["body"])
-            assert sentences <= 3, f"{e['id']}: at most three sentences a page"
     return book
 
 

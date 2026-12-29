@@ -36,6 +36,7 @@ struct CharacterHeader: View {
                     }
                 }
                 Spacer(minLength: 8)
+                HintButton(.character)
                 crest
             }
             progress

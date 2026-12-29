@@ -239,7 +239,7 @@ final class QuestDetailModel {
             isChoosingWay = false
             chosenWayId = confirmedWayId
             if let confirmed = ways.first(where: { $0.route.id == confirmedWayId }) { draw(confirmed.route) }
-            wayError = "Couldn't take that road just now. Try again in a moment."
+            wayError = "Couldn't change the route just now. Try again in a moment."
         }
     }
 

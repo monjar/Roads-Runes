@@ -21,13 +21,13 @@ struct QuestsMoreView: View {
 
     var body: some View {
         let board = model.board
-        InnerPage(title: "More quests", backId: "questsMore.back") {
+        InnerPage(title: "More quests", hint: .moreQuests, backId: "questsMore.back") {
             VStack(spacing: 0) {
                 if let bounty = model.bounty {
                     way("Today's bounty", bountyLine(bounty), icon: .wanted, value: "Double", id: "bounty") { bountyDestination = WorldViewModel.place(for: bounty) }
                 }
                 // Pick a time, the board picks the way (0.7.3): planned by the quick start.
-                way("Sealed quest", "The goal opens halfway. Pick a time.", icon: .mystery, id: "sealed") { withAnimation(.snappy) { pickingTime.toggle() } }
+                way("Surprise quest", "You find out the goal halfway. Pick a time.", icon: .mystery, id: "sealed") { withAnimation(.snappy) { pickingTime.toggle() } }
                 if pickingTime { SealedTimes { minutes in QuickStartCoordinator.shared.handle(.sealed(minutes: minutes), autoStart: false) } }
                 if container.session.character?.sheet?.inscribed != nil {
                     way("Rune rides", "Ride a rune's shape", icon: .runeStone, id: "quests.runeRides") { showingRunes = true }
@@ -61,7 +61,7 @@ struct QuestsMoreView: View {
         }
         .navigationDestination(isPresented: $showingSeason) {
             if let season = model.seasonArc {
-                InnerPage(title: SeasonCopy.name(season.season) ?? season.title, detail: season.description, corner: .named(SeasonCopy.icon(season.season), or: .sparkles)) {
+                InnerPage(title: SeasonCopy.name(season.season) ?? season.title, hint: .festival, detail: season.description, corner: .named(SeasonCopy.icon(season.season), or: .sparkles)) {
                     ArcSteps(arc: season) { questId in
                         showingSeason = false
                         open(questId)

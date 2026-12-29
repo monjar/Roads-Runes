@@ -23,7 +23,7 @@ async def deps(
     llm: Annotated[object, Depends(get_pathfinder_llm)],
 ) -> service.Deps:
     if not is_enabled(settings, "pathfinder"):
-        raise NotFound("The Pathfinder is resting. Try again later, or ride a quest's own route.")
+        raise NotFound("The Pathfinder isn't available right now. Try again later, or ride a quest's own route.")
     return service.Deps(db=db, settings=settings, engine=engine, llm=llm, user=user)  # type: ignore[arg-type]
 
 

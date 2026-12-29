@@ -1,4 +1,4 @@
-"""The sealed quest (0.7.3): pick a time, the board picks the way, the goal opens halfway.
+"""The sealed quest (0.7.3), called a surprise quest on screen: pick a time, the board picks the way, the goal opens halfway.
 
 One objective, `hidden` like a puzzle's (quests/service.objective_out drops its
 place until it is done), at somewhere about half the asked time away at the
@@ -56,8 +56,8 @@ TEMPLATE_ID = "SEALED"
 QUEST_TYPE = "SEALED"
 MINUTES = (20, 40, 90)
 REVEAL_AT_FRACTION = 0.5
-DESCRIPTION = "The board picked the way. Your goal opens halfway."
-SUMMARY = "Follow the route. Your goal opens halfway"
+DESCRIPTION = "You find out the goal halfway."
+SUMMARY = "Follow the route. You find out the goal halfway"
 OBJECTIVE_TITLE = "Reach the goal"
 # Roads are about this much longer than the crow's line between two points.
 DETOUR = 1.3
@@ -74,7 +74,7 @@ TILE_RADIUS_M = 250.0
 
 
 def title_for(minutes: int) -> str:
-    return f"Sealed quest ({minutes} min)"
+    return f"Surprise quest ({minutes} min)"
 
 
 def difficulty_for(minutes: int) -> str:

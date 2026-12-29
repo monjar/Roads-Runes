@@ -91,15 +91,15 @@ struct BountyJourneyIntent: AppIntent {
 /// "Give me something for 40 minutes": a sealed quest. The board picks the way
 /// and the goal opens halfway.
 struct QuickQuestIntent: AppIntent {
-    static let title: LocalizedStringResource = "Sealed quest"
-    static let description: IntentDescription? = IntentDescription("The board picks the way. Your goal opens halfway.")
+    static let title: LocalizedStringResource = "Surprise quest"
+    static let description: IntentDescription? = IntentDescription("You find out the goal halfway.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Length", default: .forty)
     var length: QuestLength
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Sealed quest for \(\.$length)")
+        Summary("Surprise quest for \(\.$length)")
     }
 
     var quickStart: QuickStart { .sealed(minutes: length.minutes) }
@@ -162,9 +162,9 @@ struct RoadsAndRunesShortcuts: AppShortcutsProvider {
             phrases: [
                 "Give me something for \(\.$length) with \(.applicationName)",
                 "Give me something for \(\.$length) in \(.applicationName)",
-                "Give me a sealed quest in \(.applicationName)",
+                "Give me a surprise quest in \(.applicationName)",
             ],
-            shortTitle: "Sealed quest",
+            shortTitle: "Surprise quest",
             systemImageName: "hourglass"
         )
         AppShortcut(

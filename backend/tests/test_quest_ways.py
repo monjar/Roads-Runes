@@ -146,7 +146,7 @@ async def test_a_sealed_quest_keeps_the_way_the_board_picked(explorer_client):
     assert r.status_code == 200, r.text
     quest = r.json()
     body = await ways_of(explorer_client, quest["id"])
-    assert len(body["ways"]) == 1 and body["notes"] == ["The board picked this way"]
+    assert len(body["ways"]) == 1 and body["notes"] == ["A surprise quest has only one way"]
     r = await explorer_client.post(f"/quests/{quest['id']}/way", json={"routeId": body["ways"][0]["route"]["id"]})
     assert r.status_code == 409 and r.json()["error"]["code"] == "QUEST_SEALED"
 

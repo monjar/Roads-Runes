@@ -52,9 +52,9 @@ def test_elders_are_named_by_tier():
     assert catalog.name_at_tier(troll, 3) == "Old Arch"
 
 
-def test_every_trade_has_a_guild_a_saying_and_a_crest():
+def test_every_class_has_a_crest_and_no_guild():
     for cid, c in classes.classes().items():
-        assert c["guild"] and c["saying"] and c["crest"], cid
+        assert c["crest"] and not {"guild", "saying"} & set(c), cid
 
 
 def test_every_trade_has_somebody_to_post_for_it():

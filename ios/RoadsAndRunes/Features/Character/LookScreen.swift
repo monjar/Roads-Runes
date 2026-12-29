@@ -14,7 +14,7 @@ struct LookScreen: View {
     private var look: Look { inventory?.look ?? .plain }
 
     var body: some View {
-        InnerPage(title: "Look") {
+        InnerPage(title: "Look", hint: .look) {
             preview
             if let error { ErrorLine(text: error) }
             if inventory != nil, inventory?.look == nil, inventory?.cosmetics == nil {

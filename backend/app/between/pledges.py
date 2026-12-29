@@ -1,6 +1,6 @@
 """The pledge (0.7.3): one creature or quest promised for a day.
 
-Kept, a journey's end says "You said you would. You did." Missed, nothing is ever
+Kept, a journey's end says "You kept your pledge." Missed, nothing is ever
 said or charged: a pledge whose day has passed is marked MISSED the next time the
 pledges are read, and only today's and tomorrow's are ever shown.
 """
@@ -24,7 +24,7 @@ from app.rides.models import Ride
 from app.world_objects import variants
 from app.world_objects.models import WorldObject
 
-KEPT_LINE = "You said you would. You did."
+KEPT_LINE = "You kept your pledge."
 TARGET_GONE = "That creature or quest isn't on your map any more. Pick another."
 WRONG_DAY = "You can pledge for today or tomorrow. Pick one of those."
 QUEST_ICON = "scroll"

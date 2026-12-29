@@ -1,4 +1,4 @@
-"""Every quest has a story: a paragraph, not a caption."""
+"""Every quest has a story: a line or two, and at most one joke (docs/VOICE.md)."""
 
 from __future__ import annotations
 
@@ -48,11 +48,47 @@ async def test_a_streak_older_than_yesterday_is_over(explorer_client):
     assert (card["streakDays"], card["longestStreakDays"], card["streakActiveToday"]) == (0, 9, False)
 
 
-def test_the_model_is_asked_for_a_plain_paragraph_in_the_world():
-    assert "30 to 50 words" in narrative.SYSTEM and "never" in narrative.SYSTEM.lower()
-    # It is told the premise, so its places sit in the same world as everything else.
-    assert "nobody reads them" in narrative.SYSTEM
-    assert "No exclamation marks" in narrative.SYSTEM
+def test_the_model_is_asked_for_a_line_or_two_and_no_old_lore():
+    assert "25 words at most" in narrative.SYSTEM and "at most one joke" in narrative.SYSTEM
+    assert "No riddles" in narrative.SYSTEM and "rune where two ways met" not in narrative.SYSTEM
+
+
+async def told(story: str, place: str | None = None, completion: str = "You found it."):
+    """What `enrich` makes of a story the model wrote about this place."""
+    from types import SimpleNamespace
+
+    from app.quests.generator import GeneratedQuest
+
+    class Model:
+        enabled = True
+
+        async def complete_json(self, system, user, schema):
+            return {"title": "Visit the hill", "story": story, "completion": completion}
+
+    quest = GeneratedQuest.__new__(GeneratedQuest)
+    quest.title, quest.description, quest.character_class = "x", "y", "ANY"
+    quest.activity, quest.difficulty, quest.recommended_distance_km = "RIDE", "EASY", 5
+    quest.objectives = [SimpleNamespace(title="Visit it", extra={"poiName": place})] if place else []
+    quest.variables, quest.narrative = {}, {}
+    return (await narrative.enrich(Model(), quest)).narrative.get("source") == "llm"
+
+
+async def test_a_short_story_is_kept_and_a_long_one_is_not():
+    assert await told("Go and see the hill. A goblin sells tickets.")
+    assert not await told("Go and see the hill. " + "A goblin sells tickets. " * 8)
+    # Too long a last word costs the last word, not the story.
+    assert await told("Go and see the hill.", completion="You found it, and " + "it was a hill, " * 5)
+
+
+async def test_a_story_with_a_number_in_it_is_not_used():
+    """It would be in kilometres, whatever the player counts in."""
+    assert not await told("Ride 4 kilometres to the hill. A goblin sells tickets.")
+    assert await told("Go up Hill 60. A goblin sells tickets.", place="Hill 60")
+
+
+async def test_a_real_place_may_have_a_retired_word_in_its_name():
+    assert await told("Go up Box Hill. A goblin sells tickets.", place="Box Hill")
+    assert not await told("Go and open a box. A goblin sells tickets.")
 
 
 async def test_a_model_line_that_breaks_the_voice_is_not_used():
@@ -86,9 +122,8 @@ async def test_the_model_never_overwrites_a_giver_or_an_authored_completion():
         async def complete_json(self, system, user, schema):
             return {
                 "title": "The Green Hour",
-                "story": "The park has had a quiet year. Quiet is when things settle. "
-                "Go and stand in it for a while, and come home the way you like. Nobody is counting.",
-                "completion": "The park has been looked at.",
+                "story": "Go and stand in the park for a while. The squirrels like an audience.",
+                "completion": "The squirrels took a bow.",
             }
 
     quest = GeneratedQuest.__new__(GeneratedQuest)

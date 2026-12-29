@@ -36,6 +36,7 @@ struct RideScreen: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
             }
+            .overlay(alignment: .topTrailing) { HintButton(.ride).padding(.horizontal, 18).padding(.top, 8) }
             VStack(alignment: .leading, spacing: 12) {
                 // Set large, the ways to go scroll and the button stays.
                 ViewThatFits(in: .vertical) {

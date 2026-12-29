@@ -1,40 +1,49 @@
 # Voice: how the app talks
 
-Roads & Runes tells a simple fantasy story: dragons and wizards and bikes. The
-words on buttons, labels, cards, errors, the Watch and the ride's voice are
-**simple to read and ring of fantasy**. This page wins over `docs/WORLD.md`
-wherever the two disagree (it replaced that page's dry, understated voice and
-its lexicon on 2026-10-04, after the first rides of 0.7.0).
-
-Quest descriptions, quest stories and world lore are not covered here. They are
-the game's author's to write; until they are, leave the existing quest text
-alone and invent no new lore, cast lines or mysteries for it.
+Roads & Runes is an app first, not a novel. Every line says something useful in
+plain words. The humour is silly fantasy: the jokes come from daft creatures, and
+the instructions stay plain. This page covers **every** line a player reads:
+buttons, errors, the Watch, quests, the story, the Codex and anything a model
+writes. (Rewritten 2026-12-29 for 0.17.0. `docs/WORLD.md` is background only.)
 
 ## Rules
 
-1. **Buttons are a verb and a noun**, three words at most: "Open chest", "Plan a
-   ride", "Light a lamp", "Learn skill". No metaphors on anything you tap.
-2. **One word per idea**, from the glossary below, everywhere: phone, Watch,
-   spoken lines and the server's messages.
-3. **Fantasy lives in nouns and names** (creatures, dragons, runes, the bounty,
-   the Codex, guilds). Instructions are plain.
-4. **Say what it does and what it costs first**, flavour second: "Calls a
-   creature to this place. 50 coins, only if one comes."
-5. **Warm and light**, a little playful. Never ominous, never a riddle, never
-   creepy. An exclamation mark is fine for a celebration (a level, a creature
-   defeated, a quest done) and nowhere else.
-6. **Numbers carry a label**: "Health 260 / 400", "Wizard level 3",
-   "3 / 5 rune stones".
-7. **Errors say what happened and what to do**, in two short sentences at most.
-   No codes, no enum names, and never anything that contradicts what the player
-   just did.
-8. **Empty states say how to fill them**: "No creatures met yet. Ride near one
-   to add it."
-9. **The cast** (Ada Pym, Tam Hurdle, Enid Sallow, Walter Garth, Nell Foss)
-   speak only on quest cards, notices and Codex pages: never in menus, settings
-   or errors.
-10. **Still true from the product spec**: never praise speed; nothing to read
-    while moving; a spoken line on the ride is five words or fewer.
+1. **Say what to do, or what it does, first**, in one short sentence.
+2. **Then at most one joke**, and only in descriptions: quest stories, creatures,
+   legends, runes, Codex pages, the journal and "quest done" lines. Never on a
+   button, a setting, an error, an objective, or while riding.
+3. **The joke is something daft a creature, goblin, troll or wizard does.** No
+   riddles, no wise sayings, no mood, nothing mysterious.
+4. **If it isn't funny, leave it out.** Plain is fine.
+5. **Keep it short.** Quest and step text 25 words, "done" lines 12, rune lines
+   15, creature and Codex pages 35.
+6. **Buttons are a verb and a noun**, three words at most: "Open chest", "Plan a
+   ride", "Light a lamp".
+7. **One word per idea**, from the glossary below, everywhere.
+8. **Titles say what you do**: "Open a chest", not "A Box Nobody Came Back For".
+9. **Numbers carry a label**: "Health 260 / 400", "Wizard level 3".
+10. **Errors say what happened and what to do**, in two short sentences at most.
+    No codes and no jokes.
+11. **Empty states say how to fill them**: "No creatures met yet. Ride near one
+    to add it."
+12. **No characters speak.** Nobody posts, signs or is quoted. (Ada Pym and the
+    other four left the app in 0.17.0; their ids stay on quests, unseen, because
+    five titles count them.)
+13. An exclamation mark is for a celebration only. Never praise speed. Nothing to
+    read while moving; a spoken line on the ride is five words or fewer.
+14. **Every page has a "?"** in its corner that says what the page is and what to do
+    there: two or three plain sentences, 30 words, no joke (`PageHint.swift`).
+15. A joke never says anything about a real place's owners, staff or visitors.
+
+## How it sounds
+
+| | Not | But |
+|---|---|---|
+| Quest title | There and Back, Differently | A new way home |
+| Its story | Go somewhere new. Then refuse to come home the same way. | Go somewhere new, then take different roads home. The goblins are watching the old ones. |
+| Its done line | Out one way, back another. Twice the map for one outing. | Home by new roads! The goblins are still waiting. |
+| A Codex page | Ground you have not read. Plenty of people have passed it. That is not the same thing. | The fog covers places you haven't been. Go there and it clears for good. |
+| The journal | Nothing else to report, which is its own kind of report. | No fights today. The creatures saw you coming. |
 
 ## Glossary
 
@@ -49,8 +58,11 @@ alone and invent no new lore, cast lines or mysteries for it.
 | A chest | **chest** | box |
 | A rune piece | **rune stone** | stone of it, shard |
 | Money | **coins**; your balance is your **purse**; extra pay is a **bonus** | AC, the book, a purse of 100 |
-| Your type of character | **class** (Explorer, Wizard, Warrior, Scribe); guild names only in the Codex | trade |
+| Your type of character | **class** (Explorer, Wizard, Warrior, Scribe) | trade, guild |
 | An ability / a point to spend | **skill** / **skill point** | knack, ability point |
+| Roads or tiles you haven't been on | **new roads**, **new tiles** | new ground, unread ground |
+| The goal for the week | **this week's quest** | the week's notice |
+| Where a creature is | it **lives**, **sits** or **hides** there | it has settled |
 | Days in a row | **streak** | days kept |
 | A recorded activity | **ride**, **run** or **walk** when known; **journey** when it could be any | outing, adventure |
 | A journey with no route (0.9.2) | **Ride anywhere** (**Run anywhere**, **Walk anywhere**), the button; the card under it says "No route. Every chest, creature and place on the way counts." The journey itself is still a **Free ride** | free roam, roam, explore mode, wander |
@@ -70,8 +82,8 @@ alone and invent no new lore, cast lines or mysteries for it.
 | Other consumables | **lamp**, **rest token**, **sealed chest** | — |
 | A creature with a twist | **Stubborn**, **Skittish** or **Mossy** before its name | variant, mutation |
 | One that got away twice and came back | a **grudge**: "Fen Troll the Grumpy" | nemesis, revenant |
-| A quest whose goal you learn on the way | **sealed quest** ("The board picked the way. Your goal opens halfway.") | fate's errand, mystery quest |
-| A promise to go out for something | **pledge**; the button is **Pledge it**; kept: "You said you would. You did." | vow, oath |
+| A quest whose goal you learn on the way | **surprise quest** ("You find out the goal halfway."); `sealed` in the code | sealed quest, mystery quest |
+| A promise to go out for something | **pledge**; the button is **Pledge it**; kept: "You kept your pledge." | vow, oath |
 | A note to your future self at a place | **letter**; the button is **Leave a letter** | message, cairn |
 | A real reward set against coins | **savings goal** | treasury |
 | The picture of a journey to send someone | **share card** | — |
@@ -94,7 +106,8 @@ board, Codex, Journal, deeds, titles, the fog, lamp, gear, bag.
 
 ## Checks
 
-- `backend/app/lore/voice.py` and `tests/test_voice.py` hold the server's
-  config labels to the glossary.
+- `backend/app/lore/voice.py` and `tests/test_voice.py` hold every line in
+  the server's config, the journal's lines and a model's stories to the banned and
+  retired words and to the lengths above.
 - UI tests find controls by accessibility identifier, not by their words, so a
   rewrite does not break them.

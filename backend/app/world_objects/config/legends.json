@@ -1,5 +1,5 @@
 {
-  "_comment": "Legends, the old ones (docs/ROADMAP.md 0.8.0 and Appendix I; on screen 'legends'). Read by app/legends/catalog.py, which asserts the shape. One is awake at a time; it wakes when the player has defeated `wakeAfterDefeats` creatures since the last one woke, in this order, skipping the defeated; after all five, round two ('the Fog Dragon II') with health × (1 + roundHealthScale × (round - 1)). Health is `phases` phases of `phaseHealth`; a journey's effort is folded with the fight model (world_objects/fight.py) against the current phase's weakTo/resists. A phase's `rune` says what rune lands on it: ANY (any rune shape cut near it, or a woken rune), WOKEN (only a rune woken on a rune ride), or a rune id (only that rune's shape). `stopIsWord`: a stop of `stopSeconds` within the note's reach is a note. A waking tests at most `anchorTries` spots for each legend and `wakeReachTests` in all. Healing is `healPerWeek` of a phase per full week left alone; asleep after `sleepAfterDays`. Text is placeholder for the author.",
+  "_comment": "Legends, the old ones (docs/ROADMAP.md 0.8.0 and Appendix I; on screen 'legends'). Read by app/legends/catalog.py, which asserts the shape. One is awake at a time; it wakes when the player has defeated `wakeAfterDefeats` creatures since the last one woke, in this order, skipping the defeated; after all five, round two ('the Fog Dragon II') with health × (1 + roundHealthScale × (round - 1)). Health is `phases` phases of `phaseHealth`; a journey's effort is folded with the fight model (world_objects/fight.py) against the current phase's weakTo/resists. A phase's `rune` says what rune lands on it: ANY (any rune shape cut near it, or a woken rune), WOKEN (only a rune woken on a rune ride), or a rune id (only that rune's shape). `stopIsWord`: a stop of `stopSeconds` within the note's reach is a note. A waking tests at most `anchorTries` spots for each legend and `wakeReachTests` in all. Healing is `healPerWeek` of a phase per full week left alone; asleep after `sleepAfterDays`.",
   "phases": 3,
   "phaseHealth": 500,
   "groundMeters": 1000,
@@ -24,8 +24,8 @@
       "rune": "hagalaz",
       "livesAt": "the biggest stretch of unexplored tiles near you",
       "home": {"rule": "FOG"},
-      "flavour": "A big grey dragon that naps wherever the map is still unexplored.",
-      "page": "The Fog Dragon loves the fog and curls up in the middle of it. Explore the tiles around it and it soon has nowhere comfy left to lie.",
+      "flavour": "A big grey dragon that naps wherever your map is still foggy.",
+      "page": "Naps in the thickest fog it can find. Explore the tiles around it and it runs out of comfy places to lie.",
       "phases": [
         {"weakTo": ["GROUND"], "resists": ["WORD"]},
         {"weakTo": ["GROUND", "ROAD"], "resists": ["WORD"]},
@@ -44,8 +44,8 @@
         "tags": {"natural": ["water", "wetland"], "water": ["*"], "waterway": ["*"], "leisure": ["marina"]},
         "near": {"categories": ["TRAIL"], "meters": 200}
       },
-      "flavour": "A long green wyrm that lazes in the water beside a path.",
-      "page": "The Water Wyrm likes company and a bit of a chat. Stop beside it, leave it a note, and it will happily move along.",
+      "flavour": "A long green wyrm that floats about by the path, hoping for a chat.",
+      "page": "Floats about by the path, hoping for a chat. Stop beside it and leave it a note, and it'll happily move along.",
       "phases": [
         {"weakTo": ["WORD"], "resists": ["CLIMB"]},
         {"weakTo": ["WORD"], "resists": ["CLIMB"], "stopIsWord": true},
@@ -63,8 +63,8 @@
         "categories": ["VIEWPOINT"],
         "highestTag": "ele"
       },
-      "flavour": "A stout old king who sits on the highest hill around and will not come down.",
-      "page": "The Hill King thinks the top of his hill is the best seat in the land. Climb up to see him, and leave him a note when you get there.",
+      "flavour": "A stout old king on the highest hill. He won't come down.",
+      "page": "Sits on the highest hill because his knees won't let him down. Climb up to see him, and leave him a note at the top.",
       "phases": [
         {"weakTo": ["CLIMB"], "resists": ["GROUND"]},
         {"weakTo": ["CLIMB", "ROAD"], "resists": ["GROUND"]},
@@ -82,8 +82,8 @@
         "categories": ["TRAIL"],
         "preferTags": {"route": ["*"]}
       },
-      "flavour": "A wyrm as long as a trail, stretched out along it from end to end.",
-      "page": "The Trail Wyrm only shifts for someone who goes a good way along its trail. Keep going past it and it moves over, a bit at a time.",
+      "flavour": "A wyrm as long as a trail. It's lying on the trail.",
+      "page": "Lies along the whole trail and won't budge. Keep going past it, and explore around it, and it shuffles over a bit at a time.",
       "phases": [
         {"weakTo": ["ROAD"], "resists": ["WORD"]},
         {"weakTo": ["GROUND"], "resists": ["WORD"]},
@@ -100,8 +100,8 @@
         "rule": "PLACE",
         "categories": ["HISTORICAL", "CULTURAL"]
       },
-      "flavour": "A friendly stone giant at an old place, covered in worn-down runes.",
-      "page": "The Rune Golem was carved a long time ago and only listens to runes. Ride any rune shape beside it, then its own rune, Dagaz, then a rune you have woken.",
+      "flavour": "A friendly stone giant covered in worn-out runes.",
+      "page": "Only listens to runes. Make any rune shape beside it, then its own rune, Dagaz, then a rune you've woken. It's a bit fussy.",
       "phases": [
         {"weakTo": ["RUNE"], "resists": ["ROAD"], "rune": "ANY"},
         {"weakTo": ["RUNE"], "resists": ["ROAD"], "rune": "dagaz"},
