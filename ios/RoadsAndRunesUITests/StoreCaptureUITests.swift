@@ -27,9 +27,9 @@ final class StoreCaptureUITests: RiderUITestCase {
         pause(2)
         snap("quests")
 
-        // One that goes somewhere, if there is one.
-        let place = app.buttons.matching(identifier: "questRow").matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Ride to ", "Stop at ")).firstMatch
-        (place.exists ? place : shortestQuest).tap()
+        // One for new roads, if there is one: its page shows the most (the tiles on its route, and two steps).
+        let newRoads = app.buttons.matching(identifier: "questRow").matching(NSPredicate(format: "label CONTAINS[c] %@", "of new roads")).firstMatch
+        (newRoads.exists ? newRoads : shortestQuest).tap()
         waitFor(app.buttons["quest.start"], 60)
         pause(8)
         snap("quest")
