@@ -374,7 +374,7 @@ struct StatsView: View {
             }
             VStack(spacing: 0) {
                 if Skin.current != .tabletop { RowRule() }
-                InfoRow(icon: .treasureMap, tone: .blue, title: "New ground", value: f.distance(meters: stats.newTerritoryKm * 1000))
+                InfoRow(icon: .treasureMap, tone: .blue, title: "New roads", value: f.distance(meters: stats.newTerritoryKm * 1000))
                 RowRule()
                 InfoRow(icon: .openBook, tone: .purple, title: "Story quests", value: "\(stats.storyQuestsCompleted)")
                 if let average = stats.averageSpeedMps {

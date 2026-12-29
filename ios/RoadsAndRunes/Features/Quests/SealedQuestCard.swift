@@ -2,8 +2,8 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// A sealed quest's lengths (0.7.3): 20, 40 or 90 minutes. The board picks the way and
-/// the goal opens halfway; each plans at once and opens the route card with Start.
+/// A surprise quest's lengths (0.7.3; `sealed` in the code): 20, 40 or 90 minutes. You find
+/// out the goal halfway; each plans at once and opens the route card with Start.
 struct SealedTimes: View {
     let onPick: (Int) -> Void
 
@@ -12,7 +12,7 @@ struct SealedTimes: View {
             ForEach(SealedQuest.minuteChoices, id: \.self) { minutes in
                 Button("\(minutes) min") { onPick(minutes) }
                     .buttonStyle(.surfacePill)
-                    .accessibilityLabel("Sealed quest, \(minutes) minutes")
+                    .accessibilityLabel("Surprise quest, \(minutes) minutes")
                     .accessibilityIdentifier("sealed.\(minutes)")
             }
             Spacer(minLength: 0)

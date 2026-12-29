@@ -81,18 +81,18 @@ public enum SampleData {
     )
 
     public static let sampleClasses: [ClassInfo] = [
-        ClassInfo(id: "EXPLORER", name: "Explorer", tagline: "Goes first. Moves the edge of the map.",
-                  description: "The Wayfinders went ahead and decided where the road would go. New roads, new ground and places nobody pointed you at pay best.",
-                  enabled: true, guild: "the Wayfinders", saying: "The edge moves.", crest: "explorer"),
-        ClassInfo(id: "WIZARD", name: "Wizard", tagline: "Cuts the runes again. Looks twice.",
-                  description: "The Cutters kept the runes legible. Old stones, odd markers and shapes drawn with your own track pay best.",
-                  enabled: true, guild: "the Cutters", saying: "Look twice, then once more.", crest: "wizard"),
-        ClassInfo(id: "WARRIOR", name: "Warrior", tagline: "Keeps the road with the legs. Pays the hill.",
-                  description: "The Menders carried the stone. Distance, height and long hours out pay best, measured against yourself.",
-                  enabled: true, guild: "the Menders", saying: "The hill does not negotiate.", crest: "warrior"),
-        ClassInfo(id: "SCRIBE", name: "Scribe", tagline: "Stops, looks, writes it down.",
-                  description: "The Clerks kept the toll-book and everything else. Notes, photographs and places looked at properly pay best.",
-                  enabled: true, guild: "the Clerks", saying: "It may as well be you.", crest: "scribe"),
+        ClassInfo(id: "EXPLORER", name: "Explorer", tagline: "Goes first and finds the way.",
+                  description: "Earns the most XP for exploring: new roads and new tiles pay best.",
+                  enabled: true, crest: "explorer"),
+        ClassInfo(id: "WIZARD", name: "Wizard", tagline: "Reads the runes and looks twice.",
+                  description: "Earns the most XP for finding places and finishing quests, and is best with runes.",
+                  enabled: true, crest: "wizard"),
+        ClassInfo(id: "WARRIOR", name: "Warrior", tagline: "Goes the distance and takes the hill.",
+                  description: "Earns the most XP for distance and climbing, measured against yourself and nobody else.",
+                  enabled: true, crest: "warrior"),
+        ClassInfo(id: "SCRIBE", name: "Scribe", tagline: "Stops, looks and writes it down.",
+                  description: "Earns the most XP for finding places and quest objectives, and is best with notes.",
+                  enabled: true, crest: "scribe"),
     ]
 
     public static let sampleBike = Bike(
@@ -119,8 +119,9 @@ public enum SampleData {
 
     public static let sampleQuest = Quest(
         id: questId, questType: "EXPLORE_REGION", characterClass: .explorer, templateId: "EXPLORER_NEW_TERRITORY",
-        title: "Beyond the Water", description: "Cross the river and find roads you have never ridden.",
-        narrative: QuestNarrative(summary: "Ride to Old Station on 5 km of new roads", hook: "The far bank is unmapped in your journal.", completion: "New lines appear on the map."),
+        title: "Over the river", description: "Cross the river and find new roads. The trolls say the bridge is safe.",
+        narrative: QuestNarrative(summary: "Ride to Old Station on 5 km of new roads", hook: "Cross the river and find new roads. The trolls say the bridge is safe.",
+                                  completion: "You made it over! The trolls owe someone money."),
         difficulty: .moderate, recommendedDistanceKm: 28, estimatedDurationMinutes: 120, baseXP: 350, status: .available,
         origin: origin, objectives: sampleObjectives, rewards: QuestRewards(xp: 350, ac: 60, items: [], titles: []), createdAt: referenceDate
     )
@@ -222,7 +223,7 @@ public enum SampleData {
         id: UUID(uuidString: "8A1F0B2C-0000-4000-8000-00000000A001")!, kind: .monster, tier: 2,
         latitude: 51.4952, longitude: -0.0265, name: "Lock Wraith", anchorName: "Southwark Park", bounty: true, rewardAC: 300,
         expiresAt: referenceDate.addingTimeInterval(3 * 86_400),
-        monster: MonsterInfo(hp: 200, flavour: "Colder, and it has learned to wait where people slow down.", killMethods: [
+        monster: MonsterInfo(hp: 200, flavour: "Colder, and it has started waiting by the lock for company.", killMethods: [
             KillMethod(
                 method: .pace,
                 params: [
@@ -287,66 +288,58 @@ public enum SampleData {
     /// A smaller codex than the server's, with every kind of page in it.
     public static let sampleCodex = Codex(
         chapters: [
-            CodexChapter(id: "WORLD", title: "The Old Roads"),
-            CodexChapter(id: "CREATURES", title: "Things that settle"),
+            CodexChapter(id: "WORLD", title: "How it works"),
+            CodexChapter(id: "CREATURES", title: "Creatures"),
             CodexChapter(id: "RUNES", title: "Runes"),
-            CodexChapter(id: "PEOPLE", title: "People"),
-            CodexChapter(id: "PLACES", title: "Places found"),
+            CodexChapter(id: "PEOPLE", title: "Classes"),
+            CodexChapter(id: "PLACES", title: "Places"),
         ],
         entries: [
-            CodexEntry(id: "the-old-roads", chapter: "WORLD", title: "The Old Roads", body: [
-                "Every road was written once. The people who made them cut a rune where two ways met.",
-                "People still use the roads. Nobody reads them. A road that is used and not read goes vague. That is the fog.",
-            ], by: "enid-sallow", byName: "Enid Sallow"),
+            CodexEntry(id: "the-old-roads", chapter: "WORLD", title: "The basics",
+                       body: ["Ride, run or walk around your real streets. Clear the fog, open chests, defeat creatures and finish quests. That's the whole game. The dragons are a bonus."],
+                       by: "roads-and-runes", byName: "Roads & Runes"),
             CodexEntry(id: "the-fog", chapter: "WORLD", title: "The fog",
-                       body: ["Ground you have not read. Plenty of people have passed it. That is not the same thing."],
-                       by: "enid-sallow", byName: "Enid Sallow"),
-            CodexEntry(id: "old-coin", chapter: "WORLD", title: "Old coin",
-                       body: ["The roads pay in old coin. Nobody will change it for you."],
-                       by: "walter-garth", byName: "Walter Garth"),
-            CodexEntry(id: "the-wayfinders", chapter: "PEOPLE", title: "The Wayfinders",
-                       body: ["They went ahead and decided where the road would go. Their saying: the edge moves."],
-                       by: "enid-sallow", byName: "Enid Sallow", characterClass: "EXPLORER"),
+                       body: ["The fog covers places you haven't been. Go there and it clears for good."],
+                       by: "roads-and-runes", byName: "Roads & Runes"),
+            CodexEntry(id: "old-coin", chapter: "WORLD", title: "Coins",
+                       body: ["You earn coins from chests, creatures and quests. Spend them on lamps, runes and things at the stall. Real shops won't take them. We asked."],
+                       by: "roads-and-runes", byName: "Roads & Runes"),
+            CodexEntry(id: "the-wayfinders", chapter: "PEOPLE", title: "Explorer",
+                       body: ["Best at exploring. New roads and new tiles pay the most XP. Always sure it's just round this corner."],
+                       by: "roads-and-runes", byName: "Roads & Runes", characterClass: "EXPLORER"),
         ],
         creatures: [
-            creature("bog-wraith", "Bog Wraith", "WATER", "A cold patch of air that follows the bank.",
-                     hint: "Keeps to water and the paths beside it.", leaves: "a cold button", wants: ["GROUND", "WORD"],
+            creature("bog-wraith", "Bog Wraith", "WATER", "A cold, soggy ghost that follows people along the bank.",
+                     hint: "Lives by water and the paths beside it.", leaves: "a cold button", wants: ["GROUND", "WORD"],
                      minds: "CLIMB", elders: ("Lock Wraith", "the Long Cold"),
                      sigil: CreatureSigil(body: "wisp", feature: "hood", mark: "reeds"), state: .met, seen: 3, seenOff: 1),
-            creature("fen-troll", "Fen Troll", "WATER", "Sleeps by the water; wakes for footsteps.",
-                     hint: "Keeps to water.", leaves: "a bridge nail", wants: ["ROAD", "RUNE"], minds: "WORD", rune: "dagaz",
+            creature("fen-troll", "Fen Troll", "WATER", "A sleepy troll who lives by the water and hates being woken.",
+                     hint: "Lives by water.", leaves: "a bridge nail", wants: ["ROAD", "RUNE"], minds: "WORD", rune: "dagaz",
                      elders: ("Culvert Troll", "Old Arch"), sigil: CreatureSigil(body: "hulk", feature: "horns", mark: "water"),
                      state: .seen, seen: 1),
-            creature("rook-lord", "Rook Lord", "GREEN", "Holds the green by the sheer number of rooks.",
-                     hint: "Keeps to parks and gardens.", leaves: "a black feather", wants: ["GROUND", "WORD"], minds: "CLIMB",
+            creature("rook-lord", "Rook Lord", "GREEN", "Says he's in charge of the park. The rooks disagree.",
+                     hint: "Lives near parks and gardens.", leaves: "a black feather", wants: ["GROUND", "WORD"], minds: "CLIMB",
                      elders: ("Rook Baron", "the Parliament"), sigil: CreatureSigil(body: "bird", feature: "crown", mark: "tree"),
                      state: .unseen),
-            creature("grey-stag", "Grey Stag", "GREEN", "Stands in the mist and dares you.",
-                     hint: "Keeps to high places.", leaves: "a tine", wants: ["CLIMB", "RUNE"], minds: "WORD", rune: "kenaz",
+            creature("grey-stag", "Grey Stag", "GREEN", "A proud stag that always stands on the highest bit.",
+                     hint: "Lives near high places.", leaves: "a tine", wants: ["CLIMB", "RUNE"], minds: "WORD", rune: "kenaz",
                      elders: ("Grey Hart", "the Grey Royal"), sigil: CreatureSigil(body: "beast", feature: "antlers", mark: "mist"),
                      state: .unseen),
         ],
         runes: [
-            rune("fehu", "Fehu", 1, "TRADE", "The toll-rune. What a road is owed.", lends: "coin"),
-            rune("ansuz", "Ansuz", 4, "ROAD", "The word-rune. A place named is a place kept.", lends: "the word", form: "NOTE", held: 1),
-            rune("raido", "Raido", 5, "ROAD", "The road-rune. Cut it again and the way remembers you.", lends: "the road", form: "LOOP", held: 2),
-            rune("kenaz", "Kenaz", 6, "ROAD", "The torch. It shows what is there, which is not always welcome.", lends: "sight", form: "TRIANGLE"),
-            rune("wunjo", "Wunjo", 8, "ROAD", "The glad rune. Roads were also for going somewhere pleasant.", lends: "a stop", form: "STOP"),
-            rune("sowilo", "Sowilo", 16, "ROAD", "The sun. A road goes somewhere; this is the somewhere.", lends: "a rune's reach", form: "ZIGZAG"),
-            rune("dagaz", "Dagaz", 23, "ROAD", "The day-rune. Dawn and dusk are the same mark seen from each side.", lends: "the day's first outing", form: "SQUARE"),
+            rune("fehu", "Fehu", 1, "TRADE", "Your districts pay more coins. Dragons love this one.", lends: "coin"),
+            rune("ansuz", "Ansuz", 4, "ROAD", "Your notes reach creatures further away. Keep it short. Trolls read slowly.", lends: "a note", form: "NOTE", held: 1),
+            rune("raido", "Raido", 5, "ROAD", "Makes your first hit on a creature stronger. Ogres say it's cheating.", lends: "distance", form: "LOOP", held: 2),
+            rune("kenaz", "Kenaz", 6, "ROAD", "Shows you more of the map. Wizards use it to find the loo.", lends: "sight", form: "TRIANGLE"),
+            rune("wunjo", "Wunjo", 8, "ROAD", "A café stop counts as a note. At last, a use for cake.", lends: "a stop", form: "STOP"),
+            rune("sowilo", "Sowilo", 16, "ROAD", "Rune shapes reach creatures further away. Vampires have complained.", lends: "a rune's reach", form: "ZIGZAG"),
+            rune("dagaz", "Dagaz", 23, "ROAD", "Creatures resist nothing on your first journey each day. They aren't morning people.", lends: "the day's first journey", form: "SQUARE"),
         ],
         sixes: [
-            CodexSix(id: "ROAD", name: "the Road Six", how: "Found lying anywhere. Rune-stones work loose."),
-            CodexSix(id: "TRADE", name: "the Trade Six", how: "Given by the trades, at the end of a chapter."),
+            CodexSix(id: "ROAD", name: "the Road Six", how: "Found anywhere, as rune stones on the map."),
+            CodexSix(id: "TRADE", name: "the Trade Six", how: "Given by your class at the end of a chapter."),
         ],
-        people: [
-            CodexPerson(id: "ada-pym", name: "Ada Pym", role: "Keeps the board", posts: "ANY",
-                        page: "Pins what needs looking at and does not say who told her.", pageBy: "enid-sallow",
-                        lines: ["Wanted: somebody. The park, north side. Up since Tuesday."]),
-            CodexPerson(id: "walter-garth", name: "Walter Garth", role: "Toll-keeper", posts: "SCRIBE",
-                        page: "Keeps the book: every coin in and every coin out.", pageBy: "enid-sallow",
-                        lines: ["Nothing is yours until it is in the book."]),
-        ],
+        people: [],
         counts: CodexCounts(creaturesSeenOff: 1, creaturesSeen: 2, creaturesTotal: 12, runesHeld: 2, runesTotal: 24)
     )
 
@@ -379,72 +372,72 @@ public enum SampleData {
     public static let sampleStoryArcs: [StoryArc] = [
         StoryArc(
             slug: "first-light",
-            title: "First Light",
-            description: "Nobody starts out knowing the roads. They start by going outside, and then a little further than last time.",
+            title: "First steps",
+            description: "Three short quests to get you going. The fog has been told to expect you.",
             minLevel: 1,
             unlocked: true,
             quests: [
-                StoryStep(slug: "first-light-out-of-the-door", sequence: 1, title: "Out of the Door",
-                          description: "The hardest part of any outing is the first hundred metres.", state: .completed),
-                StoryStep(slug: "first-light-something-green", sequence: 2, title: "Something Green",
-                          description: "Every town keeps a green place, and most people pass the turning for years.", state: .open, questId: questId),
-                StoryStep(slug: "first-light-somewhere-to-look-from", sequence: 3, title: "Somewhere to Look From",
-                          description: "Ground you have read looks different from above it.", state: .locked),
+                StoryStep(slug: "first-light-out-of-the-door", sequence: 1, title: "Try a new road",
+                          description: "Take roads you've never used. Any will do. The imps have moved the signs, so good luck.", state: .completed),
+                StoryStep(slug: "first-light-something-green", sequence: 2, title: "Somewhere green",
+                          description: "Visit a green place, then come home a different way. The hedgehogs have tidied up for you.", state: .open, questId: questId),
+                StoryStep(slug: "first-light-somewhere-to-look-from", sequence: 3, title: "See the view",
+                          description: "Go up somewhere with a good view. You can see all the way to the next troll.", state: .locked),
             ],
-            track: "MAIN", act: 1, actTitle: "The Board", chapter: 1, giver: "ada-pym",
+            track: "MAIN", act: 1, actTitle: "Getting started", chapter: 1,
             reward: StoryStanding.Reward(title: "Early Riser", ac: 100)
         ),
         StoryArc(
             slug: "what-settles",
-            title: "What Settles",
-            description: "A road used and not read goes vague, and things settle in the vague parts. Not wicked; in the way.",
+            title: "Clear the roads",
+            description: "Creatures are blocking the roads and nobody else fancies it. Off you go.",
             minLevel: 1,
             unlocked: false,
             quests: [
-                StoryStep(slug: "what-settles-something-in-the-way", sequence: 1, title: "Something in the Way",
-                          description: "One on the board with a name and a place.", state: .ready),
-                StoryStep(slug: "what-settles-a-box-nobody-came-back-for", sequence: 2, title: "A Box Nobody Came Back For",
-                          description: "A waywright buried it when the gate closed.", state: .locked),
-                StoryStep(slug: "what-settles-three-patches", sequence: 3, title: "Three Patches",
-                          description: "Three patches of unread ground within reach.", state: .locked),
+                StoryStep(slug: "what-settles-something-in-the-way", sequence: 1, title: "Defeat a creature",
+                          description: "There's a creature near you. Tap it on the map to see what it's weak to, then go and defeat it.", state: .ready),
+                StoryStep(slug: "what-settles-a-box-nobody-came-back-for", sequence: 2, title: "Open a chest",
+                          description: "There's a chest near you. Get close and it's yours. The pirate forgot where he buried it.", state: .locked),
+                StoryStep(slug: "what-settles-three-patches", sequence: 3, title: "Three new places",
+                          description: "Visit three places you've never been to. The fog there is new and a bit nervous.", state: .locked),
             ],
-            track: "MAIN", act: 1, actTitle: "The Board", chapter: 2, after: "first-light", giver: "ada-pym",
+            track: "MAIN", act: 1, actTitle: "Getting started", chapter: 2, after: "first-light",
             reward: StoryStanding.Reward(title: "Somebody", ac: 150)
         ),
         StoryArc(
             slug: "the-edge-of-the-map",
-            title: "The Edge of the Map",
-            description: "A Wayfinder's map has an edge, and the edge moves. This is the work of moving it.",
+            title: "Past the edge",
+            description: "Three quests that go further than your map does. It's mostly fog out there. Some sheep.",
             characterClass: .explorer,
             minLevel: 2,
             unlocked: true,
             quests: [
-                StoryStep(slug: "edge-of-the-map-past-the-fog", sequence: 1, title: "Past the Fog",
-                          description: "Ways you have never taken, and enough of them to be sure it was deliberate.", state: .waiting,
-                          waitingReason: "Waiting for unread ground within reach."),
+                StoryStep(slug: "edge-of-the-map-past-the-fog", sequence: 1, title: "Into the fog",
+                          description: "Go down lots of roads you've never used. The fog is mostly harmless.", state: .waiting,
+                          waitingReason: "Waiting for new tiles near you."),
             ],
-            track: "SIDE", giver: "nell-foss", reward: StoryStanding.Reward(title: "Edgewalker", ac: 200)
+            track: "SIDE", reward: StoryStanding.Reward(title: "Edgewalker", ac: 200)
         ),
     ]
 
     public static let sampleTitles: [TitleInfo] = [
-        TitleInfo(slug: "level-1", name: "Passer-by", source: "LEVEL", how: "Go out once.", earned: true, earnedAt: referenceDate),
+        TitleInfo(slug: "level-1", name: "Passer-by", source: "LEVEL", how: "Finish your first journey.", earned: true, earnedAt: referenceDate),
         TitleInfo(slug: "level-5", name: "Familiar Face", source: "LEVEL", how: "Reach level 5.", earned: true, earnedAt: referenceDate, worn: true),
-        TitleInfo(slug: "arc-first-light", name: "Early Riser", source: "ARC", how: "Finish First Light.", earned: false),
+        TitleInfo(slug: "arc-first-light", name: "Early Riser", source: "ARC", how: "Finish the story chapter “First steps”.", earned: false),
         TitleInfo(slug: "level-10", name: "Roadwise", source: "LEVEL", how: "Reach level 10.", earned: false),
     ]
 
     public static let sampleRunes = RunesState(
         runes: [
-            RuneInfo(id: "raido", name: "Raido", six: "ROAD", gloss: "The road-rune. Cut it again and the way remembers you.", roadForm: "LOOP",
+            RuneInfo(id: "raido", name: "Raido", six: "ROAD", gloss: "Makes your first hit on a creature stronger. Ogres say it's cheating.", roadForm: "LOOP",
                      held: true, rank: 1, shards: 2, inscribed: true,
-                     rule: "The opening blow, what the outing did before it met something, counts 2× at contact.",
+                     rule: "Your first hit on a creature is 2× stronger.",
                      nextRank: RuneInfo.RankCost(shards: 2, coins: 100)),
-            RuneInfo(id: "kenaz", name: "Kenaz", six: "ROAD", gloss: "The torch. It shows what is there, which is not always welcome.",
-                     roadForm: "TRIANGLE", held: true, rank: 1, rule: "1 ring of ground read round each place found; things are sighted 600 m out.",
+            RuneInfo(id: "kenaz", name: "Kenaz", six: "ROAD", gloss: "Shows you more of the map. Wizards use it to find the loo.",
+                     roadForm: "TRIANGLE", held: true, rank: 1, rule: "1 extra ring of tiles explored round each place found. You see creatures from 600 m away.",
                      nextRank: RuneInfo.RankCost(shards: 2, coins: 100)),
             RuneInfo(id: "laguz", name: "Laguz", six: "GROUND", held: false,
-                     rule: "Things that keep to water count the road as something they want: the first 1 met on an outing."),
+                     rule: "The first water creature you meet on a journey is weak to distance."),
         ],
         inscribed: ["raido"], slots: 1, slotsAtLevel: [1, 10, 25]
     )
@@ -460,22 +453,22 @@ public enum SampleData {
                             title: "Well Travelled", frame: "legs-2"),
             DeedsState.Deed(id: "LUNGS", name: "Lungs", what: "Height climbed, in all", unit: "m", value: 2400, tier: 1, next: 5000,
                             title: "Up and Over", frame: "lungs-1"),
-            DeedsState.Deed(id: "EYES", name: "Eyes", what: "New ground read, in all", unit: "patches", value: 412, tier: 1, next: 500,
+            DeedsState.Deed(id: "EYES", name: "Eyes", what: "Tiles explored, in all", unit: "tiles", value: 412, tier: 1, next: 500,
                             title: "Looker", frame: "eyes-1"),
-            DeedsState.Deed(id: "HAND", name: "Hand", what: "Runes cut with your track", unit: "runes", value: 1, tier: 1, next: 5,
+            DeedsState.Deed(id: "HAND", name: "Hand", what: "Rune shapes ridden, in all", unit: "shapes", value: 1, tier: 1, next: 5,
                             title: "First Cut", frame: "hand-1"),
-            DeedsState.Deed(id: "INK", name: "Ink", what: "Words written out there", unit: "words", value: 0, tier: 0, next: 1),
+            DeedsState.Deed(id: "INK", name: "Ink", what: "Notes written on your journeys", unit: "notes", value: 0, tier: 0, next: 1),
         ],
         records: [
             DeedsState.Record(id: "RECORD_FURTHEST", name: "Furthest from where you usually start", unit: "km", value: 14.2),
-            DeedsState.Record(id: "RECORD_NEW_GROUND", name: "Most new ground on one outing", unit: "patches", value: 61),
+            DeedsState.Record(id: "RECORD_NEW_GROUND", name: "Most tiles explored on one journey", unit: "tiles", value: 61),
             DeedsState.Record(id: "RECORD_HIGHEST", name: "Highest point reached", unit: "m", value: 142),
         ]
     )
 
     public static let sampleWeekNotice = WeekNotice(
-        week: "2026-W41", kind: "OUTINGS", title: "Three outings this week.", line: "Pinned Monday. Comes down Sunday night.",
-        postedBy: "Ada Pym", target: 3, unit: "outings", progress: 1, done: false, paid: false, coins: 150, xp: 200,
+        week: "2026-W41", kind: "OUTINGS", title: "Go on 3 journeys this week.",
+        target: 3, unit: "journeys", progress: 1, done: false, paid: false, coins: 150, xp: 200,
         endsAt: referenceDate.addingTimeInterval(4 * 86_400)
     )
 

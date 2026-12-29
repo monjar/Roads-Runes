@@ -145,7 +145,7 @@ struct EncounterCard: View {
             }
             if let groundRound, groundRound.of > 0 {
                 row(.treasureMap, groundRound.unread == 0
-                    ? "You've explored all the ground around it."
+                    ? "You've explored all the tiles around it."
                     : "\(groundRound.unread) of \(groundRound.of) tiles around it are unexplored.")
                     .accessibilityIdentifier("encounter.ground")
             }

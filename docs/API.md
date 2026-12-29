@@ -192,7 +192,7 @@ is true once the player has chosen what to wear. `sheet` gains `vsEldersPct`,
 `ability.working` (0.6.0, optional) says whether the server acts on that knack
 yet; the character sheet marks the others "not yet".
 
-- `GET /character/classes` → `[ClassInfo]`: `{"id": "WIZARD", "name": "Wizard", "tagline": "Cuts the runes again. Looks twice.", "description": "…", "enabled": true, "guild": "the Cutters", "saying": "Look twice, then once more.", "crest": "wizard"}`. `guild`, `saying` and `crest` are optional (0.6.0); a trade's lore is in `docs/WORLD.md`.
+- `GET /character/classes` → `[ClassInfo]`: `{"id": "WIZARD", "name": "Wizard", "tagline": "Reads the runes and looks twice.", "description": "…", "enabled": true, "crest": "wizard"}`. `guild`, `saying` and `crest` are optional (0.6.0); a trade's lore is in `docs/WORLD.md`.
 - `POST /character` `{"name": "Rowan", "characterClass": "EXPLORER"}` → `Character` (409 if exists; 403 `FEATURE_DISABLED` for classes behind flags).
 - `GET /character`
 - `GET /character/abilities` → `[AbilityState]`
@@ -203,8 +203,8 @@ yet; the character sheet marks the others "not yet".
   and keep it (409 `TITLE_NOT_EARNED`); `{"slug": null}` wears the newest earned again.
 
 A title is worn as soon as it is earned until the player chooses one. Since 0.7.0 there are deed
-titles (`DEED`, five per deed) and the cast's (`CAST`): finishing enough of one person's notices
-(by `narrative.poster.castId`) earns their title, which is all the standing with the cast there is. Level titles are Passer-by (1),
+titles (`DEED`, five per deed) and five for a class's quests (`CAST`: 5 Wizard quests, or 10 that
+any class can do; counted by the `castId` kept on each quest and never sent). Level titles are Passer-by (1),
 Familiar Face (5), Roadwise (10), Journeyman (20), Waywright (30), Old Hand (40) and Known to the
 Roads (50); finishing an arc gives its own. New XP sources in 0.6.2: `PATHFINDER`, `FAR_WANDERER`,
 `WELCOME_BACK` (the first outing after 14 days or more pays its first kilometre twice), and
@@ -247,7 +247,7 @@ out.
 {
   "chapters": [{"id": "WORLD", "title": "The Old Roads"}, {"id": "CREATURES", "title": "Things that settle"}, "…"],
   "entries": [{"id": "the-fog", "chapter": "WORLD", "title": "The fog", "body": ["Ground you have not read. …"],
-               "by": "enid-sallow", "byName": "Enid Sallow", "characterClass": null}],
+               "by": "roads-and-runes", "byName": "Roads & Runes", "characterClass": null}],
   "creatures": [{
     "id": "fen-troll", "name": "Fen Troll", "family": "WATER", "flavour": "Sleeps by the water; wakes for footsteps.",
     "hint": "Keeps to water.", "page": "…", "leaves": "a bridge nail",
@@ -259,7 +259,7 @@ out.
   "runes": [{"id": "raido", "name": "Raido", "order": 5, "six": "ROAD", "gloss": "The road-rune. …", "lends": "the road",
              "roadForm": "LOOP", "state": "HELD", "found": 2}],
   "sixes": [{"id": "ROAD", "name": "the Road Six", "how": "Found lying anywhere. …"}],
-  "people": [{"id": "ada-pym", "name": "Ada Pym", "role": "Keeps the board", "posts": "ANY", "page": "…", "pageBy": "enid-sallow", "lines": ["…"]}],
+  "people": [],   // always empty since 0.17.0; kept for older apps
   "counts": {"creaturesSeenOff": 1, "creaturesSeen": 2, "creaturesTotal": 12, "runesHeld": 1, "runesTotal": 24}
 }
 ```
@@ -426,11 +426,10 @@ aside, and the player's purse pays 50 coins only if something comes.
   "questType": "EXPLORE_REGION",
   "characterClass": "EXPLORER",
   "templateId": "EXPLORER_NEW_TERRITORY",
-  "title": "Beyond the Water",
+  "title": "Over the river",
   "description": "...",
   "narrative": {"summary": "Ride to Old Station on 5 km of new roads",
-                "hook": "...", "completion": "...",
-                "poster": {"castId": "nell-foss", "name": "Nell Foss", "line": "By the pond. Not there at lamp-lighting."}},
+                "hook": "...", "completion": "..."},
   "difficulty": "EASY|MODERATE|HARD|EPIC",
   "recommendedDistanceKm": 28,
   "estimatedDurationMinutes": 120,
@@ -483,8 +482,8 @@ place's name and category in `extra` until it is completed — the route generat
 quest still passes the place, but the app cannot name or pin it, and neither the composed
 story nor the model is told its name. The app renders such an objective as "hidden".
 
-Every notice carries `narrative.poster` (0.6.2, optional): who put it up and one of their
-lines, picked by seed and attached after the story is written. `narrative.summary` (0.11.0) is
+`narrative.poster` (0.6.2: who put a quest up, and a quote) is no longer sent since 0.17.0; it was
+always optional. `narrative.summary` (0.11.0) is
 what the quest asks in one plain sentence, always sent; an app from before it shows `hook`.
 `rewards.ac` is what it pays in coins, always sent since 0.11.0. `narrative.completion` is
 an authored line for every template and every story step.
@@ -513,7 +512,7 @@ post-processing re-validates.
   - `LOOP` "Loop": the quest's own route, out to the furthest objective and home another way. A quest with nowhere to go has the circle loop instead.
   - `ONE_WAY` "One way": through the objectives nearest first, ending at the furthest. It is not offered when `RETURN_TO_START` is required, or when no objective is more than 300 m from the start.
   - `QUIET` "Quiet roads": the loop on the quietest costing (traffic aversion at least 0.95, cycleways 0.9).
-  - `NEW_GROUND` "New ground": the loop's way home pulled towards cells the rider has never been, or for a circle loop the heading with most unknown cells. It is offered only when it finds more new ground than the loop. When the loop is already at least 90% new it is not planned at all.
+  - `NEW_GROUND` "New roads": the loop's way home pulled towards cells the rider has never been, or for a circle loop the heading with most unknown cells. It is offered only when it finds more new ground than the loop. When the loop is already at least 90% new it is not planned at all.
   - `LONG_WAY` "The long way": a loop for 1.5× the quest's distance, home on the other side from the loop, at least 0.5× the line off it.
 
   A way that is the same road as one already offered (`similarity` ≥ 0.75) is left out, as is a way shorter than a required distance. Either way, `notes` says so, for example "Quiet roads would be the loop again here" or "No one way here: this quest asks you to come home". A sealed quest has its one way with the note "The board picked this way". A party quest has its one way with the note "Your party rides one way together".
@@ -533,9 +532,9 @@ Pick a time, the board picks the way, the goal opens halfway. The server picks s
 ```json
 {
   "id": "uuid", "questType": "SEALED", "templateId": "SEALED", "characterClass": "ANY", "activity": "RIDE",
-  "title": "Sealed quest (40 min)",
-  "description": "The board picked the way. Your goal opens halfway.",
-  "narrative": {"hook": "The board picked the way. Your goal opens halfway.", "completion": null, "source": "sealed",
+  "title": "Surprise quest (40 min)",
+  "description": "You find out the goal halfway.",
+  "narrative": {"hook": "You find out the goal halfway.", "completion": null, "source": "sealed",
                 "sealed": {"minutes": 40, "revealAtFraction": 0.5}},
   "difficulty": "EASY", "baseXP": 150, "rewards": {"xp": 150, "ac": 20, "items": [], "titles": []},
   "recommendedDistanceKm": 9.6, "estimatedDurationMinutes": 38,
@@ -608,7 +607,7 @@ The week's notice: one goal an ISO week, a fixed target, paid once (150 coins an
 
 ```json
 {"week": "2026-W41", "kind": "OUTINGS|NEW_GROUND|PLACES|SEEN_OFF", "title": "Three outings this week.",
- "line": "Pinned Monday. Comes down Sunday night.", "postedBy": "Ada Pym", "target": 3, "unit": "outings",
+ "line": null, "postedBy": null, "target": 3, "unit": "outings",
  "progress": 1, "done": false, "paid": false, "coins": 150, "xp": 200, "endsAt": "..."}
 ```
 
@@ -706,7 +705,7 @@ creature page gains `trophies` (`{"name": "a bridge nail", "count": 3}`).
 
 ### The pledge (flag `pledge`)
 
-A promise to go out for one creature or quest on one day. Kept, Journey's end says "You said you would. You did."; missed, nothing is ever said or charged. Behind `pledge` (on where `ENVIRONMENT=development`, off elsewhere); 403 `FEATURE_DISABLED` when it is off.
+A promise to go out for one creature or quest on one day. Kept, Journey's end says "You kept your pledge."; missed, nothing is ever said or charged. Behind `pledge` (on where `ENVIRONMENT=development`, off elsewhere); 403 `FEATURE_DISABLED` when it is off.
 
 `Pledge`:
 
@@ -725,7 +724,7 @@ A journey keeps the pledge for its day (`localDate` sent on `POST /rides`; witho
 
 ```json
 "pledge": {"kept": true, "day": "2026-10-06", "targetKind": "CREATURE", "targetId": "uuid",
-           "targetName": "Fen Troll", "icon": "troll", "line": "You said you would. You did."}
+           "targetName": "Fen Troll", "icon": "troll", "line": "You kept your pledge."}
 ```
 
 Otherwise there is no `pledge` key. A failure here is a Journey's end without the line, never a lost journey.

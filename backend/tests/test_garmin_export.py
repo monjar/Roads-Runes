@@ -191,7 +191,7 @@ async def test_a_sealed_quest_keeps_its_way_off_the_garmin_until_it_is_done(expl
         await db.commit()
     r = await c.get(f"/routes/{quest['suggestedRouteId']}/export")
     assert r.status_code == 200, r.text
-    assert decode(r.content)["course_mesgs"][0]["name"] == "Sealed quest (40 min)"
+    assert decode(r.content)["course_mesgs"][0]["name"] == "Surprise quest (40 min)"
 
 
 async def record(c, pts: list[dict], activity: str = "RIDE") -> str:

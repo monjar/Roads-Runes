@@ -323,14 +323,14 @@ def _poi_candidates(ctx: GenerationContext, rules: dict[str, Any]) -> list[POICa
 
 
 def _fact_for(poi: POICandidate) -> str:
-    """One line about a place, from its OpenStreetMap tags. Wizard and Scribe
-    quests read it out; it is never invented."""
+    """What a place is, from its OpenStreetMap tags, for a model that writes a story.
+    Never invented, and empty when the map doesn't say."""
     tags = poi.tags or {}
     for key in ("historic", "tourism", "leisure", "natural", "amenity", "shop"):
         value = tags.get(key)
-        if value:
-            return f"The map files it as {str(value).replace('_', ' ')}."
-    return "The map says almost nothing about it."
+        if value and value not in ("yes", "no"):
+            return str(value).replace("_", " ").replace(";", ", ")
+    return ""
 
 
 def _fill(text: str, variables: dict[str, Any]) -> str:
@@ -468,7 +468,7 @@ def instantiate(template: dict[str, Any], ctx: GenerationContext, salt: int = 0)
             return None
         target_object = rng.choice(pool[:3])
         variables["objectName"] = target_object.name
-        variables["objectPlace"] = target_object.anchor_name or "somewhere near"
+        variables["objectPlace"] = target_object.anchor_name or "a spot near you"
         farthest_m = max(
             farthest_m, haversine_m(ctx.latitude, ctx.longitude, target_object.latitude, target_object.longitude)
         )

@@ -35,8 +35,8 @@ async def test_a_sealed_quest_is_accepted_with_its_goal_hidden_and_a_route_of_ab
     await seed_discoveries()
     quest = await ask(c, 40)
     assert quest["status"] == "ACCEPTED" and quest["acceptedAt"] is not None
-    assert quest["title"] == "Sealed quest (40 min)"
-    assert quest["description"] == "The board picked the way. Your goal opens halfway."
+    assert quest["title"] == "Surprise quest (40 min)"
+    assert quest["description"] == "You find out the goal halfway."
     assert quest["templateId"] == "SEALED" and quest["characterClass"] == "ANY" and quest["activity"] == "RIDE"
     assert quest["difficulty"] == "EASY" and quest["rewards"]["ac"] == quest_ac("EASY")
     [objective] = quest["objectives"]
@@ -77,7 +77,7 @@ async def test_the_long_one_pays_like_a_moderate_quest_and_a_walk_stays_near(exp
     c = explorer_client
     await seed_discoveries()
     long = await ask(c, 90)
-    assert long["title"] == "Sealed quest (90 min)" and long["difficulty"] == "MODERATE"
+    assert long["title"] == "Surprise quest (90 min)" and long["difficulty"] == "MODERATE"
     assert long["rewards"]["ac"] == quest_ac("MODERATE")
     walk = await ask(c, 20, activity="WALK")
     assert walk["activity"] == "WALK"

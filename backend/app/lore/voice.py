@@ -12,9 +12,9 @@ Three kinds of rule:
 * An exclamation mark is for a celebration (a level, a creature defeated, a
   quest done) and nowhere else, so it is refused unless the line is one.
 * RETIRED is the old lexicon's jargon, the glossary's "Not" column. It is held
-  only where `glossary=True` asks: the labels a player reads in a menu (LABELS)
-  and the server's own composed lines. Lore, quest and Codex prose are the
-  author's to rewrite, and are not held to it until then.
+  on everything a player reads (`glossary=True`), lore and quests included.
+
+And a length for each kind of line (LIMITS), so an app stays an app.
 """
 
 from __future__ import annotations
@@ -56,7 +56,25 @@ RETIRED: list[tuple[str, str]] = [
     (r"\bpatch(?:es)?\b", "tiles, not patches"),
     (r"\boutings?\b", "a ride, run, walk or journey, not an outing"),
     (r"\bboxe?s?\b", "a chest, not a box"),
+    (r"\bsettle[sd]?\b", "a creature lives, sits or hides somewhere; it has not settled"),
+    (r"\b(?:un)?read (?:roads?|tiles?|land)\b|\bunread\b", "explored or unexplored, not read"),
+    (r"(?-i:\bwaywrights?\b)", "no old lore (the title Waywright, once earned, stays)"),
+    (r"\bcut (?:a |the |your )?runes?\b|\brunes? (?:was |were |is )?cut\b", "make a rune shape, not cut a rune"),
+    (r"\bnew ground\b", "new roads or new tiles, not new ground"),
+    (r"\b(?:a|the|your|new|week's) notices?\b", "a quest, not a notice"),
+    (r"\bwhich (?:was|is) the point\b|\bits own kind of\b", "no wise sayings"),
 ]
+
+# The most words a line may run to, by what it is.
+STORY_WORDS = 25
+DONE_WORDS = 12
+RUNE_WORDS = 15
+PAGE_WORDS = 35
+
+
+def over_long(text: str | None, limit: int) -> bool:
+    return len((text or "").split()) > limit
+
 
 _COMPILED = [(re.compile(p, re.IGNORECASE), why) for p, why in BANNED]
 _EXCLAMATION = (re.compile(EXCLAMATION[0]), EXCLAMATION[1])
@@ -67,6 +85,8 @@ _RETIRED = [(re.compile(p, re.IGNORECASE), why) for p, why in RETIRED]
 PROSE_KEYS = {
     "title",
     "description",
+    "before",
+    "waitingReason",
     "flavour",
     "tagline",
     "completion",
@@ -91,22 +111,21 @@ PROSE_KEYS = {
 # Lines that celebrate (a quest done): the one place an exclamation mark belongs.
 CELEBRATION_KEYS = {"completion"}
 
-# The menu labels held to the glossary as well, by config file (relative to
-# app/) and key. Lore, quest and Codex files are not here on purpose.
-LABELS: dict[str, set[str]] = {
-    "characters/config/classes.json": {"name", "tagline", "description"},
-    "characters/config/abilities.json": {"name", "description"},
-    "progression/config/titles.json": {"name", "how"},
-    "inventory/config/runes.json": {"text"},
-    "inventory/config/gear.json": {"name", "text"},
+# How long each kind of line may be, by config file (relative to app/) and key.
+LIMITS: dict[str, dict[str, int]] = {
+    "quests/config/templates.json": {"description": STORY_WORDS, "completion": DONE_WORDS},
+    "quests/config/story_arcs.json": {"description": STORY_WORDS, "before": STORY_WORDS, "completion": DONE_WORDS},
+    "lore/config/codex.json": {"body": PAGE_WORDS},
+    "lore/config/runes.json": {"gloss": RUNE_WORDS},
+    "world_objects/config/world_objects.json": {"flavour": STORY_WORDS, "page": PAGE_WORDS},
+    "world_objects/config/legends.json": {"flavour": STORY_WORDS, "page": PAGE_WORDS},
 }
 
 
 def violations(text: str, *, glossary: bool = False, celebration: bool = False) -> list[str]:
     """Why a line breaks the voice, one reason per broken rule; empty if it does not.
 
-    `glossary` also holds it to the retired words (a menu label, or a line the
-    server composes); `celebration` lets it end in an exclamation mark."""
+    `glossary` also holds it to the retired words; `celebration` lets it end in an exclamation mark."""
     rules = list(_COMPILED)
     if not celebration:
         rules.append(_EXCLAMATION)

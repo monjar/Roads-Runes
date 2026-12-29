@@ -1,9 +1,9 @@
 # The world: The Old Roads
 
-> **Superseded in part (2026-10-04).** How the app talks (buttons, labels,
-> errors, the Watch, the ride's voice) is now `docs/VOICE.md`: simple, warm
-> fantasy, not the dry understatement below. Its glossary replaces the Lexicon
-> here. Quest text and lore are the game author's to rewrite.
+> **Background only, not for on-screen text (2026-12-29).** Since 0.17.0 nothing a
+> player reads comes from this page: no premise, no guilds, no cast. How the app
+> talks is `docs/VOICE.md`. This page is kept as a record of where the names came
+> from.
 
 The fiction every player-facing line in Roads & Runes belongs to, and the
 rules for writing more of it. The plan it serves is `docs/ROADMAP.md`; the

@@ -52,7 +52,7 @@ public enum WalletTransactionKind: String, SafeEnum {
         case .adjustment: return "Adjustment"
         case .setCompleted: return "Set complete"
         case .storyArc: return "Story arc finished"
-        case .weekNotice: return "This week's notice"
+        case .weekNotice: return "This week's quest"
         case .runeRank: return "Rune ranked up"
         case .stall: return "Bought at the stall"
         case .itemSold: return "Item sold"

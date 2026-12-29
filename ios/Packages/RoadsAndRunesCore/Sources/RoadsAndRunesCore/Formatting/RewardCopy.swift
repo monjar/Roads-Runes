@@ -26,7 +26,7 @@ public enum RewardCopy {
         case "PATHFINDER": return "Pathfinder bonus"
         case "FAR_WANDERER": return "Far from home"
         case "WELCOME_BACK": return "Welcome-back bonus"
-        case "WEEK_NOTICE": return "This week's notice"
+        case "WEEK_NOTICE": return "This week's quest"
         case "REGION_COMPLETED": return "Region complete"
         case "CLASS_BONUS": return className.map { "\($0) bonus" } ?? "Class bonus"
         case "QUEST_WAY_BONUS": return wayBonus(detail)
@@ -47,7 +47,7 @@ public enum RewardCopy {
         case "STREAK": return "Streak bonus"
         case "SET_COMPLETED": return "Set complete"
         case "STORY_ARC": return "Story arc finished"
-        case "WEEK_NOTICE": return "This week's notice"
+        case "WEEK_NOTICE": return "This week's quest"
         case "ITEM_SOLD": return "Sold on the spot"
         case "LEVEL_REWARD": return "Level reward"
         case "DISTRICT": return "District complete"

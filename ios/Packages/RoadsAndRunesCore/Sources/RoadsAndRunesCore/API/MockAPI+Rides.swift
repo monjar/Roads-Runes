@@ -119,9 +119,9 @@ extension MockAPI {
                     var entry = AdventureEntry(ride: ride, quest: ride.questId.flatMap { self.storedQuests[$0] }, xpAwarded: 420,
                                                discoveries: SampleData.sampleDiscoveries, newTerritoryMeters: 12600, newCells: 34,
                                                levelUps: [], notes: self.rideNotes[ride.id], photos: [],
-                                               entry: "Out past the water and back by the long way. One chest, and the troll stayed asleep.")
-                    entry.entryWritten = EntryWritten(lines: ["You went the long way round by the water.",
-                                                              "A chest gave up its coins, and the troll never woke."], by: "model")
+                                               entry: "12 km by bike, mostly on new roads. You opened a chest.")
+                    entry.entryWritten = EntryWritten(lines: ["You rode by the water and explored new tiles.",
+                                                              "You opened a chest while the troll was asleep."], by: "model")
                     return entry
                 }
             return Page(items: Array(entries.prefix(limit ?? 25)))
@@ -208,7 +208,7 @@ extension MockAPI {
     public func runeRide(_ request: RuneRideRequest) async throws -> RuneRideResponse {
         try await run {
             RuneRideResponse(alternatives: [SampleData.sampleRoute], rune: request.rune, roadForm: "LOOP",
-                             hint: "Cut Raido here: a loop, about 2.4 km.", engine: "mock")
+                             hint: "Ride Raido's shape here: a loop, about 2.4 km.", engine: "mock")
         }
     }
 

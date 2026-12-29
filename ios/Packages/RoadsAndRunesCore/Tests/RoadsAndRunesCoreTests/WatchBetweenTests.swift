@@ -89,10 +89,10 @@ final class WatchBetweenTests: XCTestCase {
         XCTAssertFalse(bare.streakActiveToday)
         XCTAssertTrue(bare.quests.isEmpty)
         XCTAssertNil(bare.bounty)
-        let newer = Data(#"{"streakDays":3,"quests":[{"id":"\#(questId.uuidString)","title":"Beyond the Water","colour":"red"}],"weather":"rain"}"#.utf8)
+        let newer = Data(#"{"streakDays":3,"quests":[{"id":"\#(questId.uuidString)","title":"Over the river","colour":"red"}],"weather":"rain"}"#.utf8)
         let read = try JSONCoding.decode(WatchIdleInfo.self, from: newer)
         XCTAssertEqual(read.streakDays, 3)
-        XCTAssertEqual(read.quests.map(\.title), ["Beyond the Water"])
+        XCTAssertEqual(read.quests.map(\.title), ["Over the river"])
         // And the start request reads the same way.
         let request = try JSONCoding.decode(WatchStartRequest.self, from: Data(#"{"id":"\#(questId.uuidString)","kind":"BOUNTY","why":"x"}"#.utf8))
         XCTAssertEqual(request.quickStart(defaultActivity: .ride), .bounty)

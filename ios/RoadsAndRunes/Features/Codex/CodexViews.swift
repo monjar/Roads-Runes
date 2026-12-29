@@ -2,8 +2,8 @@ import RoadsAndRunesArt
 import RoadsAndRunesCore
 import SwiftUI
 
-/// The Codex (docs/WORLD.md): what the world is, the creatures in it, the runes,
-/// the people who write the board, and the places found. It lives in
+/// The Codex: how the game works, the creatures, the runes, the classes and the
+/// places found. It lives in
 /// the Journal; the character sheet opens the same pages.
 struct CodexBrowser<Places: View>: View {
     @Environment(AppContainer.self) private var container
@@ -24,9 +24,9 @@ struct CodexBrowser<Places: View>: View {
                     RowRule()
                     chapter("Runes", id: "runes", icon: .runeStone, detail: "\(codex.counts.runesHeld) of \(codex.counts.runesTotal) found") { runes(codex) }
                     RowRule()
-                    chapter("People", id: "people", icon: .quillInk, detail: "Who writes the board") { people(codex) }
+                    chapter("Classes", id: "classes", icon: .quillInk, detail: "What each class is best at") { classes(codex) }
                     RowRule()
-                    chapter("The world", id: "world", icon: .openBook, detail: "What it is, and how it began") { world(codex) }
+                    chapter("How it works", id: "world", icon: .openBook, detail: "The rules, in plain words") { world(codex) }
                 }
                 RowRule()
                 chapter("Places", id: "places", icon: .pin, detail: "The ones you have found") { places() }
@@ -54,13 +54,13 @@ struct CodexBrowser<Places: View>: View {
 
     @ViewBuilder
     private func world(_ codex: Codex) -> some View {
-        Button { showingPrologue = true } label: { Label("Read the prologue", systemImage: "book.pages") }
+        Button { showingPrologue = true } label: { Label("How to play", systemImage: "book.pages") }
             .buttonStyle(.surfacePill)
             .sheet(isPresented: $showingPrologue) {
                 PrologueView(finish: "Close") { showingPrologue = false }
             }
         ForEach(codex.entries(in: "WORLD")) { entry in
-            CodexPageCard(title: entry.title, paragraphs: entry.body, byline: entry.byName)
+            CodexPageCard(title: entry.title, paragraphs: entry.body)
         }
     }
 
@@ -136,34 +136,22 @@ struct CodexBrowser<Places: View>: View {
         }
     }
 
-    // MARK: People
+    // MARK: Classes
 
+    /// The chapter's id is still PEOPLE, for the apps before 0.17.0.
     @ViewBuilder
-    private func people(_ codex: Codex) -> some View {
-        ForEach(codex.people) { person in
-            VStack(alignment: .leading, spacing: 6) {
-                Text(person.name).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
-                Eyebrow(text: person.role, color: Theme.Colors.terracottaDeep)
-                Text(person.page).font(Theme.Typography.body).foregroundStyle(Theme.Colors.inkSoft)
-                if let line = person.lines.first {
-                    Text("“\(line)”").font(Theme.Typography.caption.italic()).foregroundStyle(Theme.Colors.muted)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
-        }
+    private func classes(_ codex: Codex) -> some View {
         ForEach(codex.entries(in: "PEOPLE")) { entry in
-            CodexPageCard(title: entry.title, paragraphs: entry.body, byline: entry.byName,
+            CodexPageCard(title: entry.title, paragraphs: entry.body,
                           mark: entry.characterClass.flatMap { Mark.crest(CharacterClass.lenient($0)) })
         }
     }
 }
 
-/// One page of the codex, signed.
+/// One page of the codex.
 struct CodexPageCard: View {
     let title: String
     let paragraphs: [String]
-    let byline: String
     var mark: Mark?
 
     var body: some View {
@@ -175,7 +163,6 @@ struct CodexPageCard: View {
                     Text(paragraph).font(Theme.Typography.body).foregroundStyle(Theme.Colors.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("— \(byline)").font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

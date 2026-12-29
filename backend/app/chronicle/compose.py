@@ -1,8 +1,8 @@
 """The entry: a few written lines about an outing, composed from its facts
 (docs/ROADMAP.md, 0.6.2). Pure; no model, no clock, no place it was not given.
 
-An entry is an opening line about the ground, a line or two about what happened,
-and, only when little did, one dry closing line. Every phrase comes from a pool
+An entry is an opening line about the journey, a line or two about what happened,
+and, only when nothing much did, one silly closing line (docs/VOICE.md). Every phrase comes from a pool
 picked by seed, so the same outing always reads the same and thirty in a row do
 not. Names are only ever the ones in the facts.
 """
@@ -15,34 +15,30 @@ from dataclasses import dataclass, field
 WAYS = {"RIDE": "by bike", "RUN": "at a run", "WALK": "on foot"}
 
 OPEN_NEW = (
-    "Out {way}, {distance}, most of it unexplored.",
-    "{Distance} {way}, and most of it new to you.",
-    "{Distance} {way}. The map had little to say about most of it before today.",
-    "A new way, mostly: {distance} {way}.",
+    "{Distance} {way}, mostly on new roads.",
+    "{Distance} {way}, and most of it was new to you.",
+    "{Distance} {way}. The fog has filed a complaint.",
 )
 OPEN_SOME = (
-    "{Distance} {way}, with {cells} in it.",
-    "{Distance} {way}, and {tiles} of it unexplored until today.",
-    "Out {way} for {distance}; {cells} on the way.",
-    "{Distance} {way}, mostly known, with {tiles} that were not.",
+    "{Distance} {way}, with {cells}.",
+    "{Distance} {way}. You explored {cells}.",
+    "{Distance} {way}, and {cells} for the map.",
 )
 OPEN_KNOWN = (
-    "{Distance} {way} on ground you know.",
-    "{Distance} {way}, all of it explored before. The roads do not mind a second visit.",
-    "A known way, {distance} {way}.",
-    "{Distance} {way} on familiar roads.",
+    "{Distance} {way} on roads you know.",
+    "{Distance} {way}. The ducks recognised you.",
+    "{Distance} {way}, all on explored tiles.",
 )
 CLIMB = (
-    "{Climb} climbed on the way.",
-    "It asked for {climb} of climbing.",
-    "{Climb} up, and the same down, more or less.",
+    "You climbed {climb}.",
+    "{Climb} of climbing. The hill says sorry.",
+    "{Climb} of climbing. A goat was impressed.",
 )
+# Said when little happened. True of any journey without a fight.
 CLOSE = (
-    "It is in the Journal.",
-    "Nothing else to report, which is its own kind of report.",
-    "The roads were where they were left.",
-    "Walter Garth has written it down.",
-    "That will do for one journey.",
+    "No fights today. The creatures saw you coming.",
+    "No fights today. The trolls were having a lie-in.",
+    "A quiet one. Even the goblins were bored.",
 )
 
 
@@ -123,36 +119,35 @@ def compose(facts: Facts, seed: str) -> str:
     if facts.quarry:
         # What the outing was for comes first.
         if facts.quarry_seen_off:
-            events.append(f"{_cap(_the(facts.quarry))}, which was the point, was defeated.")
+            events.append(f"You set out for {_the(facts.quarry)} and defeated it.")
             seen_off = [n for n in seen_off if n != facts.quarry]
         elif facts.quarry in loosened:
             events.append(f"{_cap(_the(facts.quarry))} got away, weakened.")
             loosened = [n for n in loosened if n != facts.quarry]
         else:
-            events.append(f"{_cap(_the(facts.quarry))} was not met.")
+            events.append(f"You didn't meet {_the(facts.quarry)}.")
     if seen_off:
-        verb = "was" if len(seen_off) == 1 else "were"
-        events.append(f"{_cap(_and([_the(n) for n in seen_off[:3]]))} {verb} defeated.")
+        events.append(f"You defeated {_and([_the(n) for n in seen_off[:3]])}.")
     if loosened:
         events.append(f"{_cap(_and([_the(n) for n in loosened[:2]]))} got away, weakened.")
     if facts.places:
         shown = facts.places[:2]
         more = len(facts.places) - len(shown)
         tail = f", and {more} more" if more else ""
-        events.append(f"{_and(shown)}{tail}: new to you.")
+        events.append(f"You found {_and(shown)}{tail}.")
     found = []
     if facts.chests:
-        found.append("a chest opened" if facts.chests == 1 else f"{facts.chests} chests opened")
+        found.append("opened a chest" if facts.chests == 1 else f"opened {facts.chests} chests")
     if facts.pieces:
-        found.append("a piece picked up" if facts.pieces == 1 else f"{facts.pieces} pieces picked up")
+        found.append("picked up a rune stone" if facts.pieces == 1 else f"picked up {facts.pieces} rune stones")
     if found:
-        events.append(_cap(_and(found)) + ".")
+        events.append(f"You {_and(found)}.")
     if facts.quest_title:
-        events.append(f"{facts.quest_title}: done.")
+        events.append(f"Quest done: {facts.quest_title}.")
     if facts.arc_finished:
-        events.append(f"That finishes {facts.arc_finished}.")
+        events.append(f"Chapter finished: {facts.arc_finished}.")
     sentences.extend(events[:4])
-    # One dry turn at most, and only when there was little else to say.
-    if len(events) <= 1:
+    # One joke at most, and only when nothing else happened.
+    if not events:
         sentences.append(_pick(CLOSE, seed, "close"))
     return " ".join(sentences)

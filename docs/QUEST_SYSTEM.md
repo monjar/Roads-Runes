@@ -27,13 +27,13 @@
 
 A quest is not always a loop. Its page offers its ways (`GET /quests/{id}/ways`,
 `app/routing/quest_ways.py`): Loop, One way (ending at the furthest objective,
-unless coming home is required), Quiet roads, New ground and The long way. Each
+unless coming home is required), Quiet roads, New roads and The long way. Each
 is planned once from the quest's origin. One that comes back as the same road
 as another is left out, and the page says why. The rider's pick becomes the
 quest's route (`POST /quests/{id}/way`). The board's distance, the planner and
 the Watch's "Start quest" then follow it.
 
-Rewards stay the quest's own. The long way and new ground add a small bonus,
+Rewards stay the quest's own. The long way and New roads add a small bonus,
 paid only when the journey did what the way promised (`ways.json`).
 
 ## How it is told and started (0.11.0)
@@ -183,11 +183,10 @@ fetch, prove and cut: an old place, a `CARRY`, something seen off, and an
 Wunjo). Finishing a chapter teaches its rune (`reward.rune`, held at rank I).
 A step may remember something (`flag`, set when its quest is finished with
 every optional objective done too) and a later step may read it
-(`variants`, by `ifFlag`): the second chapter's fetch is posted "for whoever
-came home the other way". Nothing is ever locked out.
+(`variants`, by `ifFlag`): the second chapter's letter says "You took the
+other way home last time". Nothing is ever locked out.
 
-Every notice says who posted it (`narrative.poster`, a cast member and one of
-their lines, by seed) and has an authored `completion` line; a story step's
+Every quest has an authored `completion` line, in the voice of `docs/VOICE.md`; a story step's
 comes from the arc file, a generated quest's from its template. Story-only
 templates (`storyOnly`) are dealt by their arc and never on the board.
 

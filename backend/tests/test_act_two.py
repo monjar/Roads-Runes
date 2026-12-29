@@ -145,7 +145,7 @@ def test_act_two_is_five_cuts_after_the_crossing():
     assert [a["reward"]["rune"] for a in act_two] == ["kenaz", "ansuz", "wunjo", "sowilo", "dagaz"]
     assert act_two[0]["after"] == "the-rune-at-the-crossing"
     assert all(len(a["quests"]) == 4 for a in act_two)
-    assert story.acts()[1]["title"] == "Five More Cuts"
+    assert story.acts()[1]["title"] == "Five runes"
 
 
 async def test_a_notice_remembers_the_way_home_and_a_chapter_teaches_its_rune(explorer_client, settings, monkeypatch):
@@ -188,7 +188,7 @@ async def test_a_notice_remembers_the_way_home_and_a_chapter_teaches_its_rune(ex
         await db.flush()
         await story.note_flags(db, character, quest)
         assert character.story_flags == ["came-home-the-other-way"]
-        assert story._wording("cut-of-ansuz-fetch-and-carry", character).startswith("Posted for whoever came home")
+        assert story._wording("cut-of-ansuz-fetch-and-carry", character).startswith("You took the other way home")
         # Finishing the chapter teaches Kenaz.
         steps = (
             (

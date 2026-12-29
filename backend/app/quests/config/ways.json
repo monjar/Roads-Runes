@@ -4,16 +4,16 @@
     "LOOP": "Loop",
     "ONE_WAY": "One way",
     "QUIET": "Quiet roads",
-    "NEW_GROUND": "New ground",
+    "NEW_GROUND": "New roads",
     "LONG_WAY": "The long way"
   },
   "summaries": {
     "LOOP": "Out to it and home another way",
     "LOOP_ROUND": "Round and home again",
     "ONE_WAY": "Ends at {place}",
-    "ONE_WAY_PLAIN": "Ends where the quest does",
+    "ONE_WAY_PLAIN": "Ends where the quest ends",
     "QUIET": "Back streets and cycle paths",
-    "NEW_GROUND": "Roads you have never been down",
+    "NEW_GROUND": "Roads you've never been on",
     "LONG_WAY": "A wider loop, for a little more"
   },
   "bonus": {

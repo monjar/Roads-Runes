@@ -103,7 +103,7 @@ struct QuestsView: View {
             VStack(spacing: 0) {
                 if Skin.current != .tabletop { RowRule() }
                 Button { showingMore = true } label: {
-                    InfoRow(icon: .scroll, tone: .purple, title: "More", detail: "Bounty, sealed quests, your story and finished quests", chevron: true)
+                    InfoRow(icon: .scroll, tone: .purple, title: "More", detail: "Bounty, surprise quests, your story and finished quests", chevron: true)
                 }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("quests.more")
@@ -353,7 +353,6 @@ struct QuestDetailView: View {
                     Text(words).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("quest.storyText")
-                    if let poster = quest.narrative.poster { PosterLine(poster: poster) }
                     if let completion = quest.narrative.completion, quest.status == .completed {
                         Text(completion).font(Theme.Typography.text(14)).foregroundStyle(Theme.Colors.inkSoft).italic()
                     }

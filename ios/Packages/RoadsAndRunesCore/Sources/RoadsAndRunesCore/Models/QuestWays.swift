@@ -16,7 +16,7 @@ public enum QuestWayKind: String, SafeEnum {
         case .loop: "Loop"
         case .oneWay: "One way"
         case .longWay: "The long way"
-        case .newGround: "New ground"
+        case .newGround: "New roads"
         case .quiet: "Quiet roads"
         case .unknown: nil
         }

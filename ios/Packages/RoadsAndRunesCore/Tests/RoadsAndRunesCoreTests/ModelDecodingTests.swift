@@ -9,7 +9,7 @@ final class ModelDecodingTests: XCTestCase {
           "questType": "EXPLORE_REGION",
           "characterClass": "EXPLORER",
           "templateId": "EXPLORER_NEW_TERRITORY",
-          "title": "Beyond the Water",
+          "title": "Over the river",
           "description": "...",
           "narrative": {"hook": "...", "completion": "..."},
           "difficulty": "MODERATE",

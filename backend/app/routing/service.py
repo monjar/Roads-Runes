@@ -473,7 +473,7 @@ EARNED: dict[str, Callable[[Route, list[Route]], bool]] = {
     "Most cycleways": lambda r, others: (
         r.cycleway_fraction >= 0.2 and all(r.cycleway_fraction >= o.cycleway_fraction + 0.05 for o in others)
     ),
-    "Most new ground": lambda r, others: (
+    "Most new roads": lambda r, others: (
         r.new_territory_fraction >= 0.1
         and all(r.new_territory_fraction >= o.new_territory_fraction + 0.1 for o in others)
     ),
@@ -486,8 +486,8 @@ FROM_DETAILS = ("Most gravel", "Quietest", "Most cycleways")
 # What each preset was after, tried first; then any other name the card has earned.
 PRESET_HINTS: dict[str, tuple[str, ...]] = {
     "Relaxed": ("Quietest", "Most cycleways", "Flattest"),
-    "Adventure": ("Most new ground", "Most gravel", "Hilliest"),
-    "Scenic": ("Most new ground", "Quietest"),
+    "Adventure": ("Most new roads", "Most gravel", "Hilliest"),
+    "Scenic": ("Most new roads", "Quietest"),
     "Gravel": ("Most gravel",),
     "Challenge": ("Hilliest", "The long way"),
     "Parks": ("Quietest", "Most cycleways"),

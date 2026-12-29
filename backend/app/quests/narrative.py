@@ -1,34 +1,35 @@
-"""Quest stories. Every quest gets a paragraph: composed from its own facts when no
-model is configured, written by the model when one is. Only text is replaced;
+"""Quest stories. Every quest gets a line or two (docs/VOICE.md): the template's own when
+no model is configured, written by the model when one is. Only text is replaced;
 objectives and coordinates are untouched."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.core.activity import noun
 from app.core.llm import LLMClient
 from app.lore.catalog import articled
-from app.lore.voice import violations
+from app.lore.voice import DONE_WORDS, STORY_WORDS, over_long, violations
 from app.quests.generator import GeneratedQuest
 
-SYSTEM = (
-    "You write the story paragraph for a quest in a real-world exploration game played by "
-    "riding, running or walking in the player's actual surroundings. The game's premise: every "
-    "road was written once, by people who cut a rune where two ways met; people still use the "
-    "roads but nobody reads them, and a road used and not read goes vague, which is the fog; "
-    "small local things settle in the vague parts; the player reads the roads back. "
-    "Write in second person, present tense, as a simple, warm, light fantasy story: short, easy "
-    "sentences, a little playful, never ominous, never a riddle. One paragraph of 2 or 3 "
-    "sentences, 30 to 50 words. The player has already read what to do and how far it is, so "
-    "tell the story of the place using only the facts supplied. Use only the "
-    "place, creature and object names given; never invent names, history, dates, directions, "
-    "speeds or distances, and never mention racing, speed, other players or the game itself. No "
-    "exclamation marks, no archaic words (thou, realm, destiny, hero, traveller), no gore, no "
-    "emoji. Match the activity (a run is a run, a walk is a walk). "
-    "Title: at most 6 words, no quotation marks. Completion: at most 25 words, past tense, "
-    "plain, said when the quest is done."
-)
+SYSTEM = """You write short quest texts for Roads & Runes, a silly, simple fantasy game played by riding, running or walking in the player's real surroundings. It is an app first, not a novel.
+
+Story: one or two short sentences, 25 words at most.
+- Say what to do or where to go first, in plain everyday words.
+- Then at most one joke. The joke is something daft a creature, goblin, troll or wizard does. If it is not funny, leave it out.
+- No riddles, no wise sayings, no mood, no backstory, nothing mysterious or gloomy.
+- Second person, present tense. Match the activity: a run is a run, a walk is a walk.
+- The player already sees the distance and the objectives, so don't list them.
+
+Title: 2 to 5 plain words that say what the quest is. No quotation marks.
+Completion: 12 words at most, said when the quest is done. Plain, with at most one joke.
+
+Examples:
+{"title": "A new way home", "story": "Go somewhere new, then take different roads home. The goblins are watching the old ones.", "completion": "Home by new roads! The goblins are still waiting."}
+{"title": "Visit the old mill", "story": "Go and see the old mill. A troll says it's his, but he says that about everything.", "completion": "You found the mill. The troll wants it back."}
+
+Use only the place, creature and object names you are given. Never invent names, history, dates, directions or speeds. No numbers: the player sees the distance and the climbing elsewhere. The place is real, so the joke is never about it, its food, its staff or its visitors: put the creature on the way there, or outside. Never mention racing, speed or other players. No exclamation mark except in the completion. No archaic words (thou, realm, destiny, hero, traveller), no gore, no emoji."""
 
 SCHEMA = '{"title": string, "story": string, "completion": string}'
 
@@ -39,15 +40,9 @@ def is_puzzle(quest: GeneratedQuest) -> bool:
 
 
 def compose_story(quest: GeneratedQuest) -> str:
-    """The story behind the tap, from the quest's own facts: the template's words and
-    what the map knows about the place. It used to end on the same class line and the
-    same effort line every time; the sentence, the distance and the pay say that now."""
+    """The template's own words, and how long a creature or chest they don't name will stay."""
     variables = quest.variables or {}
     sentences = [quest.description.strip()]
-    place = None if is_puzzle(quest) else variables.get("poiName")
-    fact = variables.get("poiFact")
-    if place and fact and str(fact) not in quest.description:
-        sentences.append(str(fact))
     thing, where = variables.get("objectName"), variables.get("objectPlace")
     if thing and where and str(thing) not in quest.description:
         sentences.append(articled(f"The {thing} at {where} leaves in a few days.", str(thing)))
@@ -62,6 +57,13 @@ def with_story(quest: GeneratedQuest) -> GeneratedQuest:
     quest.description = story
     quest.narrative = {**(quest.narrative or {}), "hook": story, "source": "composed"}
     return quest
+
+
+def _without(text: str | None, names: list[str]) -> str:
+    """The words with the given names out: a real Box Hill is not a chest."""
+    for name in names:
+        text = (text or "").replace(name, "")
+    return text or ""
 
 
 async def enrich(llm: LLMClient, quest: GeneratedQuest, locality: str | None = None) -> GeneratedQuest:
@@ -91,11 +93,18 @@ async def enrich(llm: LLMClient, quest: GeneratedQuest, locality: str | None = N
     story = str(result.get("story") or result.get("hook") or "").strip()
     title = str(result.get("title") or quest.title).strip().strip('"')[:120]
     completion = str(result.get("completion") or "").strip() or None
-    if len(story) < 80:  # not a paragraph; keep the composed one
-        return quest
-    if violations(story) or violations(title) or (completion and violations(completion)):
+    if len(story) < 20 or over_long(story, STORY_WORDS):
+        return quest  # nothing much, or too much; keep the composed one
+    named = [str(n) for n in (*facts.get("placeNames", []), facts.get("monsterOrObject")) if n]
+    said = [_without(t, named) for t in (story, title)]
+    # A number would be in kilometres, whatever the player counts in.
+    if any(violations(t, glossary=True) or re.search(r"\d", t) for t in said):
         # A model line that breaks the voice is not used; the composed one is.
         return quest
+    if completion and (
+        over_long(completion, DONE_WORDS) or violations(_without(completion, named), glossary=True, celebration=True)
+    ):
+        completion = None  # only a line too many: the story can stay
     quest.title = title
     quest.description = story[:2000]
     narrative = dict(quest.narrative or {})

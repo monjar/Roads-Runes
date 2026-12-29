@@ -1,8 +1,8 @@
 import RoadsAndRunesCore
 import SwiftUI
 
-/// The week's notice on the Quests tab (docs/ROADMAP.md, 0.6.2): one goal a week,
-/// pinned by Ada Pym, with how far along it is and what it pays.
+/// This week's quest on the Quests tab (docs/ROADMAP.md, 0.6.2): one goal a week,
+/// with how far along it is and what it pays.
 struct WeekNoticeCard: View {
     let notice: WeekNotice
 
@@ -17,11 +17,6 @@ struct WeekNoticeCard: View {
             Text(notice.title).font(Theme.Typography.cardTitle).foregroundStyle(Theme.Colors.ink)
             ProgressView(value: notice.fraction).tint(Theme.Colors.sageDeep)
                 .accessibilityValue("\(notice.progress) of \(notice.target)")
-            if let line = notice.line {
-                (Text("\u{201C}\(line)\u{201D} ").italic().foregroundStyle(Theme.Colors.inkSoft)
-                    + Text(notice.postedBy ?? "Ada Pym").font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted))
-                    .font(Theme.Typography.caption)
-            }
         }
         .padding(16)
         .panel(radius: 26)

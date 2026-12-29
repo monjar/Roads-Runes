@@ -162,7 +162,7 @@ async def test_defeating_the_creature_keeps_the_pledge_and_says_so(explorer_clie
     assert summary["worldObjects"]["fights"][0]["outcome"] == "SEEN_OFF"
     kept = summary["pledge"]
     assert kept["kept"] is True and kept["targetName"] == "Fen Troll" and kept["icon"] == "troll"
-    assert kept["line"] == "You said you would. You did."
+    assert kept["line"] == "You kept your pledge."
     state = (await c.get("/pledge", params={"today": TODAY.isoformat()})).json()
     assert state["today"]["status"] == "KEPT"
     # Counted again, the same journey keeps the same pledge.

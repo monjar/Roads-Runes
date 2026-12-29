@@ -88,7 +88,7 @@ final class SkinCaptureUITests: RiderUITestCase {
             if part == "Codex" {
                 if tap("codex.creature") { pause(1); snap("codex creature"); tap("Back") }
                 if tap("codex.chapter.runes") { pause(1); snap("runes"); tap("Back") }
-                if tap("codex.chapter.people") { pause(1); snap("people"); tap("Back") }
+                if tap("codex.chapter.classes") { pause(1); snap("classes"); tap("Back") }
                 app.swipeDown(velocity: .fast)
                 app.swipeDown(velocity: .fast)
             }

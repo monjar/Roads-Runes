@@ -91,7 +91,7 @@ final class StartFlowTests: XCTestCase {
         let store = RideStore()
         let phone = PhoneSessionService(store: store, link: FakeLink())
         let idle = WatchIdleInfo(streakDays: 5, streakActiveToday: true, bounty: .init(name: "Fen Troll", icon: "troll", distanceMeters: 1200),
-                                 quests: [.init(id: UUID(), title: "Beyond the Water")], activity: "WALK",
+                                 quests: [.init(id: UUID(), title: "Over the river")], activity: "WALK",
                                  updatedAt: Date(timeIntervalSince1970: 1_790_000_000))
         let context = try WatchMessages.context(ride: WatchMessages.routeSummary(summary()), idle: idle)
         phone.apply(PhoneSessionService.read(context))

@@ -78,7 +78,7 @@ async def course(db: AsyncSession, user: User, route: Route) -> Course:
     quest = await db.get(QuestInstance, route.quest_id) if route.quest_id else None
     if quest is not None and quest_extra(quest).get("sealed") and quest.status in OPEN_QUEST_STATES:
         raise Conflict(
-            "A sealed quest keeps its way secret until you ride it, so it can't go to a Garmin.",
+            "A surprise quest keeps its route secret, so it can't go to a Garmin.",
             code="ROUTE_SEALED",
         )
     objectives = [objective_out(o) for o in quest.objectives] if quest is not None else []

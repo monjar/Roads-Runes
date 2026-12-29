@@ -21,7 +21,7 @@ struct SkillsScreen: View {
             if let points = model.character?.unspentAbilityPoints, points > 0 {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(points) \(points == 1 ? "point" : "points") to spend").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
-                    Text(learnable.count > 1 ? "Tap the skill you want." : "Every class level gives another.")
+                    Text(learnable.count > 1 ? "Tap the skill you want." : "You earn more as your class levels up.")
                         .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted)
                 }
                 .card()

@@ -62,7 +62,9 @@ async def test_the_codex_knows_what_was_met_before_species_had_names(explorer_cl
         "runesTotal": 24,
     }
     assert codex["entries"][0]["id"] == "the-old-roads"
-    assert {p["name"] for p in codex["people"]} >= {"Ada Pym", "Walter Garth"}
+    # The characters left in 0.17.0; the app before it still needs the list and a name on each page.
+    assert codex["people"] == []
+    assert {e["byName"] for e in codex["entries"]} == {"Roads & Runes"}
 
 
 async def test_pages_about_fights_wait_for_the_fights(explorer_client, monkeypatch):

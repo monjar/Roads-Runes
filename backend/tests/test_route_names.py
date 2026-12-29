@@ -46,7 +46,7 @@ def test_gravel_over_tarmac_is_not_called_gravel():
 
 def test_each_card_is_named_for_what_sets_it_apart():
     relaxed, adventure, gravel = card("Relaxed", traffic=0.1), card("Adventure", new=0.6), card("Gravel", gravel=0.4)
-    assert names(relaxed, adventure, gravel) == ["Quietest", "Most new ground", "Most gravel"]
+    assert names(relaxed, adventure, gravel) == ["Quietest", "Most new roads", "Most gravel"]
     assert names(card("Challenge", gain=140), card("Relaxed", gain=40), card("Scenic", 13, gain=90)) == [
         "Hilliest",
         "Flattest",

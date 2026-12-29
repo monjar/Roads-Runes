@@ -528,7 +528,7 @@ struct PartyDetailView: View {
                             value: waiting ? nil : member.status == "READY" || member.role == "OWNER" ? "Ready" : "Not ready yet", dim: waiting)
                         .accessibilityElement(children: .combine)
                 }
-                Text(party.completionRule == .group ? "Everyone finishes together: the quest completes when the last of you does." : "Each of you finishes on your own journey; the party is company.")
+                Text(party.completionRule == .group ? "Everyone finishes together: the quest completes when the last of you does." : "Each of you finishes on your own journey.")
                     .font(Theme.Typography.caption).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
             } else if error == nil {
                 ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity)

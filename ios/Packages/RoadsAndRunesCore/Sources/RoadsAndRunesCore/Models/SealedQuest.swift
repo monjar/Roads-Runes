@@ -28,7 +28,7 @@ public enum SealedQuest {
     /// The lengths the board offers.
     public static let minuteChoices = [20, 40, 90]
     /// What the card says in place of the goal.
-    public static let shutLine = "The goal opens halfway."
+    public static let shutLine = "You find out the goal halfway."
 
     /// How far along the route the goal opens, or nil for any other quest. Read
     /// from the quest's `extra`, then any objective's; a quest typed SEALED

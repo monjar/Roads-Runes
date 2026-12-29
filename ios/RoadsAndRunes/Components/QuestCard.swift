@@ -90,20 +90,6 @@ struct QuestItemRewardLine: View {
     }
 }
 
-/// Who put the notice up, and one of their lines (docs/WORLD.md): "By the pond.
-/// Not there at lamp-lighting." — Nell Foss. Never more than one name per card.
-struct PosterLine: View {
-    let poster: QuestPoster
-
-    var body: some View {
-        (Text("\u{201C}\(poster.line)\u{201D} ").italic().foregroundStyle(Theme.Colors.inkSoft)
-            + Text(poster.name).font(Theme.Typography.captionStrong).foregroundStyle(Theme.Colors.muted))
-            .font(Theme.Typography.caption)
-            .lineLimit(2)
-            .accessibilityIdentifier("quest.poster")
-    }
-}
-
 /// Objective as a numbered diamond (design 10a). Exploration objectives use
 /// terracotta, optional ones a dashed outline, completed ones a check.
 struct ObjectiveRow: View {

@@ -60,7 +60,7 @@ ONE_WAY_DETOUR = 1.25
 # it finds more than the loop by this share of its length.
 NEW_GROUND_LOOP_MAX = 0.9
 NEW_GROUND_GAIN = 0.05
-ALL_NEW = "New ground would add nothing: the loop is all new to you already"
+ALL_NEW = "New roads would add nothing: the loop is all new to you already"
 OPEN = ("AVAILABLE", "ACCEPTED", "ACTIVE")
 
 
@@ -221,7 +221,9 @@ async def quest_ways(
         _tag(chosen, shapes.WAY_LOOP, quest)
     if quest.template_id == SEALED or quest.party_id is not None:
         # The board picked a sealed quest's way; a party rides the leader's.
-        note = "The board picked this way" if quest.template_id == SEALED else "Your party rides one way together"
+        note = (
+            "A surprise quest has only one way" if quest.template_id == SEALED else "Your party rides one way together"
+        )
         return _out(quest, [(way_of(chosen) or shapes.WAY_LOOP, chosen)], [note])
 
     stored = await _stored(db, quest)
@@ -248,7 +250,9 @@ async def quest_ways(
             and route.new_territory_fraction < loop_new + NEW_GROUND_GAIN
             and route.id != chosen.id
         ):
-            notes.append(ALL_NEW if loop_new >= NEW_GROUND_LOOP_MAX else "New ground finds no more than the loop here")
+            notes.append(
+                ALL_NEW if loop_new >= NEW_GROUND_LOOP_MAX else "New roads would find no more than the loop here"
+            )
             continue
         if must and route.distance_meters < must * 0.98 and route.id != chosen.id:
             notes.append(f"{_name(kind)} is too short for this quest's distance")
@@ -287,7 +291,7 @@ async def choose(db: AsyncSession, user: User, quest_id: uuid.UUID, route_id: uu
     if quest is None or quest.user_id != user.id:
         raise NotFound("We couldn't find that quest. It may have ended, so check the quest board.")
     if quest.template_id == SEALED:
-        raise Conflict("The board picked this quest's way. It can't be changed.", code="QUEST_SEALED")
+        raise Conflict("You can't change the way on a surprise quest.", code="QUEST_SEALED")
     if quest.status not in OPEN:
         raise Conflict("This quest has ended, so its way can't be changed.", code="QUEST_INVALID_TRANSITION")
     route = await db.get(Route, route_id)

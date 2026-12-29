@@ -111,8 +111,8 @@ class WeekNoticeOut(APIModel):
     week: str
     kind: str
     title: Told
-    line: Told
-    postedBy: str
+    line: Told | None = None
+    postedBy: str | None = None
     target: int
     unit: str
     progress: int

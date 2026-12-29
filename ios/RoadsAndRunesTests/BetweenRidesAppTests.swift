@@ -52,7 +52,7 @@ final class BetweenRidesAppTests: XCTestCase {
         XCTAssertEqual(outcome, .ready)
         let quest = try XCTUnwrap(coordinator.quest)
         XCTAssertTrue(SealedQuest.isSealed(quest))
-        XCTAssertEqual(quest.title, "Sealed quest (40 min)")
+        XCTAssertEqual(quest.title, "Surprise quest (40 min)")
         XCTAssertEqual(coordinator.route?.id, quest.suggestedRouteId, "the quest's own route")
     }
 
@@ -109,8 +109,8 @@ final class BetweenRidesAppTests: XCTestCase {
     func testTheRideScreenNamesTheGoalOnlyHalfwayAndStandingStill() {
         let quest = SampleData.sealedQuest(minutes: 40, origin: SampleData.origin)
         let objective = quest.objectives[0]
-        XCTAssertEqual(ObjectiveBanner.line(for: objective, quest: quest, routeFraction: 0.3, isStill: true), "The goal opens halfway.")
-        XCTAssertEqual(ObjectiveBanner.line(for: objective, quest: quest, routeFraction: 0.6, isStill: false), "Your goal is open. Stop to read it.")
+        XCTAssertEqual(ObjectiveBanner.line(for: objective, quest: quest, routeFraction: 0.3, isStill: true), "You find out the goal halfway.")
+        XCTAssertEqual(ObjectiveBanner.line(for: objective, quest: quest, routeFraction: 0.6, isStill: false), "Stop to see your goal.")
         XCTAssertEqual(ObjectiveBanner.line(for: objective, quest: quest, routeFraction: 0.6, isStill: true), "Ride to The Crown")
         let ordinary = SampleData.sampleQuest
         XCTAssertEqual(ObjectiveBanner.line(for: ordinary.objectives[0], quest: ordinary, routeFraction: 0, isStill: false), ordinary.objectives[0].title)
@@ -118,7 +118,7 @@ final class BetweenRidesAppTests: XCTestCase {
 
     func testTheQuestCardKeepsTheGoalShutUntilItIsDone() {
         var quest = SampleData.sealedQuest(minutes: 20, origin: SampleData.origin)
-        XCTAssertEqual(SealedQuestCopy.shown(quest.objectives[0], in: quest).title, "The goal opens halfway.")
+        XCTAssertEqual(SealedQuestCopy.shown(quest.objectives[0], in: quest).title, "You find out the goal halfway.")
         quest.status = .completed
         XCTAssertEqual(SealedQuestCopy.shown(quest.objectives[0], in: quest).title, "Ride to The Crown")
         XCTAssertEqual(SealedQuestCopy.shown(SampleData.sampleQuest.objectives[0], in: SampleData.sampleQuest), SampleData.sampleQuest.objectives[0])

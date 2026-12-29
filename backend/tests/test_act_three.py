@@ -1,4 +1,4 @@
-"""Act III, "What Holds the Ground" (0.8.0): four chapters after Act II, and the two
+"""Act III, "Meet the legends" (0.8.0): four chapters after Act II, and the two
 objectives they bring, LAIR_VISIT and WOUND_BOSS."""
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def test_act_three_is_four_chapters_after_act_two():
         "ANY_WOUND_BOSS",
         "ANY_DOUBLE_PAY",
     ]
-    assert story.acts()[2] == {**story.acts()[2], "id": 3, "title": "What Holds the Ground"}
+    assert story.acts()[2] == {**story.acts()[2], "id": 3, "title": "Meet the legends"}
     assert arcs[-1]["reward"]["title"] == "Holds the Ground"
     for arc in arcs:
         for text in [arc["title"], arc["description"], *(q["completion"] for q in arc["quests"])]:

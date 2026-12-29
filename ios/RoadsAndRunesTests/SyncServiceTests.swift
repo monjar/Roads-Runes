@@ -415,7 +415,7 @@ final class SyncServiceTests: XCTestCase {
         await first.session.bootstrap()
         let ended = SyncService(api: api, persistence: first.persistence, session: first.session, analytics: first.analytics, pendingURL: file)
         ended.beginReckoning(PendingReckoning(
-            rideId: SampleData.rideId, clientRideId: SampleData.clientRideId, title: "Beyond the Water", endedAt: Date(),
+            rideId: SampleData.rideId, clientRideId: SampleData.clientRideId, title: "Over the river", endedAt: Date(),
             distanceMeters: 8200, elapsedSeconds: 1900, newTerritoryMeters: 2400, claimed: ["Opened: Old chest"], objectivesDone: 1
         ))
         XCTAssertNotNil(ended.pending)
@@ -424,7 +424,7 @@ final class SyncServiceTests: XCTestCase {
 
         // The app is closed here, and opened again.
         let relaunched = SyncService(api: api, persistence: first.persistence, session: first.session, analytics: first.analytics, pendingURL: file)
-        XCTAssertEqual(relaunched.pending?.title, "Beyond the Water")
+        XCTAssertEqual(relaunched.pending?.title, "Over the river")
         XCTAssertTrue(relaunched.holdingHidden, "not thrown at them on launch")
         await relaunched.resumeReckoning()
         XCTAssertNotNil(relaunched.latestSummary)

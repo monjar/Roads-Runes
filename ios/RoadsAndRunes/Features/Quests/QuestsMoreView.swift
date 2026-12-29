@@ -27,7 +27,7 @@ struct QuestsMoreView: View {
                     way("Today's bounty", bountyLine(bounty), icon: .wanted, value: "Double", id: "bounty") { bountyDestination = WorldViewModel.place(for: bounty) }
                 }
                 // Pick a time, the board picks the way (0.7.3): planned by the quick start.
-                way("Sealed quest", "The goal opens halfway. Pick a time.", icon: .mystery, id: "sealed") { withAnimation(.snappy) { pickingTime.toggle() } }
+                way("Surprise quest", "You find out the goal halfway. Pick a time.", icon: .mystery, id: "sealed") { withAnimation(.snappy) { pickingTime.toggle() } }
                 if pickingTime { SealedTimes { minutes in QuickStartCoordinator.shared.handle(.sealed(minutes: minutes), autoStart: false) } }
                 if container.session.character?.sheet?.inscribed != nil {
                     way("Rune rides", "Ride a rune's shape", icon: .runeStone, id: "quests.runeRides") { showingRunes = true }

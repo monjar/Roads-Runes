@@ -1,4 +1,4 @@
-"""The week's notice: one goal a week, pinned by Ada Pym (docs/ROADMAP.md, 0.6.2).
+"""This week's quest: one goal a week (docs/ROADMAP.md, 0.6.2).
 
 Worked out from the date, with no scheduler: the ISO week picks the notice, by
 seed per player, and its target is fixed. Progress is read from the week's
@@ -23,11 +23,6 @@ NOTICES: tuple[dict[str, Any], ...] = (
 )
 PAY_COINS = 150
 PAY_XP = 200
-NOTICE_LINES = (
-    "Pinned Monday. Comes down Sunday night.",
-    "One for the week. No hurry until Saturday.",
-    "Posted early. Somebody will want it done.",
-)
 
 
 def week_of(day: date) -> str:
@@ -50,8 +45,9 @@ def notice_for(user_id: uuid.UUID, day: date) -> dict[str, Any]:
         "week": week,
         "startsAt": start,
         "endsAt": end,
-        "line": NOTICE_LINES[digest % len(NOTICE_LINES)],
-        "postedBy": "Ada Pym",
+        # Said and signed by a character until 0.17.0; an older app hides the row without them.
+        "line": None,
+        "postedBy": None,
         "coins": PAY_COINS,
         "xp": PAY_XP,
     }

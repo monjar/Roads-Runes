@@ -23,13 +23,16 @@ from app.lore.schemas import (
     CodexOut,
     CreatureOut,
     ElderOut,
-    PersonOut,
     RuneOut,
     SigilOut,
     SixOut,
     TrophiesOut,
 )
 from app.world_objects.models import WorldObject
+
+# An older app prints who wrote a page, and must be told somebody did.
+SIGNED_BY = "roads-and-runes"
+SIGNED_NAME = "Roads & Runes"
 
 
 class _Tally:
@@ -91,14 +94,13 @@ async def runes_found(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
 
 
 def _entry(e: dict[str, Any]) -> CodexEntryOut:
-    author = catalog.cast_by_id()[e["by"]]
     return CodexEntryOut(
         id=e["id"],
         chapter=e["chapter"],
         title=e["title"],
         body=list(e["body"]),
-        by=e["by"],
-        byName=author["name"],
+        by=SIGNED_BY,
+        byName=SIGNED_NAME,
         characterClass=e.get("trade"),
     )
 
@@ -159,18 +161,6 @@ async def codex(db: AsyncSession, settings: Settings, user_id: uuid.UUID) -> Cod
         for r in catalog.runes()
     ]
     sixes = [SixOut(id=six, name=info["name"], how=info["how"]) for six, info in catalog.rune_book()["sixes"].items()]
-    people = [
-        PersonOut(
-            id=p["id"],
-            name=p["name"],
-            role=p["role"],
-            posts=p["posts"],
-            page=p["page"],
-            pageBy=p["pageBy"],
-            lines=list(p["lines"]),
-        )
-        for p in catalog.cast()
-    ]
     counts = CodexCounts(
         creaturesSeenOff=sum(1 for c in creatures if c.seenOffCount),
         creaturesSeen=sum(1 for c in creatures if c.state != "UNSEEN"),
@@ -184,6 +174,7 @@ async def codex(db: AsyncSession, settings: Settings, user_id: uuid.UUID) -> Cod
         creatures=creatures,
         runes=runes,
         sixes=sixes,
-        people=people,
+        # The characters left the app in 0.17.0; an older one still asks for the list.
+        people=[],
         counts=counts,
     )

@@ -8,7 +8,7 @@ extension MockAPI {
             let quest = try self.requireQuest(id)
             // A sealed quest's way is the board's to pick: only the one it has.
             if SealedQuest.isSealed(quest) {
-                return QuestWays(ways: [QuestWay(kind: .loop, name: "Loop", summary: "The way the board picked", route: current)],
+                return QuestWays(ways: [QuestWay(kind: .loop, name: "Loop", summary: "A surprise quest has only one way", route: current)],
                                  chosenRouteId: current.id)
             }
             let comesHome = quest.objectives.contains { $0.objectiveType == .returnToStart && $0.required }
@@ -19,16 +19,16 @@ extension MockAPI {
             loop.questWay = .loop
             var ways = [QuestWay(kind: .loop, name: "Loop", summary: "Out to it and home another way", route: loop)]
             if !comesHome {
-                ways.append(QuestWay(kind: .oneWay, name: "One way", summary: "Straight there; find your own way back",
+                ways.append(QuestWay(kind: .oneWay, name: "One way", summary: "Ends where the quest ends",
                                      route: Self.firstHalf(of: loop)))
             }
-            ways.append(QuestWay(kind: .longWay, name: "The long way", summary: "A wider ring for legs that want more",
+            ways.append(QuestWay(kind: .longWay, name: "The long way", summary: "A wider loop, for a little more",
                                  bonus: QuestWayBonus(xp: 60, ac: 10, condition: "Ride the whole long way"),
                                  route: Self.variant(of: loop, kind: .longWay, label: "The long way", scale: 1.35) { $0.newTerritoryFraction = 0.7 }))
-            ways.append(QuestWay(kind: .newGround, name: "New ground", summary: "Roads your wheels have never touched",
+            ways.append(QuestWay(kind: .newGround, name: "New roads", summary: "Roads you've never been on",
                                  bonus: QuestWayBonus(xp: 40, ac: 5, condition: "Ride it end to end"),
-                                 route: Self.variant(of: loop, kind: .newGround, label: "New ground", scale: 1.2) { $0.newTerritoryFraction = 0.92 }))
-            ways.append(QuestWay(kind: .quiet, name: "Quiet roads", summary: "Lanes and paths, away from the traffic",
+                                 route: Self.variant(of: loop, kind: .newGround, label: "New roads", scale: 1.2) { $0.newTerritoryFraction = 0.92 }))
+            ways.append(QuestWay(kind: .quiet, name: "Quiet roads", summary: "Back streets and cycle paths",
                                  route: Self.variant(of: loop, kind: .quiet, label: "Quiet roads", scale: 1.1) {
                                      $0.trafficExposure = 0.05
                                      $0.cyclewayFraction = 0.85

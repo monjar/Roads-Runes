@@ -29,7 +29,7 @@ final class BetweenDecodingTests: XCTestCase {
     func testAPledgeWithoutIconOrReminderAndANewStatusStillReads() throws {
         let json = #"""
         {"day": "2026-10-06", "targetKind": "QUEST", "targetId": "44444444-4444-4444-8444-444444444444",
-         "targetName": "Beyond the Water", "status": "SOMETHING_NEW"}
+         "targetName": "Over the river", "status": "SOMETHING_NEW"}
         """#
         let pledge = try decode(Pledge.self, json)
         XCTAssertEqual(pledge.targetKind, .quest)
@@ -68,27 +68,27 @@ final class BetweenDecodingTests: XCTestCase {
 
         guard let brace = json.lastIndex(of: "}") else { return XCTFail("no summary") }
         json.replaceSubrange(brace...brace, with: #"""
-        , "pledge": {"kept": true, "targetName": "Fen Troll", "line": "You said you would. You did."},
+        , "pledge": {"kept": true, "targetName": "Fen Troll", "line": "You kept your pledge."},
           "letters": [{"text": "The heron again.", "writtenAt": "2025-10-01T08:00:00Z", "placeName": "The Crown",
                        "line": "You wrote this here in October 2025."}]}
         """#)
         let summary = try decode(AdventureSummary.self, json)
         XCTAssertEqual(summary.pledge?.kept, true)
-        XCTAssertEqual(summary.pledge?.shownLine, "You said you would. You did.")
+        XCTAssertEqual(summary.pledge?.shownLine, "You kept your pledge.")
         XCTAssertEqual(summary.letters?.first?.placeName, "The Crown")
         XCTAssertEqual(summary.letters?.first?.shownLine(), "You wrote this here in October 2025.")
     }
 
     func testTheServersSealedQuestAndSummaryShapesRead() throws {
         let quest = try XCTUnwrap(String(bytes: JSONCoding.encode(SampleData.sampleQuest), encoding: .utf8))
-        let ordinary = try decode(Quest.self, quest.replacingOccurrences(of: #""title":"Beyond the Water""#, with: #""title":"Beyond the Water","extra":{}"#))
+        let ordinary = try decode(Quest.self, quest.replacingOccurrences(of: #""title":"Over the river""#, with: #""title":"Over the river","extra":{}"#))
         XCTAssertEqual(ordinary.extra, [:])
         XCTAssertFalse(SealedQuest.isSealed(ordinary), "an empty extra is an ordinary quest")
 
         let goal = #"{"kind":"CREATURE","name":"Fen Troll","title":"Ride to the Fen Troll","latitude":51.5,"longitude":-0.03,"#
             + #""category":null,"discoveryId":null,"objectId":"8a1f0b2c-0000-4000-8000-00000000a001","icon":"troll"}"#
         let extra = #""title":"Sealed quest (40 min)","extra":{"sealed":true,"minutes":40,"revealAtFraction":0.5,"goal":"# + goal + "}"
-        let sealed = try decode(Quest.self, quest.replacingOccurrences(of: #""title":"Beyond the Water""#, with: extra))
+        let sealed = try decode(Quest.self, quest.replacingOccurrences(of: #""title":"Over the river""#, with: extra))
         XCTAssertEqual(SealedQuest.goal(of: sealed)?.title, "Ride to the Fen Troll")
         XCTAssertEqual(SealedQuest.goal(of: sealed)?.kind, "CREATURE")
         XCTAssertEqual(SealedQuest.goal(of: sealed)?.icon, "troll")
@@ -96,7 +96,7 @@ final class BetweenDecodingTests: XCTestCase {
 
         let kept = try decode(PledgeKept.self, #"""
         {"kept": true, "day": "2026-10-05", "targetKind": "CREATURE", "targetId": "8a1f0b2c-0000-4000-8000-00000000a001",
-         "targetName": "Fen Troll", "icon": "troll", "line": "You said you would. You did."}
+         "targetName": "Fen Troll", "icon": "troll", "line": "You kept your pledge."}
         """#)
         XCTAssertEqual(kept.targetKind, .creature)
         XCTAssertEqual(kept.day, "2026-10-05")
@@ -109,7 +109,7 @@ final class BetweenDecodingTests: XCTestCase {
     }
 
     func testAKeptPledgeWithoutALineSaysTheGlossarysOwn() {
-        XCTAssertEqual(PledgeKept(kept: true, targetName: "Fen Troll").shownLine, "You said you would. You did.")
+        XCTAssertEqual(PledgeKept(kept: true, targetName: "Fen Troll").shownLine, "You kept your pledge.")
     }
 
     func testAFoundLetterWithoutALineSaysTheMonth() {
@@ -137,7 +137,7 @@ final class BetweenDecodingTests: XCTestCase {
         XCTAssertNil(quest.extra, "an older server sends no extra")
 
         let json = try XCTUnwrap(String(bytes: JSONCoding.encode(quest), encoding: .utf8))
-            .replacingOccurrences(of: #""title":"Beyond the Water""#, with: #""title":"Sealed quest (40 min)","extra":{"revealAtFraction":0.5}"#)
+            .replacingOccurrences(of: #""title":"Over the river""#, with: #""title":"Sealed quest (40 min)","extra":{"revealAtFraction":0.5}"#)
         let sealed = try decode(Quest.self, json)
         XCTAssertEqual(sealed.title, "Sealed quest (40 min)")
         XCTAssertEqual(SealedQuest.revealAtFraction(of: sealed), 0.5)

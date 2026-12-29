@@ -82,7 +82,7 @@ public struct PledgeKept: Codable, Hashable, Sendable {
     public var targetId: UUID?
     public var targetName: String?
     public var icon: String?
-    /// "You said you would. You did."
+    /// "You kept your pledge."
     public var line: String?
 
     public init(kept: Bool, day: String? = nil, targetKind: PledgeTargetKind? = nil, targetId: UUID? = nil,
@@ -96,7 +96,7 @@ public struct PledgeKept: Codable, Hashable, Sendable {
         self.line = line
     }
 
-    public static let keptLine = "You said you would. You did."
+    public static let keptLine = "You kept your pledge."
 
     public var shownLine: String {
         guard let line, !line.isEmpty else { return Self.keptLine }

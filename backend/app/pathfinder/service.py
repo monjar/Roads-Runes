@@ -829,7 +829,7 @@ async def _quest(d: Deps, quest_id: uuid.UUID | None) -> QuestInstance | None:
         raise NotFound("We couldn't find that quest. It may have ended, so check the quest board.")
     if quest_extra(quest).get("sealed") and quest.status in OPEN_QUEST_STATES:
         # Its places would be pins on the map, and the goal is not to be known yet.
-        raise Conflict("A sealed quest keeps its way secret until you ride it.", code="ROUTE_SEALED")
+        raise Conflict("A surprise quest keeps its route secret, so it can't be changed.", code="ROUTE_SEALED")
     return quest
 
 
