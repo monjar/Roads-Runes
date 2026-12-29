@@ -1,20 +1,20 @@
 # Roads & Runes: release checklist (App Store)
 
-The newest build is **0.16.0 (20261227.1020)**, from commit `b47ac88`, on TestFlight since 28 December 2026. It has what the sweep before launch put right, and still carries the testers' tools and the switch between looks (`docs/SKINS.md`). So it is **not** for the store: App Review would see them.
+The newest build is **0.17.0 (20261229.1422)**, from commit `250fd22`, on TestFlight since 29 December 2026. It has the plain words and the "?" on every page, and still carries the testers' tools and the switch between looks (`docs/SKINS.md`). So it is **not** for the store: App Review would see them.
 
-The store page shows **Tabletop** since 28 December 2026: 11 new pictures and new words. The build picked there is still **0.12.0 (20261225.0923)**, which wears the old look, so it must be changed before submitting. The one to pick is **0.16.0 (20261228.1535)**, from commit `c7e1761`: made without the testers' tools, wearing Tabletop, checked by Apple's tool and not uploaded yet.
+The store page has version **0.17.0** with the build made for it, **0.17.0 (20261229.1421)**, from the same commit: no testers' tools, wearing Tabletop. The six iPhone pictures were taken again on 29 December 2026 with the new words. Nothing has been submitted.
 
 "Tell Claude" means paste it in the chat: it is safe to share. Never send a private key, a password or a `.p8` file.
 
 ## 1. Merge what is built
 
-- [x] #20 to #53, merged from 25 to 27 December 2026. The live server runs 0.16.0. So does the newest build on TestFlight. The 0.12.0 build works with it too.
+- [x] #20 to #58, merged from 25 to 29 December 2026. The live server runs 0.17.0. The 0.16.0 app works with it too.
 - [x] **Claude:** the live server plans on our own router, `/privacy` and `/support` open, and deleting an account there works (tried with a throwaway player).
 
 ## 2. Decisions only you can make
 
 - [x] **Name:** Roads & Runes. Set in App Store Connect on 25 December 2026.
-- [x] **Version:** 0.12.0, with build 20261225.923 picked, until the 0.16.0 store build is uploaded. 1.0 stays for the whole story.
+- [x] **Version:** 0.17.0, with build 20261229.1421 picked. 1.0 stays for the whole story.
 - [ ] **A public support email.** It goes on the support and privacy pages. Apple requires a way to reach you there, so the app cannot be submitted without it. Better a new address than your own.
 - [x] **Price and countries:** free, United Kingdom only. New countries are not added by themselves.
 - [ ] **Age rating.** Filled in on 25 December 2026 as 13+. Read the answers and their reasons in `docs/STORE_PAGE.md`, section 3, and change any you disagree with.
@@ -36,10 +36,7 @@ It runs with development settings today: anyone with its address can make an acc
 
 ## 4. The store build
 
-- [x] **Claude:** 0.12.0 is on TestFlight. If section 2 settles on another version, a new build is needed.
-- [x] **Claude:** the store build of 0.16.0 is made (20261228.1535). It leaves out the testers' tools: the switch between looks, Snitch and its key (`docs/QA.md`). It wears Tabletop.
-- [ ] **After 0.17.0 (plain words) is merged**, that build still has the old app text, and store pictures 3, 5 and 6 show old quest names. **Claude** makes a 0.17.0 store build and takes those pictures again; use them instead of the 0.16.0 ones here and below.
-- [ ] Say yes to its upload. Then **Claude** sends it, sets the page's version to 0.16.0 and picks it. The ordinary TestFlight build keeps the testers' tools, so it is **not** the one to pick.
+- [x] **Claude:** the store build of 0.17.0 is made, uploaded and picked (20261229.1421). It leaves out the testers' tools: the switch between looks, Snitch and its key (`docs/QA.md`). It wears Tabletop. The ordinary TestFlight build keeps those tools, so it is **not** the one to pick.
 - [x] **The look:** Tabletop, picked on 28 December 2026. The widgets keep Today's colours, and are not in any build so far.
 - [ ] Install it and open it as a new player would: sign in with Apple, choose a class, allow location, see quests.
 - [ ] Plan a ride, then ask for two cafés.

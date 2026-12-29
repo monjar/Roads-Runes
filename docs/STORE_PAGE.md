@@ -134,7 +134,7 @@ iPhone: 1 the World map after a ride, 2 the Pathfinder after "Make it go through
 
 The iPhone pictures come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose, never near anyone's home. It is built as the store build is (`RR_TESTER_TOOLS=NO`), so it wears Tabletop, in miles. The Watch pictures are the app's own screens showing an example ride on a real route there.
 
-To take the iPhone ones again, start the local API on Postgres and the tunnel to the router, then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 2, 3 and 6 (2 minutes), `testStoreRide` for 1, 4 and 5 (about 15).
+The iPhone ones were last taken on 29 December 2026, from 0.17.0. To take them again, start the local API on Postgres and the tunnel to the router, or pass `localhost:8000` through to the live server and delete the test's players afterwards. Then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 2, 3 and 6 (2 minutes), `testStoreRide` for 1, 4 and 5 (about 15).
 
 ## 3. Age rating
 
