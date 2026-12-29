@@ -264,6 +264,7 @@ struct WorldView: View {
                 .accessibilityLabel("Nearest unexplored area")
                 .accessibilityIdentifier("world.frontier")
             }
+            HintButton(.world)
             MapStyleMenu { showingLegend = true }
             IconCircleButton(symbol: "location.fill", foreground: Skin.current == .today || Skin.current == .clear ? nil : Theme.Colors.terracotta) { model.locateMe() }
                 .accessibilityLabel("Show my location")

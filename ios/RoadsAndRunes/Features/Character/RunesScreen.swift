@@ -15,7 +15,7 @@ struct RunesScreen: View {
     @State private var missing = false
 
     var body: some View {
-        InnerPage(title: "Runes") {
+        InnerPage(title: "Runes", hint: .runes) {
             if missing {
                 EmptyState(icon: .runeStone, title: "Runes aren't here yet", message: "Come back another day.")
             } else if let error {
@@ -172,13 +172,12 @@ private struct HeldRunePage: View {
     @State private var cutting = false
 
     var body: some View {
-        HeroPage(face: .rune(rune.id), field: Theme.Colors.sageDeep, dim: !rune.held) {
+        HeroPage(face: .rune(rune.id), hint: .rune, field: Theme.Colors.sageDeep, dim: !rune.held) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(rune.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .accessibilityAddTraits(.isHeader)
-                if let gloss = rune.gloss {
-                    Text(gloss).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
-                }
+                // The rule, not the Codex's line as well: they say the same thing.
+                Text(rune.rule).font(Theme.Typography.body).foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
             }
             if rune.held {
                 VStack(alignment: .leading, spacing: 8) {
@@ -195,9 +194,8 @@ private struct HeldRunePage: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text(rune.rule).font(Theme.Typography.body).foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
             FactList(facts: (Self.shape(rune.roadForm).map { [Fact(icon: .road, label: "Shape", value: $0)] } ?? [])
-                + [Fact(icon: .runeStone, label: "Six", value: "The \(rune.six.capitalized) Six")])
+                + [Fact(icon: .runeStone, label: "One of", value: "The \(rune.six.capitalized) Six")])
             if let where_ = whereabouts {
                 Text(where_).font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted).fixedSize(horizontal: false, vertical: true)
             } else if rune.held, !rune.inscribed, full {

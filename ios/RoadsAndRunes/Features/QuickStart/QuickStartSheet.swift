@@ -181,6 +181,7 @@ struct QuickStartSheet: View {
                 .accessibilityIdentifier("quickStart.close")
             Spacer()
             Eyebrow(text: eyebrow, color: Theme.Colors.terracottaDeep)
+            HintButton(.quickStart, background: Theme.Colors.surface)
         }
     }
 

@@ -113,7 +113,7 @@ struct LettersView: View {
     }
 
     var body: some View {
-        InnerPage(title: "Your letters", detail: "Notes to yourself. Pass the same place a season later and one comes back.") {
+        InnerPage(title: "Your letters", hint: .letters, detail: "Notes to yourself. Pass the same place a season later and one comes back.") {
             if let error { ErrorLine(text: error) }
             if loaded, letters.isEmpty, error == nil {
                 EmptyState(icon: .quillInk, title: "No letters yet",

@@ -57,7 +57,7 @@ struct QuestsView: View {
         let lead = board.current ?? board.fresh.first
         let others = (board.fresh + (model.showsSpare ? board.spare : [])).filter { $0.id != lead?.id }
         return VStack(alignment: .leading, spacing: 18) {
-            Text("Quests").font(Theme.Typography.display).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
+            TabTitle(title: "Quests", hint: .quests)
             if let error = model.error { ErrorLine(text: error) }
             if let lead {
                 let held = board.current != nil
@@ -238,6 +238,7 @@ struct QuestDetailView: View {
                         HStack {
                             IconCircleButton(symbol: "chevron.left") { dismiss() }.accessibilityLabel("Back").accessibilityIdentifier("quest.back")
                             Spacer()
+                            HintButton(.quest)
                         }
                         .padding(.horizontal, 16)
                         // The scroll view runs under the status bar; keep the controls below it.

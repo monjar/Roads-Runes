@@ -46,7 +46,7 @@ struct MapLegend: View {
 
     var body: some View {
         let everything = Bindable(container.mapPreferences).showEverything
-        InnerPage(title: "On the map", closes: true, backId: "legend.done") {
+        InnerPage(title: "On the map", hint: nil, closes: true, backId: "legend.done") {
             RowList(Self.entries) { row($0) }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 14) {

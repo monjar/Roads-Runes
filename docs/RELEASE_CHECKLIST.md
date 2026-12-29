@@ -38,6 +38,7 @@ It runs with development settings today: anyone with its address can make an acc
 
 - [x] **Claude:** 0.12.0 is on TestFlight. If section 2 settles on another version, a new build is needed.
 - [x] **Claude:** the store build of 0.16.0 is made (20261228.1535). It leaves out the testers' tools: the switch between looks, Snitch and its key (`docs/QA.md`). It wears Tabletop.
+- [ ] **After 0.17.0 (plain words) is merged**, that build still has the old app text, and store pictures 3, 5 and 6 show old quest names. **Claude** makes a 0.17.0 store build and takes those pictures again; use them instead of the 0.16.0 ones here and below.
 - [ ] Say yes to its upload. Then **Claude** sends it, sets the page's version to 0.16.0 and picks it. The ordinary TestFlight build keeps the testers' tools, so it is **not** the one to pick.
 - [x] **The look:** Tabletop, picked on 28 December 2026. The widgets keep Today's colours, and are not in any build so far.
 - [ ] Install it and open it as a new player would: sign in with Apple, choose a class, allow location, see quests.

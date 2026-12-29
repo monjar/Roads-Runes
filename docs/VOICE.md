@@ -31,7 +31,9 @@ writes. (Rewritten 2026-12-29 for 0.17.0. `docs/WORLD.md` is background only.)
     five titles count them.)
 13. An exclamation mark is for a celebration only. Never praise speed. Nothing to
     read while moving; a spoken line on the ride is five words or fewer.
-14. A joke never says anything about a real place's owners, staff or visitors.
+14. **Every page has a "?"** in its corner that says what the page is and what to do
+    there: two or three plain sentences, 30 words, no joke (`PageHint.swift`).
+15. A joke never says anything about a real place's owners, staff or visitors.
 
 ## How it sounds
 

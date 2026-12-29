@@ -26,7 +26,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
-                PageTitle(title: "Settings")
+                PageTitle(title: "Settings", hint: .settings)
                 choices
                 if let settingsError { ErrorLine(text: settingsError) }
                 reminders
@@ -293,7 +293,7 @@ struct IntegrationsView: View {
     @State private var presenter = WebAuthPresenter()
 
     var body: some View {
-        InnerPage(title: Self.title(strava: hasStrava)) {
+        InnerPage(title: Self.title(strava: hasStrava), hint: .integrations) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Apple Health").font(Theme.Typography.heading).foregroundStyle(Theme.Colors.ink)
                 Text("Journeys are saved as workouts with their route. Your heart rate is read during a journey and sent to our server with it, for your Journal and for fights won by effort. The app works without it too.")

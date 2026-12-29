@@ -759,6 +759,29 @@ What a sweep of the whole app before launch found, put right. Migrations `0017` 
 
 **It worked if** a stranger gets from the first screen to a ride without asking anything.
 
+## 0.17.0 Plain words
+
+The app says what it means. The rules are in `docs/VOICE.md`: what to do or what it does comes first, then at most one joke, about something daft a creature or wizard does, and only in descriptions.
+
+**The words**
+
+- **Quests, story chapters, runes, creatures, legends, titles and the journal** are rewritten, short and plain. Chapters, steps and rewards are the same.
+- **The Codex explains how the game works** in pages of a few lines. The history of the world is gone from the app; `docs/WORLD.md` keeps it as background.
+- **The five characters are gone**: no quotes on quests, no People page. Titles earned from their quests stay, and count as before.
+- **Quests written by AI** follow the same rules and are kept only if they pass the word limits and the list of retired words.
+- **A story quest already on a board** is told again in the new words. Other quests keep theirs until they expire.
+
+**The app**
+
+- "Surprise quest" (was "Sealed quest"), "New roads" (was "New ground"), "How to play" (was "Read the prologue").
+- A rune's page says what it does once, not twice.
+- **A "?" on every page** opens a small bubble that says what the page is and what to do there (`PageHint.swift`). Small cards that rise over a page, and the screen while riding, have none.
+- The app of 0.16.0 works with the new server, and shows most of the new words.
+
+**On the Watch:** the shared words change with the phone's.
+
+**It worked if** nobody asks what a quest wants from them.
+
 ## 1.0 The long way round
 
 Migration `0015`: `familiars`. The game is whole for one player.

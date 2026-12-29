@@ -21,7 +21,7 @@ struct QuestsMoreView: View {
 
     var body: some View {
         let board = model.board
-        InnerPage(title: "More quests", backId: "questsMore.back") {
+        InnerPage(title: "More quests", hint: .moreQuests, backId: "questsMore.back") {
             VStack(spacing: 0) {
                 if let bounty = model.bounty {
                     way("Today's bounty", bountyLine(bounty), icon: .wanted, value: "Double", id: "bounty") { bountyDestination = WorldViewModel.place(for: bounty) }
@@ -61,7 +61,7 @@ struct QuestsMoreView: View {
         }
         .navigationDestination(isPresented: $showingSeason) {
             if let season = model.seasonArc {
-                InnerPage(title: SeasonCopy.name(season.season) ?? season.title, detail: season.description, corner: .named(SeasonCopy.icon(season.season), or: .sparkles)) {
+                InnerPage(title: SeasonCopy.name(season.season) ?? season.title, hint: .festival, detail: season.description, corner: .named(SeasonCopy.icon(season.season), or: .sparkles)) {
                     ArcSteps(arc: season) { questId in
                         showingSeason = false
                         open(questId)

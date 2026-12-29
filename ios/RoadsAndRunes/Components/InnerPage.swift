@@ -6,6 +6,8 @@ import SwiftUI
 /// it, and what can be done pinned at the foot. Skills, gear, letters and the rest.
 struct InnerPage<Content: View, Actions: View>: View {
     let title: String
+    /// What the page is for, behind the "?" in its corner. nil only where the page is an explanation already.
+    let hint: PageHint?
     var detail: String?
     /// The page's own picture, across from the back button.
     var corner: GameIcon?
@@ -18,8 +20,8 @@ struct InnerPage<Content: View, Actions: View>: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
-                PageTitle(title: title, detail: detail, close: closes, backId: backId)
-                    .overlay(alignment: .topTrailing) { if let corner { CornerMark(icon: corner) } }
+                PageTitle(title: title, detail: detail, close: closes, backId: backId, hint: hint)
+                    .overlay(alignment: .topTrailing) { if let corner { CornerMark(icon: corner).padding(.trailing, hint == nil ? 0 : 58) } }
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,8 +45,8 @@ struct InnerPage<Content: View, Actions: View>: View {
 }
 
 extension InnerPage where Actions == EmptyView {
-    init(title: String, detail: String? = nil, corner: GameIcon? = nil, closes: Bool = false, backId: String = "page.back", @ViewBuilder content: @escaping () -> Content) {
-        self.init(title: title, detail: detail, corner: corner, closes: closes, backId: backId, content: content, actions: { EmptyView() })
+    init(title: String, hint: PageHint?, detail: String? = nil, corner: GameIcon? = nil, closes: Bool = false, backId: String = "page.back", @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, hint: hint, detail: detail, corner: corner, closes: closes, backId: backId, content: content, actions: { EmptyView() })
     }
 }
 

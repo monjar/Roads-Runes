@@ -17,7 +17,7 @@ struct StallScreen: View {
     private var purse: Int { container.session.character?.activeCoins ?? 0 }
 
     var body: some View {
-        InnerPage(title: "The stall", detail: line, corner: .shop) {
+        InnerPage(title: "The stall", hint: .stall, detail: line, corner: .shop) {
             if missing {
                 EmptyState(icon: .shop, title: "The stall isn't here yet", message: "Come back another day.")
             }
@@ -119,7 +119,7 @@ private struct OfferPage: View {
     private var short: Int { offer.price - purse }
 
     var body: some View {
-        HeroPage(face: .icon(offer.gameIcon), field: Theme.Colors.terracottaDeep) {
+        HeroPage(face: .icon(offer.gameIcon), hint: .offer, field: Theme.Colors.terracottaDeep) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(offer.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -179,13 +179,13 @@ struct CoinHistoryScreen: View {
     private var purse: Int { wallet?.balance ?? container.session.character?.activeCoins ?? 0 }
 
     var body: some View {
-        InnerPage(title: "Coin history", detail: line) {
+        InnerPage(title: "Coin history", hint: .coins, detail: line) {
             if let error { ErrorLine(text: error) }
             // Real rewards set against the purse (0.7.3), kept on this phone.
             VStack(spacing: 0) {
                 if Skin.current != .tabletop { RowRule() }
                 NavigationLink {
-                    InnerPage(title: "Savings goals", detail: "Set a real reward against your coins, like new bar tape at 5,000. Only this phone knows.") {
+                    InnerPage(title: "Savings goals", hint: .savings, detail: "Set a real reward against your coins, like new bar tape at 5,000. Only this phone knows.") {
                         SavingsGoalsSection(purse: purse)
                     }
                 } label: { InfoRow(icon: .purse, title: "Savings goals", chevron: true) }
@@ -303,7 +303,7 @@ struct LevelsScreen: View {
     private var current: Int { container.session.character?.overallLevel ?? 1 }
 
     var body: some View {
-        InnerPage(title: "What each level gives") {
+        InnerPage(title: "What each level gives", hint: .levels) {
             if missing {
                 EmptyState(icon: .levelUp, title: "Level rewards aren't here yet", message: "Come back another day.")
             }

@@ -14,7 +14,7 @@ struct EncounterPage: View {
     let onClose: () -> Void
 
     var body: some View {
-        HeroPage(face: .creature(object.monster?.sigil), closes: true, closeId: "encounter.close", onClose: onClose) {
+        HeroPage(face: .creature(object.monster?.sigil), hint: .creature, closes: true, closeId: "encounter.close", onClose: onClose) {
             VStack(alignment: .leading, spacing: 6) {
                 if object.isBounty { Eyebrow(text: "Today's bounty, worth double", color: Theme.Colors.terracottaDeep) }
                 Text(object.shownName).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)

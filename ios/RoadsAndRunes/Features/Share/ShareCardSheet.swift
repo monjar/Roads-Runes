@@ -25,7 +25,7 @@ struct ShareCardSheet: View {
     }
 
     var body: some View {
-        InnerPage(title: "Share card", closes: true, backId: "share.close") {
+        InnerPage(title: "Share card", hint: .shareCard, closes: true, backId: "share.close") {
             ShareCardView(content: content)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.fitted(26), style: .continuous))
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 6)

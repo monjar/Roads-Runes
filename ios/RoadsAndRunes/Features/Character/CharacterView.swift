@@ -184,7 +184,7 @@ struct BikeEditorView: View {
     @State private var confirmingDelete = false
 
     var body: some View {
-        InnerPage(title: bike == nil ? "New bike" : "Your bike", detail: "Routes stick to what your bike can ride.", closes: true) {
+        InnerPage(title: bike == nil ? "New bike" : "Your bike", hint: .bike, detail: "Routes stick to what your bike can ride.", closes: true) {
             BikeFields(name: $name, type: $type, gravel: $allowGravel, trails: $allowTrails)
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -241,7 +241,7 @@ struct RiderProfileView: View {
     let onSave: (RiderProfile) -> Void
 
     var body: some View {
-        InnerPage(title: "What suits you", detail: "Used to choose routes that are safe and comfortable for you.") {
+        InnerPage(title: "What suits you", hint: .suitsYou, detail: "Used to choose routes that are safe and comfortable for you.") {
             VStack(alignment: .leading, spacing: 18) {
                 slider("Usual distance", value: $profile.comfortableDistanceKm, range: 5...200) { words(distance: $0) }
                 slider("Climbing", value: $profile.comfortableElevationGain, range: 0...3000) { UnitFormatter(units: units).elevation(meters: $0) }

@@ -118,7 +118,7 @@ struct DistrictPage: View {
     private var shown: District { page ?? district }
 
     var body: some View {
-        InnerPage(title: shown.name, detail: shown.standingTitle, backId: "district.back") {
+        InnerPage(title: shown.name, hint: .district, detail: shown.standingTitle, backId: "district.back") {
             HStack(spacing: 18) {
                 PercentRing(percent: shown.percent, tiles: shown.exploredTiles, size: 90, yours: shown.yours)
                 VStack(alignment: .leading, spacing: 4) {

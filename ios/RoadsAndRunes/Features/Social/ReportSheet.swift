@@ -15,7 +15,7 @@ struct ReportSheet: View {
 
     var body: some View {
         if sent {
-            InnerPage(title: "Report sent", detail: "Thank you. We'll look at it. \(name) isn't told.", closes: true) {
+            InnerPage(title: "Report sent", hint: nil, detail: "Thank you. We'll look at it. \(name) isn't told.", closes: true) {
                 Text("You can block them too, so they can't find you or see your journeys.")
                     .font(Theme.Typography.body).foregroundStyle(Theme.Colors.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -23,7 +23,7 @@ struct ReportSheet: View {
                 Button("Done") { dismiss() }.buttonStyle(.primary).accessibilityIdentifier("report.done")
             }
         } else {
-            InnerPage(title: "Report \(name)", detail: "What's wrong?", closes: true) {
+            InnerPage(title: "Report \(name)", hint: .report, detail: "What's wrong?", closes: true) {
                 RowList(ReportReason.allCases.map(Choice.init)) { choice in
                     Button { reason = choice.reason } label: {
                         HStack {
@@ -95,7 +95,7 @@ struct BlockedPeopleView: View {
     @State private var error: String?
 
     var body: some View {
-        InnerPage(title: "Blocked people", detail: "They can't find you, ask to be friends or see your journeys.") {
+        InnerPage(title: "Blocked people", hint: .blocked, detail: "They can't find you, ask to be friends or see your journeys.") {
             if let people, !people.isEmpty {
                 RowList(people) { person in
                     HStack(spacing: 8) {

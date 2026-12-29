@@ -288,8 +288,12 @@ struct AdventureSummaryView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(LoreCopy.journeysEnd).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text(LoreCopy.journeysEnd).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                HintButton(.journeysEnd, background: Theme.Colors.surface)
+            }
             Text(summary.quest?.title ?? summary.ride.title ?? LoreCopy.free(summary.ride.activity))
                 .font(Theme.Typography.text(15, .semibold)).foregroundStyle(Theme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)

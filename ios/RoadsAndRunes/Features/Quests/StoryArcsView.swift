@@ -64,7 +64,7 @@ struct StoryArcsView: View {
     var onOpenQuest: (UUID) -> Void = { _ in }
 
     var body: some View {
-        InnerPage(title: "Your story", corner: .openBook) {
+        InnerPage(title: "Your story", hint: .story, corner: .openBook) {
             if let model {
                 if let error = model.error { ErrorLine(text: error) }
                 if model.loaded, model.arcs.isEmpty {

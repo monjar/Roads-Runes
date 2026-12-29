@@ -19,17 +19,17 @@ struct CodexBrowser<Places: View>: View {
             if let codex { creatures(codex) } else { ProgressView().tint(Theme.Colors.terracotta).frame(maxWidth: .infinity) }
             VStack(spacing: 0) {
                 if Skin.current != .tabletop { RowRule() }
-                chapter("Legends", id: "legends", icon: .fogDragon, detail: legendsLine) { legends() }
+                chapter("Legends", id: "legends", icon: .fogDragon, hint: .legends, detail: legendsLine) { legends() }
                 if let codex {
                     RowRule()
-                    chapter("Runes", id: "runes", icon: .runeStone, detail: "\(codex.counts.runesHeld) of \(codex.counts.runesTotal) found") { runes(codex) }
+                    chapter("Runes", id: "runes", icon: .runeStone, hint: .runeSets, detail: "\(codex.counts.runesHeld) of \(codex.counts.runesTotal) found") { runes(codex) }
                     RowRule()
-                    chapter("Classes", id: "classes", icon: .quillInk, detail: "What each class is best at") { classes(codex) }
+                    chapter("Classes", id: "classes", icon: .quillInk, hint: .classes, detail: "What each class is best at") { classes(codex) }
                     RowRule()
-                    chapter("How it works", id: "world", icon: .openBook, detail: "The rules, in plain words") { world(codex) }
+                    chapter("How it works", id: "world", icon: .openBook, hint: .howItWorks, detail: "The rules, in plain words") { world(codex) }
                 }
                 RowRule()
-                chapter("Places", id: "places", icon: .pin, detail: "The ones you have found") { places() }
+                chapter("Places", id: "places", icon: .pin, hint: .codexPlaces, detail: "The ones you have found") { places() }
             }
             .rowGroup()
         }
@@ -41,9 +41,9 @@ struct CodexBrowser<Places: View>: View {
         return met == 0 ? "None met yet" : "\(met) met"
     }
 
-    private func chapter(_ title: String, id: String, icon: GameIcon, detail: String, @ViewBuilder page: @escaping () -> some View) -> some View {
+    private func chapter(_ title: String, id: String, icon: GameIcon, hint: PageHint, detail: String, @ViewBuilder page: @escaping () -> some View) -> some View {
         NavigationLink {
-            InnerPage(title: title) { page() }
+            InnerPage(title: title, hint: hint) { page() }
         } label: { InfoRow(icon: icon, title: title, detail: detail, chevron: true) }
             .buttonStyle(.pressable)
             .accessibilityElement(children: .combine)
@@ -208,7 +208,7 @@ struct CreaturePage: View {
     private var met: Bool { creature.state != .unseen }
 
     var body: some View {
-        HeroPage(face: .creature(creature.sigil), field: Skin.current == .today ? Color(hex: 0x8E4519) : Theme.Colors.terracottaDeep, dim: !met) {
+        HeroPage(face: .creature(creature.sigil), hint: .creature, field: Skin.current == .today ? Color(hex: 0x8E4519) : Theme.Colors.terracottaDeep, dim: !met) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(met ? creature.name : "Not met yet").font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +267,7 @@ struct RunePage: View {
     let six: CodexSix
 
     var body: some View {
-        HeroPage(face: .rune(rune.id), field: Theme.Colors.sageDeep, dim: rune.state != .held) {
+        HeroPage(face: .rune(rune.id), hint: .rune, field: Theme.Colors.sageDeep, dim: rune.state != .held) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(rune.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -298,7 +298,7 @@ struct CodexScreen: View {
     @State private var error: String?
 
     var body: some View {
-        InnerPage(title: "Codex") {
+        InnerPage(title: "Codex", hint: .codex) {
             if let error { ErrorLine(text: error) }
             CodexBrowser(codex: codex, showWants: container.session.isEnabled("effort_combat")) {
                 Text("The places you have found are in the Journal.")

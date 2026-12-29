@@ -25,7 +25,7 @@ struct LegendPage: View {
             if let legend {
                 page(legend)
             } else {
-                InnerPage(title: "It has gone quiet", detail: "It isn't awake any more. Another will wake soon.", corner: .fogDragon, closes: true, backId: "legendPage.done") { EmptyView() }
+                InnerPage(title: "It has gone quiet", hint: .legend, detail: "It isn't awake any more. Another will wake soon.", corner: .fogDragon, closes: true, backId: "legendPage.done") { EmptyView() }
             }
         }
         .task { await container.legends.loadPage(id: legendId) }
@@ -38,7 +38,7 @@ struct LegendPage: View {
     }
 
     private func page(_ legend: Legend) -> some View {
-        HeroPage(face: .legend(icon: legend.icon, speciesId: legend.speciesId), field: Theme.Colors.wizard, closes: true, closeId: "legendPage.done", onClose: { dismiss() }) {
+        HeroPage(face: .legend(icon: legend.icon, speciesId: legend.speciesId), hint: .legend, field: Theme.Colors.wizard, closes: true, closeId: "legendPage.done", onClose: { dismiss() }) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(legend.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -287,7 +287,7 @@ struct LegendCodexPage: View {
     let legend: LegendSummary
 
     var body: some View {
-        HeroPage(face: .legend(icon: legend.icon, speciesId: legend.speciesId), field: Theme.Colors.wizard) {
+        HeroPage(face: .legend(icon: legend.icon, speciesId: legend.speciesId), hint: .legend, field: Theme.Colors.wizard) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(legend.name).font(Theme.Typography.voice(32, relativeTo: .largeTitle)).foregroundStyle(Theme.Colors.ink)
                     .fixedSize(horizontal: false, vertical: true)

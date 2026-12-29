@@ -322,6 +322,7 @@ struct PlaceSearchScreen: View {
                 .padding(.horizontal, 18)
                 .frame(height: 50)
                 .pillPanel()
+                HintButton(.search)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

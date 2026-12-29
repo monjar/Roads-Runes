@@ -16,7 +16,7 @@ struct SkillsScreen: View {
 
     var body: some View {
         let characterClass = model.character?.characterClass ?? .explorer
-        InnerPage(title: "Skills", detail: model.character.map { line($0, characterClass) }) {
+        InnerPage(title: "Skills", hint: .skills, detail: model.character.map { line($0, characterClass) }) {
             if let error = model.error { ErrorLine(text: error) }
             if let points = model.character?.unspentAbilityPoints, points > 0 {
                 VStack(alignment: .leading, spacing: 4) {
@@ -90,7 +90,7 @@ struct RidingProfileScreen: View {
     @State private var addingBike = false
 
     var body: some View {
-        InnerPage(title: "Riding profile", detail: "Routes and quests are fitted to this. Your level never changes it.") {
+        InnerPage(title: "Riding profile", hint: .profile, detail: "Routes and quests are fitted to this. Your level never changes it.") {
             if let error = model.error { ErrorLine(text: error) }
             if let profile = model.riderProfile {
                 NavigationLink {
