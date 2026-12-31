@@ -100,7 +100,7 @@ cycling,cycle,route,planner,rpg,gps,explore,map,fantasy,adventure,gravel,walk,ru
 | Support URL | `https://roadsandrunes.fly.dev/support` |
 | Marketing URL | leave empty |
 | Version | the version of the build you pick (see the checklist, section 2) |
-| Copyright | `2026` and your name or your company's |
+| Copyright | `2026 Amirali Monjar` (set) |
 
 **What's New** is not asked for on a first version.
 
