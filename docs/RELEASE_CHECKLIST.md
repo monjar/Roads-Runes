@@ -51,6 +51,7 @@ Every field is in `docs/STORE_PAGE.md`, in order.
 
 - [x] **Claude:** pictures from the current app, at Apple's sizes: `ios/build/store/`.
 - [x] **Claude**, 25 December 2026: subtitle, categories, content rights, privacy policy link, age rating, promotional text, description, keywords, support link, review notes, manual release, and the 11 pictures.
+- [x] **Claude**, 31 December 2026: the header banner and the search results picture (`docs/STORE_PAGE.md`, section 2).
 - [ ] Copyright: `2026` and your name or your company's.
 - [ ] App Review contact: your name, phone and email. Only Apple sees these. Paste the **Notes** from `docs/STORE_PAGE.md` over the old ones at the same time: Apple takes no change to them until the contact is there.
 - [ ] App Privacy (section 4) answered and **published**. Only you can: Apple has no way for Claude to do it.
