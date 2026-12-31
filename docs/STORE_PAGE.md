@@ -35,12 +35,19 @@ Turn bike rides into quests
 
 ## 2. The version page
 
-**Screenshots.** Drag in, in their numbered order. The first three show in search results.
+**Screenshots.** Drag in, in their numbered order. The first three show in search results on iOS 26 and earlier.
 
 | Slot | Files | Size |
 |---|---|---|
 | iPhone 6.9" | `ios/build/store/iphone/` | 1320 × 2868 |
 | Apple Watch | `ios/build/store/watch/` | 416 × 496 |
+
+**Header and search picture.** On the version page, the **Header and Search Results** tab. Only iOS 27 and later shows them. The header is the banner at the top of the product page. The search picture takes the place of the screenshots in search results.
+
+| Slot | File | Size |
+|---|---|---|
+| Header | `ios/build/store/creative/header.png` | 3840 × 1646, PNG |
+| Search results | `ios/build/store/creative/search.png` | 3840 × 2560 |
 
 The app does not run on iPad, so there is no iPad slot to fill. The folder is not in git. To take the pictures again, see "Taking the pictures" below.
 
@@ -135,6 +142,14 @@ iPhone: 1 the World map after a ride, 2 the Pathfinder after "Make it go through
 The iPhone pictures come from the app itself, run by a test: a new rider on the South Bank in London, a public place on purpose, never near anyone's home. It is built as the store build is (`RR_TESTER_TOOLS=NO`), so it wears Tabletop, in miles. The Watch pictures are the app's own screens showing an example ride on a real route there.
 
 The iPhone ones were last taken on 29 December 2026, from 0.17.0. To take them again, start the local API on Postgres and the tunnel to the router, or pass `localhost:8000` through to the live server and delete the test's players afterwards. Then run `StoreCaptureUITests` on an iPhone 17 Pro Max simulator: `testStorePictures` for 2, 3 and 6 (2 minutes), `testStoreRide` for 1, 4 and 5 (about 15).
+
+The header and search picture are drawn, not photographed: an invented town on Tabletop's tiles, so they need no map credit (Apple allows no © in them). The wizard, the chest and the wyvern stay inside the middle part that Apple never crops. To draw them again (Blender 5, about a minute):
+
+```
+uv run ios/Tools/store_art/layout.py board.json
+Blender -b --factory-startup --python ios/Tools/store_art/render.py -- board.json header.png header
+Blender -b --factory-startup --python ios/Tools/store_art/render.py -- board.json search.png search
+```
 
 ## 3. Age rating
 
