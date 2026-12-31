@@ -15,7 +15,7 @@ The store page has version **0.17.0** with the build made for it, **0.17.0 (2026
 
 - [x] **Name:** Roads & Runes. Set in App Store Connect on 25 December 2026.
 - [x] **Version:** 0.17.0, with build 20261229.1421 picked. 1.0 stays for the whole story.
-- [ ] **A public support email.** It goes on the support and privacy pages. Apple requires a way to reach you there, so the app cannot be submitted without it. Better a new address than your own.
+- [x] **A public support email:** info@mochiro.co.uk, on the live support and privacy pages since 31 December 2026 (`SUPPORT_EMAIL`, a secret on Fly).
 - [x] **Price and countries:** free, United Kingdom only. New countries are not added by themselves.
 - [ ] **Age rating.** Filled in on 25 December 2026 as 13+. Read the answers and their reasons in `docs/STORE_PAGE.md`, section 3, and change any you disagree with.
 - [x] **Selling in the EU:** no, so Apple's trader question can wait until that changes.
@@ -52,14 +52,14 @@ Every field is in `docs/STORE_PAGE.md`, in order.
 - [x] **Claude:** pictures from the current app, at Apple's sizes: `ios/build/store/`.
 - [x] **Claude**, 25 December 2026: subtitle, categories, content rights, privacy policy link, age rating, promotional text, description, keywords, support link, review notes, manual release, and the 11 pictures.
 - [x] **Claude**, 31 December 2026: the header banner and the search results picture (`docs/STORE_PAGE.md`, section 2).
-- [ ] Copyright: `2026` and your name or your company's.
-- [ ] App Review contact: your name, phone and email. Only Apple sees these. Paste the **Notes** from `docs/STORE_PAGE.md` over the old ones at the same time: Apple takes no change to them until the contact is there.
+- [x] Copyright: `2026 Amirali Monjar`.
+- [x] App Review contact and the current **Notes**, 31 December 2026. Only Apple sees the contact, and it is not written down here.
 - [ ] App Privacy (section 4) answered and **published**. Only you can: Apple has no way for Claude to do it.
 
 ## 6. Just before you submit
 
 - [ ] The build picked was made with `make ios-store`, and its version matches the page.
-- [ ] The support page shows your email.
+- [x] The support page shows the support email.
 - [ ] Version Release is **Manually release this version**.
 - [ ] Press **Add for Review**, then submit. Tell Claude, and forward anything App Review writes.
 
