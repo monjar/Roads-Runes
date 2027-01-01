@@ -19,7 +19,7 @@ jobs:
   core-package:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select the Xcode the release uses
         run: |
           latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
@@ -34,7 +34,7 @@ jobs:
   lint:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: brew install swiftlint
       - run: swiftlint --config ios/.swiftlint.yml ios
 
@@ -42,7 +42,7 @@ jobs:
     # Unsigned simulator build of the iPhone app and its embedded Watch app.
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select the Xcode the release uses
         run: |
           latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
